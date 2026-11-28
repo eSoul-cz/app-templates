@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { AppButton, AppInput, AppLabel } from '@/design-system';
-import { store } from '@/actions/Laravel/Fortify/Http/Controllers/AuthenticatedSessionController';
 import AuthLayout from '@/layouts/AuthLayout.vue';
+import { store } from '@/routes/login';
 import { request } from '@/routes/password';
 import type { SharedData } from '@/payload/types';
 import { Form, Head, Link, usePage } from '@inertiajs/vue3';

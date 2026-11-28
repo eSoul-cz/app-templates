@@ -6,6 +6,7 @@ namespace App\Domain\CQRS\Command\Auth;
 
 use App\Infrastructure\Models\User;
 use Esoul\Cqrs\Contracts\CommandInterface;
+use SensitiveParameter;
 
 /**
  * Creates a user (self-registration and `php artisan user:create` both go through it). The password is plain text
@@ -18,7 +19,7 @@ final readonly class CreateUserCommand implements CommandInterface
     public function __construct(
         public string $name,
         public string $email,
-        #[\SensitiveParameter]
+        #[SensitiveParameter]
         public string $password,
         public bool $admin = false,
     ) {}

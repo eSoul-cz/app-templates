@@ -13,7 +13,13 @@ defineProps<{
 <template>
     <Head title="Nové heslo" />
     <AuthLayout title="Nové heslo" description="Zadejte nové heslo.">
-        <Form v-bind="update.form()" :transform="(data) => ({ ...data, token })" :reset-on-success="['password', 'password_confirmation']" v-slot="{ errors, processing }" class="flex flex-col gap-4">
+        <Form
+            v-bind="update.form()"
+            :transform="(data) => ({ ...data, token })"
+            :reset-on-success="['password', 'password_confirmation']"
+            v-slot="{ errors, processing }"
+            class="flex flex-col gap-4"
+        >
             <div class="grid gap-2">
                 <AppLabel for="email">E-mail</AppLabel>
                 <AppInput id="email" type="email" name="email" :default-value="email ?? ''" required autocomplete="email" />

@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { store } from '@/actions/Laravel/Fortify/Http/Controllers/RegisteredUserController';
 import { AppButton, AppInput, AppLabel } from '@/design-system';
 import AuthLayout from '@/layouts/AuthLayout.vue';
 import { login } from '@/routes';
@@ -9,7 +8,14 @@ import { Form, Head, Link } from '@inertiajs/vue3';
 <template>
     <Head title="Registrace" />
     <AuthLayout title="Registrace" description="Vytvořte si účet.">
-        <Form v-bind="store.form()" :reset-on-success="['password', 'password_confirmation']" v-slot="{ errors, processing }" class="flex flex-col gap-4">
+        <!-- A plain URL: Wayfinder generates no action while the route does not exist (AUTH_REGISTRATION_ENABLED=false). -->
+        <Form
+            action="/register"
+            method="post"
+            :reset-on-success="['password', 'password_confirmation']"
+            v-slot="{ errors, processing }"
+            class="flex flex-col gap-4"
+        >
             <div class="grid gap-2">
                 <AppLabel for="name">Jméno</AppLabel>
                 <AppInput id="name" type="text" name="name" required autofocus autocomplete="name" />

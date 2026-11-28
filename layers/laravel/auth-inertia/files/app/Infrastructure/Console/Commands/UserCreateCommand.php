@@ -8,6 +8,7 @@ use App\Domain\Auth\UserAlreadyExists;
 use App\Domain\CQRS\Command\Auth\CreateUserCommand;
 use Esoul\LaravelCqrs\Facades\CommandBus;
 use Illuminate\Console\Command;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rules\Password;
 
@@ -44,15 +45,17 @@ final class UserCreateCommand extends Command
 
         $data = $validator->validated();
 
+        $email = Arr::string($data, 'email');
+
         try {
-            CommandBus::dispatch(new CreateUserCommand((string) $data['name'], (string) $data['email'], (string) $data['password'], (bool) $this->option('admin')));
+            CommandBus::dispatch(new CreateUserCommand(Arr::string($data, 'name'), $email, Arr::string($data, 'password'), (bool) $this->option('admin')));
         } catch (UserAlreadyExists $exception) {
             $this->components->error($exception->getMessage());
 
             return self::FAILURE;
         }
 
-        $this->components->info("User {$data['email']} created" . ($this->option('admin') ? ' as an administrator.' : '.'));
+        $this->components->info("User {$email} created" . ($this->option('admin') ? ' as an administrator.' : '.'));
 
         return self::SUCCESS;
     }

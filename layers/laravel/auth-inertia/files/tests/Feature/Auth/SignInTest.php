@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Tests\Feature\Auth;
 
 use App\Infrastructure\Models\User;
-use Illuminate\Support\Facades\RateLimiter;
 use Inertia\Testing\AssertableInertia;
 use Tests\TestCase;
 
@@ -58,7 +57,6 @@ final class SignInTest extends TestCase
 
     public function test_too_many_attempts_are_throttled(): void
     {
-        RateLimiter::clear('jana@example.test|127.0.0.1');
         User::factory()->create(['email' => 'jana@example.test']);
 
         for ($attempt = 0; $attempt < 5; $attempt++) {

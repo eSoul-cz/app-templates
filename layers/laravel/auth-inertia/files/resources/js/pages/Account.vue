@@ -2,6 +2,7 @@
 import { AppButton } from '@/design-system';
 import AppLayout from '@/layouts/AppLayout.vue';
 import type { SharedData } from '@/payload/types';
+import { logout as logoutRoute } from '@/routes';
 import { Head, Link, router, usePage } from '@inertiajs/vue3';
 import { computed } from 'vue';
 
@@ -10,7 +11,7 @@ const user = computed(() => page.props.auth.user);
 const connectedAssistantsUrl = computed(() => page.props.connectedAssistantsUrl ?? null);
 
 function logout(): void {
-    router.post('/logout');
+    router.post(logoutRoute());
 }
 </script>
 

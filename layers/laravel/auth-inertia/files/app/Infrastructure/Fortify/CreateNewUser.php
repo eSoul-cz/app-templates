@@ -7,6 +7,7 @@ namespace App\Infrastructure\Fortify;
 use App\Domain\CQRS\Command\Auth\CreateUserCommand;
 use App\Infrastructure\Models\User;
 use Esoul\LaravelCqrs\Facades\CommandBus;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rules\Password;
 use Laravel\Fortify\Contracts\CreatesNewUsers;
@@ -24,9 +25,9 @@ final class CreateNewUser implements CreatesNewUsers
         ])->validate();
 
         return CommandBus::dispatch(new CreateUserCommand(
-            name: (string) $validated['name'],
-            email: (string) $validated['email'],
-            password: (string) $validated['password'],
+            name: Arr::string($validated, 'name'),
+            email: Arr::string($validated, 'email'),
+            password: Arr::string($validated, 'password'),
         ));
     }
 }

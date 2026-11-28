@@ -9,7 +9,8 @@ use Symfony\Component\Filesystem\Path;
 /**
  * What an addon needs after its files are in a project that has lock files: `composer update <packages> -W`, `pnpm install`
  * and `esoul-guidelines sync`. Composer updates the packages the merges added and the ones the addon asks for that the lock file does not
- * hold yet (so a repeated run finishes an install that failed); a package the project already has locked is never updated.
+ * hold yet or `vendor/` lacks (Composer writes the lock before it installs, so a repeated run finishes an install that failed either way);
+ * a package the project already has locked and installed is never updated.
  */
 final readonly class AddonInstaller
 {
@@ -48,9 +49,13 @@ final readonly class AddonInstaller
     /** @return list<string> */
     private function composerPackages(string $project, AddonReport $report): array {
         $locked = LockedPackages::composer($project . '/composer.lock');
-        $missing = $locked === null
-            ? $report->requestedComposer()
-            : array_values(array_filter($report->requestedComposer(), static fn (string $name): bool => ! in_array(strtolower($name), $locked, true)));
+        $installed = LockedPackages::composerInstalled($project . '/vendor/composer/installed.json');
+        $missing = array_values(array_filter(
+            $report->requestedComposer(),
+            static fn (string $name): bool => $locked === null
+                || ! in_array(strtolower($name), $locked, true)
+                || ($installed !== null && ! in_array(strtolower($name), $installed, true)),
+        ));
 
         return array_values(array_unique([...$report->addedPackages(), ...$missing]));
     }
@@ -64,7 +69,10 @@ final readonly class AddonInstaller
         }
 
         $locked = LockedPackages::pnpm($project . '/pnpm-lock.yaml');
+        $uninstalled = is_dir($project . '/node_modules')
+            ? array_filter($report->requestedNpm(), static fn (string $name): bool => ! is_dir($project . '/node_modules/' . $name))
+            : [];
 
-        return $report->requestedNpm() !== [] && ($locked === null || array_diff($report->requestedNpm(), $locked) !== []);
+        return $report->requestedNpm() !== [] && ($locked === null || array_diff($report->requestedNpm(), $locked) !== [] || $uninstalled !== []);
     }
 }

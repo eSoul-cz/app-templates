@@ -1,0 +1,7 @@
+### AI connector: Inertia page
+
+`laravel/ai-connector-inertia` plugs the sign-in of `laravel/auth-inertia` into the AI connector (see "AI connector", "Plugging in a panel"):
+
+- Page **Connected assistants** (`App\Infrastructure\Http\Controllers\AiConnector\ConnectedAssistantsController`, Inertia page `resources/js/pages/ai-connector/ConnectedAssistants.vue`, `/connected-assistants`): a user lists and revokes their own assistants, whoever passes `manage-ai-connections` (default: `is_admin`) can show everybody's (`?everybody=1`). It only presents; `ListAssistantConnectionsQuery` and `RevokeAssistantConnectionCommand` enforce the rules. Signed-in users only; 404 while `AI_CONNECTOR_ENABLED` is off. The texts are the core's `ai-connector.page.*` strings. The account page (`/account`) links to it while the connector is on.
+- `App\Domain\Providers\AiConnectorInertiaServiceProvider`: the gate `use-ai-connector` is **any signed-in user**: an assistant acts as the user and never has more rights than they have, and the application ships no admin-only feature behind it. A project that turns on public registration (`AUTH_REGISTRATION_ENABLED=true`) or has roles should narrow the gate in this provider (for example `$user->is_admin`); the tools of later layers ask their own gates on top. The login route of the consent screen is Fortify's `login`.
+- `app/Infrastructure/Models/User.php` is this layer's: the `laravel/auth-inertia` user plus Passport's `HasApiTokens` and `OAuthenticatable` (re-sync it when `laravel/auth-inertia` changes `User`).

@@ -26,6 +26,14 @@ Migration: what an existing project must do (or "none").
 
 ## Unreleased
 
+### 2026-11-28: Render guidelines 0.7.0
+
+Affects: every variant / every layer that renders the guidelines; the layers that require the package (`laravel/base`, `lsr/base`, `astro-cms/root`) now require `^0.7`; the builder.
+
+The builder and the variants render with `esoul-cz/guidelines` v0.7.0, which adds guideline sources (private and third-party guideline repositories, ADR-0006). The bundled layers do not change, so the rendered `docs/project_guidelines/` stays the same; `esoul-guidelines.lock` moves to schema 2 and records the new version.
+
+Migration: raise the constraint and update in one command, `composer require --dev esoul-cz/guidelines:^0.7 -W`: below 1.0 `^0.6` stops before 0.7.0, so `composer update esoul-cz/guidelines` alone leaves the project on 0.6.x. The command runs the `post-update-cmd` (`esoul-guidelines sync`); commit `composer.json`, `composer.lock` and the rewritten `esoul-guidelines.lock`. A repository without Composer syncs with the v0.7.0 PHAR or image. `sync`, `update` and `source:add` now need `git`; `check` (CI) does not.
+
 ### 2026-11-28: Check every addon in CI
 
 Affects: the builder and the `Jenkinsfile` of this repository.

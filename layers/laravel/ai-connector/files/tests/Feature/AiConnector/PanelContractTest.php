@@ -32,6 +32,7 @@ final class PanelContractTest extends AiConnectorTestCase
     {
         config()->set('ai-connector.login_route', 'panel.login');
         Route::get('/panel/sign-in', static fn (): string => 'login')->name('panel.login');
+        Route::getRoutes()->refreshNameLookups();
 
         $this->get('/oauth/authorize?' . http_build_query(['client_id' => $this->registerClient(), 'response_type' => 'code', 'redirect_uri' => self::REDIRECT_URI, 'code_challenge' => str_repeat('a', 43), 'code_challenge_method' => 'S256']))
             ->assertRedirect(url('/panel/sign-in'));

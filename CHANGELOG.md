@@ -26,6 +26,14 @@ Migration: what an existing project must do (or "none").
 
 ## Unreleased
 
+### 2026-11-28: OpenTelemetry over OTLP/HTTP in the Laravel template
+
+Affects: every Laravel variant / `laravel/base` (`.env.example`, `README.md`).
+
+The OpenTelemetry placeholders follow the guidelines ([eSoul-cz/guidelines#26](https://github.com/eSoul-cz/guidelines/issues/26)): traces and metrics go over OTLP/HTTP (`OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf`, endpoint `http://host.docker.internal:4318`), which needs no `grpc` PHP extension; gRPC (`:4317`) is optional per project. `OTEL_LOGS_EXPORTER` is `none`, because logs go to standard output and error. Nothing is exported until a project switches the SDK on (`OTEL_PHP_AUTOLOAD_ENABLED=false`).
+
+Migration: in `.env.example` (and the stack's environment, where it names the collector) set `OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf`, `OTEL_EXPORTER_OTLP_ENDPOINT=http://host.docker.internal:4318` and `OTEL_LOGS_EXPORTER=none`; a project that exports over gRPC on purpose keeps its values. Update the README section "OpenTelemetry" the same way.
+
 ### 2026-11-28: Render guidelines 0.7.0
 
 Affects: every variant / every layer that renders the guidelines; the layers that require the package (`laravel/base`, `lsr/base`, `astro-cms/root`) now require `^0.7`; the builder.

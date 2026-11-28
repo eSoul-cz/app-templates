@@ -35,6 +35,11 @@ final class AddonReport
         $this->addedPackages = array_values(array_unique([...$this->addedPackages, ...$packages]));
     }
 
+    /** @return list<string> the files that received an insert in this run (not the skipped blocks), in report order */
+    public function insertedFiles(): array {
+        return array_values(array_unique(array_map(static fn (array $entry): string => $entry['path'], $this->entries(ChangeKind::Inserted))));
+    }
+
     /**
      * Packages the addon asks for. A run that finds them already in `composer.json` or `package.json` (a repeated run) adds nothing, so the
      * install step uses these, not only {@see addPackages()}, to find what an earlier failed install left out.

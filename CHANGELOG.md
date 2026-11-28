@@ -26,6 +26,14 @@ Migration: what an existing project must do (or "none").
 
 ## Unreleased
 
+### 2026-11-28: Identifier-length test checks the limit of the engine
+
+Affects: every Laravel variant / `laravel/base` (`tests/Feature/Architecture/DatabaseIdentifierLengthTest.php`).
+
+The test checks every generated table, column, index and foreign key name against the limit of the project's engine: 64 characters on MariaDB and MySQL (the default, as before), 63 bytes on PostgreSQL ([eSoul-cz/guidelines#30](https://github.com/eSoul-cz/guidelines/issues/30)). PostgreSQL is taken from the test connection (a run on the production engine) or from `package/postgres` in `esoul-guidelines.json`. The test method is now `test_every_identifier_the_migrations_create_fits_the_production_engine`.
+
+Migration: copy the file into a project that has its own copy. A project on PostgreSQL adds the `package/postgres` layer (guidelines 0.8) to `esoul-guidelines.json` so the 63-byte limit applies; a MariaDB project needs nothing.
+
 ### 2026-11-28: OpenTelemetry over OTLP/HTTP in the Laravel template
 
 Affects: every Laravel variant / `laravel/base` (`.env.example`, `README.md`).

@@ -14,6 +14,7 @@ interface Props {
 const { title } = Astro.props;
 const admin = Astro.locals.admin;
 const siteName = getSiteName(runtime().db);
+const connectorEnabled = runtime().settings.aiConnector.enabled;
 ---
 
 <BaseLayout title={`${title} | ${siteName} admin`} noindex>
@@ -22,6 +23,7 @@ const siteName = getSiteName(runtime().db);
             <strong>{siteName}</strong>
             <a href="/admin">Dashboard</a>
             <a href="/admin/redirects">Redirects</a>
+            {connectorEnabled && <a href="/admin/assistants">Připojení asistenti</a>}
             <a href="/">View site</a>
         </nav>
         {admin && (

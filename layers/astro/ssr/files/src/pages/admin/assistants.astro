@@ -1,0 +1,200 @@
+---
+import { actions } from 'astro:actions';
+import AdminLayout from '../../layouts/AdminLayout.astro';
+import { listToolCalls } from '../../server/ai/Audit.ts';
+import { mcpPath } from '../../server/ai/http.ts';
+import { listConnections } from '../../server/ai/OAuth.ts';
+import { listPendingChanges } from '../../server/ai/PendingChanges.ts';
+import { runtime } from '../../server/runtime.ts';
+
+// Connected assistants (AI connector): who may act in the admin, what they proposed and what they did. Hidden while the switch is off.
+const admin = Astro.locals.admin;
+if (!admin) return Astro.redirect('/admin/login');
+const { db, settings } = runtime();
+if (!settings.aiConnector.enabled) return new Response(null, { status: 404 });
+
+const pagePath = '/admin/assistants';
+const revoked = Astro.getActionResult(actions.assistants.revoke);
+const applied = Astro.getActionResult(actions.assistants.apply);
+const discarded = Astro.getActionResult(actions.assistants.discard);
+// After a decision a fresh GET (a reload must not repeat the post); a refused apply stays on this page to show why.
+if (revoked?.data || discarded?.data || applied?.data?.status === 'applied') return Astro.redirect(pagePath, 303);
+
+const connections = listConnections(db);
+const pending = listPendingChanges(db);
+const calls = listToolCalls(db, 20);
+// An applied proposal redirected above, so what is left here is a refusal.
+const refused = applied?.data;
+const time = (at: number | null) => (at === null ? 'zatím nepoužito' : new Date(at).toISOString().slice(0, 16).replace('T', ' '));
+---
+
+<AdminLayout title="Připojení asistenti">
+    <h1>Připojení asistenti</h1>
+    <p class="muted">
+        Asistenti (Claude, ChatGPT), které jste připojili k této aplikaci, adresou konektoru{' '}
+        <code>
+            {settings.siteUrl}
+            {mcpPath}
+        </code>
+        . Asistent pracuje jako přihlášený správce, který ho připojil. Odpojení platí okamžitě.
+    </p>
+    {(revoked?.error || applied?.error || discarded?.error) && (
+        <p class="error" role="alert">
+            Požadavek byl odmítnut. Načtěte stránku znovu a zkuste to znovu.
+        </p>
+    )}
+    {refused && (
+        <p class="error" role="alert">
+            {refused.status === 'invalid'
+                ? `Návrh už nelze použít, protože by porušil pravidla přesměrování (${JSON.stringify(refused.issues)}). Zahoďte ho a nechte asistenta navrhnout nový.`
+                : 'Tento návrh už neexistuje nebo se změnilo přesměrování, kterého se týká. Zahoďte ho.'}
+        </p>
+    )}
+
+    <h2>Návrhy asistentů čekající na schválení</h2>
+    <p class="muted">Nic z toho není na webu. Změna se projeví, až ji tlačítkem Použít přijmete.</p>
+    {pending.length === 0 ? (
+        <p class="muted">Žádné návrhy.</p>
+    ) : (
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th scope="col">Asistent</th>
+                        <th scope="col">Změna</th>
+                        <th scope="col">Navrženo (UTC)</th>
+                        <th scope="col">Akce</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {pending.map((change) => (
+                        <tr>
+                            <td>{change.clientName}</td>
+                            <td>
+                                {change.redirectId === null ? 'Nové přesměrování' : `Změna přesměrování č. ${change.redirectId}`}:{' '}
+                                <code>{change.proposal.from}</code>
+                                {change.proposal.status === 301 ? (
+                                    <>
+                                        {' '}
+                                        → <code>{change.proposal.to}</code> (301)
+                                    </>
+                                ) : (
+                                    ' zrušeno natrvalo (410)'
+                                )}
+                            </td>
+                            <td>{time(change.updatedAt)}</td>
+                            <td class="row-actions">
+                                <form method="POST" action={`${pagePath}${actions.assistants.apply}`}>
+                                    <input type="hidden" name="id" value={change.id} />
+                                    <button type="submit">Použít</button>
+                                </form>
+                                <form method="POST" action={`${pagePath}${actions.assistants.discard}`}>
+                                    <input type="hidden" name="id" value={change.id} />
+                                    <button type="submit">Zahodit</button>
+                                </form>
+                            </td>
+                        </tr>
+                    ))}
+                </tbody>
+            </table>
+        </div>
+    )}
+
+    <h2>Připojení</h2>
+    {connections.length === 0 ? (
+        <p class="muted">Není připojen žádný asistent.</p>
+    ) : (
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th scope="col">Asistent</th>
+                        <th scope="col">Správce</th>
+                        <th scope="col">Oprávnění</th>
+                        <th scope="col">Připojeno (UTC)</th>
+                        <th scope="col">Naposledy použito (UTC)</th>
+                        <th scope="col">Akce</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {connections.map((connection) => (
+                        <tr>
+                            <td>{connection.clientName}</td>
+                            <td>{connection.adminEmail}</td>
+                            <td>{connection.scopes.join(', ')}</td>
+                            <td>{time(connection.createdAt)}</td>
+                            <td>{time(connection.lastUsedAt)}</td>
+                            <td class="row-actions">
+                                <form method="POST" action={`${pagePath}${actions.assistants.revoke}`}>
+                                    <input type="hidden" name="id" value={connection.id} />
+                                    <button type="submit" aria-label={`Odpojit ${connection.clientName}`}>
+                                        Odpojit
+                                    </button>
+                                </form>
+                            </td>
+                        </tr>
+                    ))}
+                </tbody>
+            </table>
+        </div>
+    )}
+
+    <h2>Poslední akce asistentů</h2>
+    {calls.length === 0 ? (
+        <p class="muted">Zatím žádné.</p>
+    ) : (
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th scope="col">Čas (UTC)</th>
+                        <th scope="col">Asistent</th>
+                        <th scope="col">Nástroj</th>
+                        <th scope="col">Výsledek</th>
+                        <th scope="col">Argumenty</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {calls.map((call) => (
+                        <tr>
+                            <td>{time(call.at)}</td>
+                            <td>{call.clientName}</td>
+                            <td>
+                                <code>{call.tool}</code>
+                            </td>
+                            <td>{call.status}</td>
+                            <td>
+                                <code>{call.arguments}</code>
+                            </td>
+                        </tr>
+                    ))}
+                </tbody>
+            </table>
+        </div>
+    )}
+</AdminLayout>
+
+<style>
+    .table-wrap {
+        overflow-x: auto;
+    }
+    table {
+        width: 100%;
+        border-collapse: collapse;
+        overflow-wrap: anywhere;
+    }
+    th,
+    td {
+        text-align: left;
+        padding: 0.5rem;
+        border-bottom: 1px solid var(--line);
+        vertical-align: top;
+    }
+    .row-actions,
+    .row-actions form {
+        display: flex;
+        gap: 0.5rem;
+        align-items: center;
+        margin: 0;
+    }
+</style>

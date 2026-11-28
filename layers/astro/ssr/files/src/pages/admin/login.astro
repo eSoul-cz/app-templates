@@ -2,14 +2,18 @@
 import { actions, isInputError } from 'astro:actions';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import { adminPath, loginPath } from '../../lib/session.ts';
+import { safeLoginNext } from '../../server/ai/consent.ts';
 
 // The forms post to this page without JavaScript; `getActionResult` carries the outcome of the post.
 const login = Astro.getActionResult(actions.login);
-if (login && !login.error) return Astro.redirect(adminPath, 303);
+if (login && !login.error) return Astro.redirect(login.data.next ?? adminPath, 303);
 // Signing out posts here too: after it, a fresh GET (a reload must not repeat the post).
 if (Astro.getActionResult(actions.logout)) return Astro.redirect(loginPath, 303);
 
 const fields = login?.error && isInputError(login.error) ? login.error.fields : {};
+// An assistant's authorization request that needs a sign-in comes with `next`; the form carries it to the action.
+const next = safeLoginNext(Astro.url.searchParams.get('next'));
+const formAction = next ? `${actions.login}&next=${encodeURIComponent(next)}` : actions.login;
 const message = login?.error && !isInputError(login.error) ? login.error.message : undefined;
 ---
 
@@ -20,7 +24,7 @@ const message = login?.error && !isInputError(login.error) ? login.error.message
             {message}
         </p>
     )}
-    <form method="POST" action={actions.login} class="stack">
+    <form method="POST" action={formAction} class="stack">
         <label>
             E-mail
             <input type="email" name="email" autocomplete="username" required />

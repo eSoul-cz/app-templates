@@ -18,6 +18,8 @@ const securityHeaders = {
 
 const trimSlash = (path: string) => (path.length > 1 ? path.replace(/\/$/, '') : path);
 const isAdminPath = (path: string) => trimSlash(path) === adminPath || path.startsWith(`${adminPath}/`);
+/** The consent page of the AI connector: signed-in, per user, never cached or indexed (it is not under /admin so that the OAuth client can open it). */
+const isConsentPath = (path: string) => trimSlash(path) === '/oauth/authorize';
 
 /** An action call: `/_actions/<name>` from scripts, `?_action=<name>` from a form posted without JavaScript. */
 const isActionRequest = (url: URL) => url.pathname.startsWith('/_actions/') || url.searchParams.has('_action');
@@ -104,10 +106,11 @@ export const onRequest = defineMiddleware(async (context, next) => {
     const response = context.isPrerendered ? await next() : (refuseLargeBody(context.request) ?? (await guard(context, next)));
     const headers: Record<string, string> = { ...securityHeaders };
     // Admin pages and action answers are per user: never cached, and Back after signing out asks the server again.
-    if (isAdminPath(context.url.pathname) || isActionRequest(context.url)) headers['Cache-Control'] = 'private, no-store';
-    else if (!response.headers.has('Cache-Control') && (response.headers.get('Content-Type') ?? '').startsWith('text/html')) {
+    if (isAdminPath(context.url.pathname) || isConsentPath(context.url.pathname) || isActionRequest(context.url)) {
+        headers['Cache-Control'] = 'private, no-store';
+    } else if (!response.headers.has('Cache-Control') && (response.headers.get('Content-Type') ?? '').startsWith('text/html')) {
         headers['Cache-Control'] = 'no-cache';
     }
-    if (isAdminPath(context.url.pathname)) headers['X-Robots-Tag'] = 'noindex, nofollow';
+    if (isAdminPath(context.url.pathname) || isConsentPath(context.url.pathname)) headers['X-Robots-Tag'] = 'noindex, nofollow';
     return withHeaders(response, headers);
 });

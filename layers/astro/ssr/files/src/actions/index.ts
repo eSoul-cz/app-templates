@@ -4,6 +4,9 @@ import { login as checkCredentials, maxPasswordLength } from '../server/Auth.ts'
 import { removeRedirect, saveRedirect } from '../server/Redirects.ts';
 import type { RedirectIssues } from '../server/redirect-input.ts';
 import { revokeSession } from '../server/Sessions.ts';
+import { revokeConnection } from '../server/ai/OAuth.ts';
+import { applyPendingChange, discardPendingChange } from '../server/ai/PendingChanges.ts';
+import { safeLoginNext } from '../server/ai/consent.ts';
 import { runtime } from '../server/runtime.ts';
 import { clearSessionCookie, requireAdmin, sessionCookie, setSessionCookie } from '../lib/session.ts';
 
@@ -20,6 +23,17 @@ export type SaveRedirectOutcome =
           pointedAt: readonly string[];
           values: { id?: number; from: string; to: string; status: 301 | 410 };
       };
+/** What the page shows after applying a proposal of an assistant. */
+export type ApplyOutcome =
+    | { status: 'applied' }
+    | { status: 'notFound' | 'targetGone' }
+    | { status: 'invalid'; id: number; issues: RedirectIssues; pointedAt: readonly string[] };
+
+/** The admin side of the AI connector answers 404 while AI_CONNECTOR_ENABLED is off. */
+const requireConnector = () => {
+    if (!runtime().settings.aiConnector.enabled) throw new ActionError({ code: 'NOT_FOUND', message: 'The AI connector is switched off.' });
+};
+
 export const server = {
     login: defineAction({
         accept: 'form',
@@ -40,7 +54,8 @@ export const server = {
                 throw new ActionError({ code: 'UNAUTHORIZED', message: 'Wrong e-mail or password.' });
             }
             setSessionCookie(context.cookies, result.session);
-            return { email: result.admin.email };
+            // An assistant's authorization request sent the admin here: go back to it (only to the consent page).
+            return { email: result.admin.email, next: safeLoginNext(context.url.searchParams.get('next')) };
         },
     }),
 
@@ -83,6 +98,43 @@ export const server = {
                 requireAdmin(context);
                 removeRedirect(runtime().db, id);
                 return { removed: true };
+            },
+        }),
+    },
+
+    // The admin side of the AI connector. Only a person with a session calls these (an assistant's token never reaches
+    // them), and while the switch is off they do not exist.
+    assistants: {
+        revoke: defineAction({
+            accept: 'form',
+            input: z.object({ id: z.number().int().positive() }),
+            handler: ({ id }, context) => {
+                requireAdmin(context);
+                requireConnector();
+                return { revoked: revokeConnection(runtime().db, id) };
+            },
+        }),
+
+        apply: defineAction({
+            accept: 'form',
+            input: z.object({ id: z.number().int().positive() }),
+            handler: ({ id }, context): ApplyOutcome => {
+                const admin = requireAdmin(context);
+                requireConnector();
+                const result = applyPendingChange(runtime().db, id, admin.id);
+                if (result.ok) return { status: 'applied' };
+                if (result.reason === 'invalid') return { status: 'invalid', id, issues: result.issues, pointedAt: result.pointedAt };
+                return { status: result.reason };
+            },
+        }),
+
+        discard: defineAction({
+            accept: 'form',
+            input: z.object({ id: z.number().int().positive() }),
+            handler: ({ id }, context) => {
+                const admin = requireAdmin(context);
+                requireConnector();
+                return { discarded: discardPendingChange(runtime().db, id, admin.id) };
             },
         }),
     },

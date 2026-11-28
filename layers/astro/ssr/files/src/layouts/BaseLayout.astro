@@ -9,9 +9,11 @@ interface Props {
     description?: string;
     /** Forces `noindex,nofollow` for this page (the staging gate forces it everywhere). Pages without runtime data set it. */
     noindex?: boolean;
+    /** The language of the page; the admin is English, the consent page of the AI connector is Czech or English. */
+    lang?: string;
 }
 
-const { title, description, noindex = false } = Astro.props;
+const { title, description, noindex = false, lang = 'en' } = Astro.props;
 
 // `noindex` first: a prerendered page (404, 500) is built without the runtime settings and must not read them.
 const hidden = noindex || getSettings().noindex;
@@ -19,7 +21,7 @@ const canonical = hidden ? null : new URL(Astro.url.pathname, getSettings().site
 ---
 
 <!doctype html>
-<html lang="en">
+<html lang={lang}>
     <head>
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -29,6 +31,7 @@ const canonical = hidden ? null : new URL(Astro.url.pathname, getSettings().site
         {canonical && <link rel="canonical" href={canonical} />}
         <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
         <meta name="generator" content={Astro.generator} />
+        <slot name="head" />
     </head>
     <body>
         <a href="#main" class="skip-link">

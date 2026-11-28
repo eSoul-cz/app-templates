@@ -26,6 +26,21 @@ Migration: what an existing project must do (or "none").
 
 ## Unreleased
 
+### 2026-11-28: AI connector and sign-in for LSR (layer lsr/ai-connector)
+
+Affects: `lsr-inertia` / `lsr/ai-connector` (new, after `lsr/base`)
+
+`lsr-inertia` gets the AI connector of ADR-0004 (point 8) with the same contract as `laravel/ai-connector`: a remote MCP server at `/mcp` (official `mcp/sdk`), an OAuth 2.1 server
+(`league/oauth2-server`: authorization code with PKCE `S256`, refresh tokens, dynamic client registration limited to `AI_CONNECTOR_REDIRECT_DOMAINS`, protected-resource and
+authorization-server metadata), scopes `content:read` and `content:write`, a consent screen in Czech and English, an audit log with redaction, a rate limit per token, the switch
+`AI_CONNECTOR_ENABLED` (off by default: every connector route answers 404), the page "Connected assistants" (`/settings/assistants`) and the tool `whoami` with the `ConnectorTool`
+base class. It also brings the sign-in the connector needs (users, Argon2id, database login sessions, throttling, Inertia login pages, `php bin/console app:user:create`) and the
+Czech client guide template `docs/client/ai-connector.md`.
+
+Migration: a project that wants the connector adds the layer's files, `league/oauth2-server`, `mcp/sdk`, `nyholm/psr7` and `psr/clock` to `composer.json`, the include `configs/ai-connector.neon` to
+`config/di/services-common.neon` and the `includes:` block to `config/migrations/migrations.neon`, the `.env.example` block, runs `php bin/console app:install`, creates a user (`app:user:create`) and, to switch
+the connector on, sets `APP_URL`, `AI_CONNECTOR_ENABLED=true` and the keys from `php bin/console ai-connector:generate-keys` (a deploy secret). Existing projects without it need nothing.
+
 ### 2026-11-27: CMS content tools for the AI connector (layer laravel/cms-ai)
 
 Affects: `laravel-cms` / new layer `laravel/cms-ai` (after `laravel/cms`); `laravel/ai-connector` (`ConnectorServer`, config `ai-connector.tools`); `laravel/cms` (`SavePageCommandHandler`, `RestorePageRevisionCommandHandler`, `SavedPage`). The Filament variants without a CMS are unchanged.

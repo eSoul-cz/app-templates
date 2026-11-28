@@ -4,6 +4,7 @@
     "description": "eSoul Lsr (RoadRunner) application with an Inertia and Vue frontend.",
     "layers": [
         {"layer": "common"},
-        {"layer": "lsr/base"}
+        {"layer": "lsr/base"},
+        {"layer": "lsr/ai-connector"}
     ]
 }

@@ -14,7 +14,7 @@ infrastructure repo as submodules at `templates/<variant>/`.
 | `laravel-filament` | common, laravel/skeleton, laravel/base, laravel/filament, laravel/ai-connector | yes, `laravel` |
 | `laravel-inertia-filament` | common, laravel/skeleton, laravel/base, laravel/inertia-vue, laravel/filament, laravel/ai-connector | yes, `laravel` |
 | `laravel-lunar` | common, laravel/skeleton, laravel/base, laravel/inertia-vue, laravel/lunar | yes, `laravel` |
-| `lsr-inertia` | common, lsr/base | yes, `lsr` |
+| `lsr-inertia` | common, lsr/base, lsr/ai-connector | yes, `lsr` |
 | `laravel-cms` | common, laravel/skeleton, laravel/base, laravel/filament, laravel/ai-connector, laravel/cms, laravel/cms-ai | yes, `laravel` |
 | `astro-static` | common, astro/static | yes, `astro` |
 | `astro-cms-frontend` | common, astro/static, astro/cms-client | yes, `astro` (fixture source) |
@@ -348,6 +348,21 @@ project's; the skill resolves conflicts with them, it does not overwrite them.
     a `laravel-cms` build without the layer would still boot. The Passport migrations are copies in the layer (Passport 13 publishes them, it does not load them).
   - The guard `api` is added by the provider when `config/auth.php` (verbatim base) has none. The audit log goes through the Application contract `ToolCallAuditLog`
     (adapter in `App\Infrastructure\AiConnector`); the revoke page uses a CQRS query and command, and the layer test of `laravel/base` passes without an exception.
+- `lsr/ai-connector` (ADR-0004, point 8; the layer README part is "Sign-in and AI connector" in the built project): the LSR counterpart of `laravel/ai-connector`
+  with the same contract (env names, `/mcp`, scopes, discovery, DCR allowlist, PKCE, audit, rate limit, revocation page, client guide) on the LSR stack. LSR has no
+  authentication, so the layer brings a minimal one (users table, Argon2id, database login sessions in an HttpOnly cookie, throttle, Inertia login pages, `app:user:create`).
+  - Packages: `league/oauth2-server ^9.5` (authorization code + PKCE, refresh tokens; all repositories behind one `OAuthStore` interface with a dibi implementation) and the
+    official `mcp/sdk ^0.10`. The SDK's PSR-7 `StreamableHttpTransport` runs on the RoadRunner PSR-7 request; it is built per request, without a session
+    store (stateless handshake era), so any worker answers. Its `AuthorizationMiddleware` produces the 401 and `WWW-Authenticate` with the `resource_metadata` URL; the bearer check
+    is ours (`BearerTokenValidator` over league's `ResourceServer`: signature, expiry, revocation, the person still exists).
+  - The session of `lsr/core` has no id rotation, so the login session is the layer's own (token in a cookie, hash in the database): every sign-in issues a new token (no fixation).
+  - Wiring without touching `lsr/base` files: `append/` adds `includes:` to `config/migrations/migrations.neon` (it has no `includes` key); `config/di/services-common.neon` already has one, which `append/` cannot extend (it would add lines at the end of the file), so the layer overwrites that file with a copy of the base plus one include (re-sync it when `lsr/base` changes the file),
+    the controllers, commands and tools are found by the base `search:` rules (the layer adds `src/Mcp/Tools`), routes are the files `20-auth.php` and `30-ai-connector.php`. The group
+    `ai-connector` (the switch) is declared in `30-ai-connector.php`, not in `01-middleware.php`, so the layer owns it; a test checks that every route of the file is on a guarded group.
+  - New `src/` directories (`Services`, `Mcp`) follow the guideline "a layer the template does not ship is created next to these, named after its technical role".
+  - Tests run without a database (as the base template): storage is behind interfaces with in-memory doubles in `tests/Support/AiConnector`. The dibi implementations and the migrations
+    are checked against MariaDB by hand, not by the suite.
+
 - `laravel/cms-ai` (ADR-0004, points 4 and 5; the layer README part is "AI connector: CMS tools" in the built project): the CMS content tools of the connector, in `laravel-cms` after `laravel/ai-connector` and `laravel/cms`.
   - Eight tools in `App\Infrastructure\Mcp\Tools\Cms`, each a `ConnectorTool` that calls Application commands and queries: `list_pages`, `get_page`, `list_block_types`, `list_revisions` (`content:read`) and `create_page`, `update_page`, `upload_image`, `restore_revision` (`content:write`). There is no tool for delete, publish, the home page, settings, users or form submissions, and a test pins the tool list.
   - Registration: `CmsAiServiceProvider` appends the classes to the config key `ai-connector.tools`, which `ConnectorServer::boot()` merges into its own list, so `laravel/ai-connector` stays unchanged for the variants without a CMS. The layer overwrites `bootstrap/providers.php` (it is the last layer, so it owns the list) and `docs/client/ai-connector.md` (Czech, with the CMS can and cannot table).

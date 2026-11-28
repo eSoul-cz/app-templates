@@ -461,6 +461,23 @@ final class AddonApplyTest extends AddonTestCase
         self::assertSame([], $this->runner->commands);
     }
 
+    public function test_scalar_entries_of_pnpm_locks_count_as_locked(): void {
+        $this->pulse();
+        $this->put(self::LAYER . '/merge/package.json', '{"dependencies": {"x": "^1", "@scope/y": "^2"}}');
+        $locks = [
+            'lockfile v5' => "lockfileVersion: 5.4\n\ndependencies:\n  x: 1.0.0\n  '@scope/y': 2.0.0\n\npackages:\n  /x/1.0.0: {}\n",
+            'importer with versions' => "lockfileVersion: '6.0'\n\nimporters:\n  .:\n    dependencies:\n      x: 1.0.0\n      '@scope/y': 2.0.0\n",
+        ];
+        foreach ($locks as $label => $lock) {
+            $this->runner->commands = [];
+            $project = $this->project(['package.json' => '{}', 'pnpm-lock.yaml' => $lock]);
+            $this->applyTo('pulse', $project);
+            $this->applyTo('pulse', $project, install: true);
+
+            self::assertSame([], $this->runner->commands, $label);
+        }
+    }
+
     public function test_a_repeated_run_installs_a_package_that_was_locked_but_not_installed(): void {
         $this->pulse();
         $this->put(self::LAYER . '/merge/composer.json', '{"require": {"laravel/pulse": "^1.4", "vendor/own": "^1"}}');

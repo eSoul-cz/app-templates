@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Tests\Feature\AiConnector;
 
-use App\Infrastructure\Models\User;
 use Illuminate\Testing\TestResponse;
 use Laravel\Passport\Client;
 
@@ -81,7 +80,7 @@ final class RegistrationAndConsentTest extends AiConnectorTestCase
     public function test_cancelling_sends_the_user_back_with_access_denied_and_issues_no_token(): void
     {
         $clientId = $this->registerClient();
-        $this->actingAs(User::factory()->create(['is_admin' => true]))->get('/oauth/authorize?' . http_build_query([
+        $this->signIn($this->makeUser(['is_admin' => true]))->get('/oauth/authorize?' . http_build_query([
             'response_type' => 'code',
             'client_id' => $clientId,
             'redirect_uri' => self::REDIRECT_URI,
@@ -101,7 +100,7 @@ final class RegistrationAndConsentTest extends AiConnectorTestCase
     /** @param  list<string>  $scopes */
     private function consentScreen(array $scopes, string $name = 'Claude'): TestResponse
     {
-        return $this->actingAs(User::factory()->create(['is_admin' => true]))->get('/oauth/authorize?' . http_build_query([
+        return $this->signIn($this->makeUser(['is_admin' => true]))->get('/oauth/authorize?' . http_build_query([
             'response_type' => 'code',
             'client_id' => $this->registerClient($name),
             'redirect_uri' => self::REDIRECT_URI,

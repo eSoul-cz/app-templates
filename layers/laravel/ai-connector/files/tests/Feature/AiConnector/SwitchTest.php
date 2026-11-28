@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Tests\Feature\AiConnector;
 
-use App\Infrastructure\Models\User;
 
 final class SwitchTest extends AiConnectorTestCase
 {
@@ -16,7 +15,7 @@ final class SwitchTest extends AiConnectorTestCase
     public function test_every_route_answers_404_while_the_switch_is_off(): void
     {
         config()->set('ai-connector.enabled', false);
-        $this->actingAs(User::factory()->create(['is_admin' => true]));
+        $this->signIn($this->makeUser(['is_admin' => true]));
 
         $this->getJson('/.well-known/oauth-protected-resource/mcp')->assertNotFound();
         $this->getJson('/.well-known/oauth-authorization-server')->assertNotFound();
@@ -32,14 +31,14 @@ final class SwitchTest extends AiConnectorTestCase
     public function test_the_page_is_not_in_the_navigation_while_the_switch_is_off(): void
     {
         config()->set('ai-connector.enabled', false);
-        $this->actingAs(User::factory()->create(['is_admin' => true]));
+        $this->signIn($this->makeUser(['is_admin' => true]));
 
         $this->get('/admin')->assertOk()->assertDontSee('/admin/connected-assistants');
     }
 
     public function test_the_page_is_in_the_navigation_while_the_switch_is_on(): void
     {
-        $this->actingAs(User::factory()->create(['is_admin' => true]));
+        $this->signIn($this->makeUser(['is_admin' => true]));
 
         $this->get('/admin')->assertOk()->assertSee('/admin/connected-assistants');
     }

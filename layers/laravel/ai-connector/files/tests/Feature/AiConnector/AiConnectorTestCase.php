@@ -4,7 +4,8 @@ declare(strict_types=1);
 
 namespace Tests\Feature\AiConnector;
 
-use App\Infrastructure\Models\User;
+use Illuminate\Contracts\Auth\Authenticatable;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Testing\TestResponse;
 use Tests\TestCase;
 
@@ -14,6 +15,9 @@ use Tests\TestCase;
  */
 abstract class AiConnectorTestCase extends TestCase
 {
+    // makeUser(), signIn() and revokeAdmin(): the panel's user. A panel layer overwrites PanelUsers (Lunar: its staff).
+    use PanelUsers;
+
     public const string REDIRECT_URI = 'https://claude.ai/api/mcp/auth_callback';
 
     /** The refresh token of the last connectAssistant() call. */
@@ -39,7 +43,7 @@ abstract class AiConnectorTestCase extends TestCase
      * @param  list<string>|null  $scopes  null requests none, which gives the default scopes (read and write)
      * @return string the access token
      */
-    protected function connectAssistant(User $user, ?array $scopes = null, string $name = 'Claude'): string
+    protected function connectAssistant(Authenticatable&Model $user, ?array $scopes = null, string $name = 'Claude'): string
     {
         $clientId = $this->registerClient($name);
         $verifier = bin2hex(random_bytes(32));
@@ -56,7 +60,7 @@ abstract class AiConnectorTestCase extends TestCase
             $query['scope'] = implode(' ', $scopes);
         }
 
-        $this->actingAs($user)->get('/oauth/authorize?' . http_build_query($query))->assertOk();
+        $this->signIn($user)->get('/oauth/authorize?' . http_build_query($query))->assertOk();
 
         $redirect = $this->post('/oauth/authorize', [
             'state' => 'xyz',

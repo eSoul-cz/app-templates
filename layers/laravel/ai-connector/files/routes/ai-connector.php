@@ -40,7 +40,7 @@ Route::middleware([EnsureAiConnectorEnabled::class])->group(function (): void {
             ->middleware(EnsureUserMayConnect::class)
             ->name('passport.authorizations.authorize');
 
-        Route::middleware(['auth:web', EnsureUserMayConnect::class])->group(function (): void {
+        Route::middleware(['auth:' . config()->string('ai-connector.guard'), EnsureUserMayConnect::class])->group(function (): void {
             Route::post('oauth/authorize', [ApproveAuthorizationController::class, 'approve'])->name('passport.authorizations.approve');
             Route::delete('oauth/authorize', [DenyAuthorizationController::class, 'deny'])->name('passport.authorizations.deny');
         });

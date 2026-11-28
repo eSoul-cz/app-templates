@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Tests\Feature\AiConnector;
 
-use App\Infrastructure\Models\User;
 
 final class McpAccessTest extends AiConnectorTestCase
 {
@@ -25,7 +24,7 @@ final class McpAccessTest extends AiConnectorTestCase
 
     public function test_whoami_returns_the_user_and_the_granted_scopes(): void
     {
-        $token = $this->connectAssistant(User::factory()->create(['name' => 'Jana Nováková', 'is_admin' => true]), ['content:read']);
+        $token = $this->connectAssistant($this->makeUser(['name' => 'Jana Nováková', 'is_admin' => true]), ['content:read']);
 
         $response = $this->callTool($token, 'whoami')->assertOk();
 
@@ -35,14 +34,14 @@ final class McpAccessTest extends AiConnectorTestCase
 
     public function test_an_assistant_that_asks_for_no_scope_gets_read_and_write(): void
     {
-        $token = $this->connectAssistant(User::factory()->create(['is_admin' => true]));
+        $token = $this->connectAssistant($this->makeUser(['is_admin' => true]));
 
         $this->assertSame(['content:read', 'content:write'], $this->callTool($token, 'whoami')->json('result.structuredContent.scopes'));
     }
 
     public function test_a_token_without_the_scope_the_tool_needs_is_refused(): void
     {
-        $token = $this->connectAssistant(User::factory()->create(['is_admin' => true]), ['content:write']);
+        $token = $this->connectAssistant($this->makeUser(['is_admin' => true]), ['content:write']);
 
         $response = $this->callTool($token, 'whoami')->assertOk();
 
@@ -53,7 +52,7 @@ final class McpAccessTest extends AiConnectorTestCase
 
     public function test_the_tool_list_names_whoami_and_the_tools_other_layers_registered(): void
     {
-        $token = $this->connectAssistant(User::factory()->create(['is_admin' => true]));
+        $token = $this->connectAssistant($this->makeUser(['is_admin' => true]));
         $registered = array_map(static fn (string $tool): string => new $tool()->name(), config()->array('ai-connector.tools'));
 
         $this->assertEqualsCanonicalizing(['whoami', ...$registered], array_column($this->mcp($token, 'tools/list')->assertOk()->json('result.tools'), 'name'));
@@ -61,11 +60,11 @@ final class McpAccessTest extends AiConnectorTestCase
 
     public function test_a_user_who_may_no_longer_use_the_admin_loses_the_connection(): void
     {
-        $user = User::factory()->create(['is_admin' => true]);
+        $user = $this->makeUser(['is_admin' => true]);
         $token = $this->connectAssistant($user);
         $this->callTool($token, 'whoami')->assertOk();
 
-        $user->forceFill(['is_admin' => false])->save();
+        $this->revokeAdmin($user);
 
         $this->callTool($token, 'whoami')->assertForbidden();
     }
@@ -74,7 +73,7 @@ final class McpAccessTest extends AiConnectorTestCase
     {
         $clientId = $this->registerClient();
 
-        $this->actingAs(User::factory()->create(['is_admin' => false]))
+        $this->signIn($this->makeUser(['is_admin' => false]))
             ->get('/oauth/authorize?' . http_build_query([
                 'response_type' => 'code',
                 'client_id' => $clientId,
@@ -101,7 +100,7 @@ final class McpAccessTest extends AiConnectorTestCase
 
     public function test_the_method_check_of_the_endpoint_is_kept(): void
     {
-        $token = $this->connectAssistant(User::factory()->create(['is_admin' => true]));
+        $token = $this->connectAssistant($this->makeUser(['is_admin' => true]));
 
         $this->getJson('/mcp', ['Authorization' => "Bearer {$token}"])->assertStatus(405)->assertHeader('Allow', 'POST');
     }

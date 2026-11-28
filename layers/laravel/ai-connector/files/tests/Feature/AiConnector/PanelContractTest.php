@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature\AiConnector;
 
-use App\Infrastructure\Models\User;
+use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Route;
 
@@ -14,15 +14,15 @@ final class PanelContractTest extends AiConnectorTestCase
     public function test_a_configured_gate_decides_who_may_connect_and_keep_using_the_connection(): void
     {
         config()->set('ai-connector.gate', 'panel-staff');
-        Gate::define('panel-staff', static fn (User $user): bool => $user->email === 'staff@example.com');
+        Gate::define('panel-staff', static fn (Authenticatable $user): bool => data_get($user, 'email') === 'staff@example.com');
 
-        $staff = User::factory()->create(['email' => 'staff@example.com', 'is_admin' => false]);
+        $staff = $this->makeUser(['email' => 'staff@example.com', 'is_admin' => false]);
 
         $token = $this->connectAssistant($staff);
         $this->callTool($token, 'whoami')->assertOk();
 
         // The default is_admin rule does not apply once another gate is configured.
-        $this->actingAs(User::factory()->create(['is_admin' => true]))->get('/oauth/authorize')->assertForbidden();
+        $this->signIn($this->makeUser(['is_admin' => true]))->get('/oauth/authorize')->assertForbidden();
 
         $staff->forceFill(['email' => 'left@example.com'])->save();
         $this->callTool($token, 'whoami')->assertForbidden();

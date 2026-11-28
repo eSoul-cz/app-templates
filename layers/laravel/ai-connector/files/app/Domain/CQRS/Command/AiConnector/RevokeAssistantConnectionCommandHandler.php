@@ -28,7 +28,7 @@ final readonly class RevokeAssistantConnectionCommandHandler implements CommandH
         }
 
         // Somebody else's connection is reported as missing: a non-admin learns nothing about it.
-        if ($command->actingUser->id !== $command->userId && ! Gate::forUser($command->actingUser)->allows(config()->string('ai-connector.manage_gate'))) {
+        if ((string) $command->actingUser->getAuthIdentifier() !== (string) $command->userId && ! Gate::forUser($command->actingUser)->allows(config()->string('ai-connector.manage_gate'))) {
             throw new AssistantConnectionNotFound($command->clientId, $command->userId);
         }
 

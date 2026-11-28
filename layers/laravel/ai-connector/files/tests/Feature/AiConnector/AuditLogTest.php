@@ -9,7 +9,6 @@ use App\Domain\AiConnector\ArgumentRedactor;
 use App\Domain\AiConnector\ToolCallStatus;
 use App\Infrastructure\AiConnector\EloquentToolCallAuditLog;
 use App\Infrastructure\Models\AiToolCall;
-use App\Infrastructure\Models\User;
 
 final class AuditLogTest extends AiConnectorTestCase
 {
@@ -20,7 +19,7 @@ final class AuditLogTest extends AiConnectorTestCase
 
     public function test_a_tool_call_is_recorded_with_user_client_tool_and_status(): void
     {
-        $user = User::factory()->create(['is_admin' => true]);
+        $user = $this->makeUser(['is_admin' => true]);
         $token = $this->connectAssistant($user, name: 'Claude for Jana');
 
         $this->callTool($token, 'whoami')->assertOk();
@@ -38,7 +37,7 @@ final class AuditLogTest extends AiConnectorTestCase
 
     public function test_sensitive_arguments_are_redacted_in_the_row(): void
     {
-        $token = $this->connectAssistant(User::factory()->create(['is_admin' => true]));
+        $token = $this->connectAssistant($this->makeUser(['is_admin' => true]));
 
         $this->callTool($token, 'whoami', ['note' => 'hello', 'api_key' => 'sk-live-123', 'nested' => ['password' => 'hunter2']])->assertOk();
 
@@ -51,7 +50,7 @@ final class AuditLogTest extends AiConnectorTestCase
 
     public function test_a_refused_call_is_recorded_as_denied(): void
     {
-        $token = $this->connectAssistant(User::factory()->create(['is_admin' => true]), ['content:write']);
+        $token = $this->connectAssistant($this->makeUser(['is_admin' => true]), ['content:write']);
 
         $this->callTool($token, 'whoami')->assertOk();
 

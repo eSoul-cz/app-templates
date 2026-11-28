@@ -16,12 +16,14 @@ return [
     |
     | user_provider: the auth provider (config/auth.php `providers`) whose model is the authenticatable of the tokens.
     |   That model must implement Laravel\Passport\Contracts\OAuthenticatable (use HasApiTokens).
+    | guard:         the session guard of the panel's users (the consent screen and the approval act as its signed-in user).
     | login_route:   name of the route a guest is sent to from the consent screen (it must honour the intended URL); null: the route `login`.
     | gate:          ability that decides who may approve a connection and keep using it.
     | manage_gate:   ability that decides who may list and revoke the connections of other users.
     */
     'user_provider' => env('AI_CONNECTOR_USER_PROVIDER', 'users'),
     'login_route' => env('AI_CONNECTOR_LOGIN_ROUTE'),
+    'guard' => env('AI_CONNECTOR_GUARD', 'web'),
     'gate' => 'use-ai-connector',
     'manage_gate' => 'manage-ai-connections',
 

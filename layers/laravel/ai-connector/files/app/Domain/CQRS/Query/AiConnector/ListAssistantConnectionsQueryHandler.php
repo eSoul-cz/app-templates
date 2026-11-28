@@ -6,13 +6,13 @@ namespace App\Domain\CQRS\Query\AiConnector;
 
 use App\Application\Dto\AiConnector\AssistantConnection;
 use App\Infrastructure\Models\AiToolCall;
-use App\Infrastructure\Models\User;
 use DateTimeImmutable;
 use Esoul\Cqrs\Attributes\HandlesQuery;
 use Esoul\Cqrs\Contracts\QueryHandlerInterface;
 use Esoul\Cqrs\Contracts\QueryInterface;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 use Laravel\Passport\Token;
 use Illuminate\Support\Facades\Gate;
 use LogicException;
@@ -37,7 +37,7 @@ final readonly class ListAssistantConnectionsQueryHandler implements QueryHandle
             ->with('client')
             ->where('revoked', false)
             ->whereNotNull('user_id')
-            ->when( ! $query->everybody, static fn (Builder $builder) => $builder->where('user_id', $actor->id))
+            ->when( ! $query->everybody, static fn (Builder $builder) => $builder->where('user_id', $actor->getAuthIdentifier()))
             // Live while the access token is valid, or while its refresh token can still mint a new one.
             ->where(static fn (Builder $builder) => $builder
                 ->where('expires_at', '>', now())
@@ -49,8 +49,14 @@ final readonly class ListAssistantConnectionsQueryHandler implements QueryHandle
         $userIds = $tokens->pluck('user_id')->unique()->all();
         $names = [];
 
-        foreach (User::query()->whereIn('id', $userIds)->get(['id', 'name']) as $named) {
-            $names[$named->id] = $named->name;
+        // The tokens belong to the model of the configured user provider (the application's User, or a panel's staff).
+        $model = config()->string('auth.providers.' . config()->string('ai-connector.user_provider') . '.model');
+
+        if (is_a($model, Model::class, true)) {
+            foreach ($model::query()->whereIn(new $model()->getKeyName(), $userIds)->get() as $named) {
+                $name = $named->getAttribute('name');
+                $names[(int) $named->getKey()] = is_string($name) ? $name : '';
+            }
         }
 
         $lastUsed = [];

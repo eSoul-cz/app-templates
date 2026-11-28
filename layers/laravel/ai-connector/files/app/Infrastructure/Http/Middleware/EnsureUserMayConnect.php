@@ -19,7 +19,15 @@ final class EnsureUserMayConnect
     /** @param  Closure(Request): Response  $next */
     public function handle(Request $request, Closure $next): Response
     {
-        $user = $request->user();
+        // The consent screen has no `auth` middleware (a guest is sent to the login), so the panel's session guard is set
+        // here; the MCP route has already resolved the user of the token guard.
+        $guard = $request->routeIs('passport.authorizations.*') ? config()->string('ai-connector.guard') : null;
+
+        if ($guard !== null) {
+            auth()->shouldUse($guard);
+        }
+
+        $user = $request->user($guard);
 
         if ($user !== null) {
             abort_unless(Gate::forUser($user)->allows(config()->string('ai-connector.gate')), 403);

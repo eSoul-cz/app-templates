@@ -26,6 +26,7 @@
     },
     "dependencies": {
         "@astrojs/node": "^11.1.14",
+        "@modelcontextprotocol/sdk": "^1.32.2",
         "astro": "^7.4.13"
     },
     "devDependencies": {

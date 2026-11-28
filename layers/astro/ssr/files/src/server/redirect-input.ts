@@ -42,7 +42,7 @@ export type TrailingSlash = 'always' | 'never' | 'ignore';
 export const trailingSlash: TrailingSlash = 'ignore';
 
 /** Paths the application serves itself; a redirect there would never be asked for (the middleware skips them). */
-const reservedRoots = ['/admin', '/healthz', '/_actions', '/_astro', '/_image', '/_server-islands'] as const;
+const reservedRoots = ['/admin', '/healthz', '/mcp', '/oauth', '/.well-known', '/_actions', '/_astro', '/_image', '/_server-islands'] as const;
 
 const hasExtension = (path: string) => /\.[a-z0-9]+$/i.test(path);
 

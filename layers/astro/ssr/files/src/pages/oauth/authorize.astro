@@ -1,0 +1,111 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { loginPath } from '../../lib/session.ts';
+import { consentTexts, decideAuthorization, errorRedirect, pickLanguage } from '../../server/ai/consent.ts';
+import { resourceUrl } from '../../server/ai/http.ts';
+import { checkAuthorizeRequest } from '../../server/ai/OAuth.ts';
+import { runtime } from '../../server/runtime.ts';
+import { getSiteName } from '../../server/Site.ts';
+
+// The consent page of the AI connector: the OAuth client sends the user's browser here. Not under /admin, so the
+// middleware does not guard it: it needs the admin's session itself, and sends a visitor to the sign-in and back.
+const { db, settings } = runtime();
+if (!settings.aiConnector.enabled) return new Response(null, { status: 404 });
+
+const t = consentTexts[pickLanguage(Astro.url, Astro.request.headers.get('accept-language'))];
+const lang = t === consentTexts.cs ? 'cs' : 'en';
+const resource = resourceUrl(settings);
+const admin = Astro.locals.admin;
+const posted = Astro.request.method === 'POST';
+
+// The fields of the request: the query of the first visit, the hidden fields of the posted form.
+let params = Astro.url.searchParams;
+let decision: string | null = null;
+if (posted) {
+    // The browser sends the Origin of the page that posted; a post from another site is refused (Astro checks it as well).
+    const origin = Astro.request.headers.get('origin');
+    if (origin !== null && origin !== new URL(settings.siteUrl).origin) return new Response(null, { status: 403 });
+    const form = await Astro.request.formData();
+    params = new URLSearchParams();
+    for (const [name, value] of form) if (typeof value === 'string' && name !== 'decision') params.set(name, value);
+    decision = String(form.get('decision') ?? '');
+}
+
+// A request that names a registered client but is wrong (no PKCE, a bad scope) goes back to the client with the error, signed in or not.
+const first = checkAuthorizeRequest(db, resource, params);
+if (!posted && !first.ok && first.kind === 'redirect') return Astro.redirect(errorRedirect(first), 302);
+
+if (!admin) {
+    if (posted) return new Response(null, { status: 401 });
+    return Astro.redirect(`${loginPath}?next=${encodeURIComponent(`${Astro.url.pathname}${Astro.url.search}`)}`, 302);
+}
+
+let problem: keyof typeof t.errors | undefined;
+let continueTo: string | undefined;
+const check = first;
+if (posted && (decision === 'approve' || decision === 'deny')) {
+    const outcome = decideAuthorization(db, resource, params, admin, decision);
+    if (outcome.ok) continueTo = outcome.redirectTo;
+    else problem = outcome.message;
+} else if (posted) {
+    problem = 'expired';
+} else if (!check.ok && check.kind === 'page') {
+    problem = check.message as keyof typeof t.errors;
+}
+if (problem) Astro.response.status = 400;
+
+const siteName = getSiteName(db);
+const request = check.ok ? check.request : undefined;
+const fields = ['client_id', 'redirect_uri', 'response_type', 'code_challenge', 'code_challenge_method', 'scope', 'state', 'resource'] as const;
+---
+
+<BaseLayout title={`${problem ? t.errorTitle : t.title} | ${siteName}`} noindex lang={lang}>
+    {continueTo && <meta slot="head" http-equiv="refresh" content={`0;url=${continueTo}`} />}
+    {continueTo ? (
+        <>
+            {/* A redirect after a post would be blocked by the CSP `form-action 'self'` (Chrome applies it to redirects), so the browser follows a link. */}
+            <h1>{t.title}</h1>
+            <p>{t.redirecting}</p>
+            <p>
+                <a href={continueTo}>{t.continue}</a>
+            </p>
+        </>
+    ) : problem ? (
+        <>
+            <h1>{t.errorTitle}</h1>
+            <p class="error" role="alert">
+                {t.errors[problem]}
+            </p>
+        </>
+    ) : request ? (
+        <>
+            <h1>{t.heading(request.client.name, siteName)}</h1>
+            <p class="muted">{t.signedInAs(admin.email)}</p>
+            <p>{t.lead(siteName)}</p>
+            <h2>{t.canHeading}</h2>
+            <ul>
+                {request.scope.map((scope) => (
+                    <li>{t.scopes[scope]}</li>
+                ))}
+            </ul>
+            <h2>{t.cannotHeading}</h2>
+            <ul>
+                {t.cannot.map((line) => (
+                    <li>{line}</li>
+                ))}
+            </ul>
+            <p class="muted">{t.dataNotice}</p>
+            <p class="muted">{t.revokeNotice}</p>
+            <p class="muted">{t.returnsTo(new URL(request.redirectUri).host)}</p>
+            <form method="POST" action={`${Astro.url.pathname}?lang=${lang}`} class="stack">
+                {fields.map((name) => params.get(name) !== null && <input type="hidden" name={name} value={params.get(name)!} />)}
+                <button type="submit" name="decision" value="approve">
+                    {t.approve}
+                </button>
+                <button type="submit" name="decision" value="deny">
+                    {t.cancel}
+                </button>
+            </form>
+        </>
+    ) : null}
+</BaseLayout>

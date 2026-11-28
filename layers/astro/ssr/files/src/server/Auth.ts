@@ -1,5 +1,6 @@
 import type { Database } from './Database.ts';
 import type { LoginThrottle } from './LoginThrottle.ts';
+import { revokeAdminConnections } from './ai/OAuth.ts';
 import { hashPassword, verifyPassword, type PasswordCost } from './Password.ts';
 import { createSession, revokeAdminSessions, type Admin, type NewSession } from './Sessions.ts';
 
@@ -37,7 +38,7 @@ export async function createAdmin(db: Database, email: string, password: string,
     return Number(result.lastInsertRowid);
 }
 
-/** Sets a new password and ends every session of the admin. */
+/** Sets a new password and ends every session and every connected assistant of the admin. */
 export async function resetAdminPassword(db: Database, email: string, password: string, cost?: PasswordCost): Promise<void> {
     const problem = passwordProblem(password);
     if (problem) throw new AuthError(problem);
@@ -45,6 +46,7 @@ export async function resetAdminPassword(db: Database, email: string, password: 
     if (!admin) throw new AuthError(`No admin with the e-mail ${normalizeEmail(email)}.`);
     db.prepare('UPDATE admins SET password_hash = ? WHERE id = ?').run(await hashPassword(password, cost), admin.id);
     revokeAdminSessions(db, admin.id);
+    revokeAdminConnections(db, admin.id);
 }
 
 export interface LoginContext {

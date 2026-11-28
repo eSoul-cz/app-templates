@@ -11,6 +11,9 @@ import { z } from 'astro/zod';
 const blankIsUnset = (value: unknown) => (typeof value === 'string' && value.trim() === '' ? undefined : value);
 const optional = <T extends z.ZodType>(schema: T) => z.preprocess(blankIsUnset, schema);
 
+/** Hosts an assistant may send the user back to after the approval (dynamic client registration refuses any other). */
+export const defaultRedirectDomains = ['claude.ai', 'claude.com', 'chatgpt.com', 'chat.openai.com', 'platform.openai.com'];
+
 const localHosts = ['localhost', '127.0.0.1', '[::1]'];
 
 const schema = z.object({
@@ -33,6 +36,10 @@ const schema = z.object({
     LOGIN_MAX_ATTEMPTS: optional(z.coerce.number().int().min(1).max(100).default(5)),
     LOGIN_WINDOW_MINUTES: optional(z.coerce.number().int().min(1).max(1440).default(15)),
     PUBLIC_NOINDEX: optional(z.enum(['true', 'false'], { error: 'must be true or false' }).default('false')),
+    // The AI connector (an MCP server at /mcp behind OAuth): off unless switched on on purpose, see the README.
+    AI_CONNECTOR_ENABLED: optional(z.enum(['true', 'false'], { error: 'must be true or false' }).default('false')),
+    AI_CONNECTOR_REDIRECT_DOMAINS: optional(z.string().default(defaultRedirectDomains.join(','))),
+    AI_CONNECTOR_RATE_LIMIT: optional(z.coerce.number().int().min(1).max(10_000).default(60)),
 });
 
 export interface Settings {
@@ -51,6 +58,18 @@ export interface Settings {
     readonly noindex: boolean;
     /** The session cookie is `Secure` whenever the site is served over https. */
     readonly secureCookies: boolean;
+    readonly aiConnector: AiConnectorSettings;
+}
+
+export interface AiConnectorSettings {
+    /** Off (the default): `/mcp`, the OAuth endpoints, the discovery documents and the admin page answer 404. */
+    readonly enabled: boolean;
+    /** Lower-case hostnames; a redirect URI of a registered client must be `https://` on one of them. */
+    readonly redirectDomains: readonly string[];
+    /** Tool calls per minute and per connection. */
+    readonly rateLimitPerMinute: number;
+    readonly accessTokenTtlMs: number;
+    readonly refreshTokenTtlMs: number;
 }
 
 export class SettingsError extends Error {
@@ -65,6 +84,19 @@ export class SettingsError extends Error {
 
 const minute = 60_000;
 const day = 24 * 60 * minute;
+
+/** `claude.ai, https://chatgpt.com` gives `['claude.ai', 'chatgpt.com']`: hostnames, lower case, no scheme or path. */
+const parseRedirectDomains = (value: string): string[] =>
+    value
+        .split(',')
+        .map((entry) =>
+            entry
+                .trim()
+                .toLowerCase()
+                .replace(/^https:\/\//, '')
+                .replace(/\/$/, ''),
+        )
+        .filter((entry) => entry !== '');
 
 export function parseSettings(env: NodeJS.ProcessEnv): Settings {
     const parsed = schema.safeParse(env);
@@ -86,6 +118,13 @@ export function parseSettings(env: NodeJS.ProcessEnv): Settings {
         loginWindowMs: values.LOGIN_WINDOW_MINUTES * minute,
         noindex: values.PUBLIC_NOINDEX === 'true',
         secureCookies: url.protocol === 'https:',
+        aiConnector: {
+            enabled: values.AI_CONNECTOR_ENABLED === 'true',
+            redirectDomains: parseRedirectDomains(values.AI_CONNECTOR_REDIRECT_DOMAINS),
+            rateLimitPerMinute: values.AI_CONNECTOR_RATE_LIMIT,
+            accessTokenTtlMs: 60 * minute,
+            refreshTokenTtlMs: 30 * day,
+        },
     };
 }
 

@@ -1,0 +1,8 @@
+{
+    "require": {
+        "league/oauth2-server": "^9.5",
+        "mcp/sdk": "^0.10",
+        "nyholm/psr7": "^1.8",
+        "psr/clock": "^1.0"
+    }
+}

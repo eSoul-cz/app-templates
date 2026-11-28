@@ -1,0 +1,27 @@
+# Sign-in and the AI connector (layer lsr/ai-connector). Included from services-common.neon.
+search:
+	# Every class in src/Mcp/Tools is an MCP tool: it is registered as a service and served by McpEndpoint.
+	mcpTools:
+		in: '%constants.appDir%src/Mcp/Tools'
+		extends:
+			- App\Mcp\ConnectorTool
+services:
+	auth.passwordHasher: App\Services\Auth\PasswordHasher
+	auth.users: App\Services\Auth\DibiUserRepository
+	auth.sessions: App\Services\Auth\DibiLoginSessionStore
+	auth.throttle: App\Services\Auth\DibiLoginThrottle
+	auth.authenticator: App\Services\Auth\Authenticator
+	middleware.requireLogin: App\Http\Middleware\RequireLogin
+
+	aiConnector.config: App\Services\AiConnector\AiConnectorConfig::fromEnvironment()
+	aiConnector.store: App\Services\AiConnector\DibiOAuthStore
+	aiConnector.servers: App\Services\AiConnector\OAuthServers
+	aiConnector.registration: App\Services\AiConnector\ClientRegistration
+	aiConnector.discovery: App\Services\AiConnector\DiscoveryDocuments
+	aiConnector.validator: App\Services\AiConnector\BearerTokenValidator
+	aiConnector.rateLimiter: App\Services\AiConnector\DibiRateLimiter
+	aiConnector.auditLog: App\Services\AiConnector\DibiToolCallAuditLog
+	aiConnector.redactor: App\Services\AiConnector\ArgumentRedactor
+	middleware.aiConnectorEnabled: App\Http\Middleware\EnsureAiConnectorEnabled
+	middleware.mcpRateLimit: App\Http\Middleware\McpRateLimit
+	aiConnector.mcp: App\Mcp\McpEndpoint(tools: typed(App\Mcp\ConnectorTool))

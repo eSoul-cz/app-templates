@@ -1,0 +1,3 @@
+includes:
+	- config/migrations/auth.neon
+	- config/migrations/ai-connector.neon

@@ -1,0 +1,99 @@
+# AI connector: OAuth clients, authorization codes, access and refresh tokens, the tool-call audit log and the rate limit counters.
+tables:
+	oauth_clients:
+		order: 20
+		definition: '''
+			(
+				`client_id` varchar(80) NOT NULL,
+				`name` varchar(120) NOT NULL,
+				`redirect_uris` text NOT NULL,
+				`created_at` datetime NOT NULL,
+				PRIMARY KEY (`client_id`)
+			) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+			'''
+		modifications:
+	oauth_access_tokens:
+		order: 21
+		definition: '''
+			(
+				`token_id` varchar(80) NOT NULL,
+				`user_id` int unsigned NOT NULL,
+				`client_id` varchar(80) NOT NULL,
+				`scopes` varchar(255) NOT NULL,
+				`revoked` tinyint(1) NOT NULL DEFAULT 0,
+				`created_at` datetime NOT NULL,
+				`expires_at` datetime NOT NULL,
+				`last_used_at` datetime DEFAULT NULL,
+				PRIMARY KEY (`token_id`),
+				KEY `oauth_access_tokens_user_client_index` (`user_id`, `client_id`)
+			) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+			'''
+		modifications:
+		indexes:
+			- {name: oauth_access_tokens_user_client_index, columns: [user_id, client_id]}
+		foreignKeys:
+			- {column: user_id, refTable: users, refColumn: id_user}
+			- {column: client_id, refTable: oauth_clients, refColumn: client_id}
+	oauth_auth_codes:
+		order: 22
+		definition: '''
+			(
+				`code_id` varchar(80) NOT NULL,
+				`user_id` int unsigned NOT NULL,
+				`client_id` varchar(80) NOT NULL,
+				`scopes` varchar(255) NOT NULL,
+				`revoked` tinyint(1) NOT NULL DEFAULT 0,
+				`expires_at` datetime NOT NULL,
+				PRIMARY KEY (`code_id`)
+			) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+			'''
+		modifications:
+	oauth_refresh_tokens:
+		order: 23
+		definition: '''
+			(
+				`refresh_id` varchar(80) NOT NULL,
+				`token_id` varchar(80) NOT NULL,
+				`revoked` tinyint(1) NOT NULL DEFAULT 0,
+				`expires_at` datetime NOT NULL,
+				PRIMARY KEY (`refresh_id`),
+				KEY `oauth_refresh_tokens_token_index` (`token_id`)
+			) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+			'''
+		modifications:
+		indexes:
+			- {name: oauth_refresh_tokens_token_index, columns: [token_id]}
+		foreignKeys:
+			- {column: token_id, refTable: oauth_access_tokens, refColumn: token_id}
+	ai_tool_calls:
+		order: 24
+		definition: '''
+			(
+				`id_tool_call` bigint unsigned NOT NULL AUTO_INCREMENT,
+				`user_id` int unsigned DEFAULT NULL,
+				`client_id` varchar(80) DEFAULT NULL,
+				`token_id` varchar(80) DEFAULT NULL,
+				`tool` varchar(120) NOT NULL,
+				`status` varchar(20) NOT NULL,
+				`arguments` text DEFAULT NULL,
+				`message` varchar(500) DEFAULT NULL,
+				`duration_ms` int unsigned NOT NULL DEFAULT 0,
+				`created_at` datetime NOT NULL,
+				PRIMARY KEY (`id_tool_call`),
+				KEY `ai_tool_calls_user_time_index` (`user_id`, `created_at`)
+			) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+			'''
+		modifications:
+		indexes:
+			- {name: ai_tool_calls_user_time_index, columns: [user_id, created_at]}
+	ai_rate_limits:
+		order: 25
+		definition: '''
+			(
+				`limit_key` varchar(80) NOT NULL,
+				`window_start` int unsigned NOT NULL,
+				`hits` int unsigned NOT NULL DEFAULT 0,
+				PRIMARY KEY (`limit_key`, `window_start`)
+			) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+			'''
+		modifications:

@@ -461,6 +461,26 @@ final class AddonApplyTest extends AddonTestCase
         self::assertSame([], $this->runner->commands);
     }
 
+    public function test_a_repeated_run_installs_a_package_that_was_locked_but_not_installed(): void {
+        $this->pulse();
+        $this->put(self::LAYER . '/merge/composer.json', '{"require": {"laravel/pulse": "^1.4", "vendor/own": "^1"}}');
+        $this->put(self::LAYER . '/merge/package.json', '{"dependencies": {"@scope/y": "^2"}}');
+        $project = $this->project([
+            'composer.json' => '{}',
+            // Composer wrote the lock, then the install failed: vendor/ lacks laravel/pulse.
+            'composer.lock' => '{"packages": [{"name": "laravel/pulse"}, {"name": "vendor/own"}], "packages-dev": []}',
+            'vendor/composer/installed.json' => '{"packages": [{"name": "vendor/own"}]}',
+            'package.json' => '{}',
+            'pnpm-lock.yaml' => "importers:\n  .:\n    dependencies:\n      '@scope/y':\n        specifier: ^2\n        version: 2.0.0\n",
+            'node_modules/.modules.yaml' => "{}\n",
+        ]);
+
+        $this->applyTo('pulse', $project);
+        $this->applyTo('pulse', $project, install: true);
+
+        self::assertSame([['composer', 'update', 'laravel/pulse', '-W'], ['pnpm', 'install']], $this->runner->commands);
+    }
+
     public function test_a_relative_project_path_gets_an_absolute_project_installer(): void {
         $this->pulse();
         $this->put(self::LAYER . '/files/a.txt', 'a');

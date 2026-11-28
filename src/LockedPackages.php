@@ -41,6 +41,38 @@ final class LockedPackages
     }
 
     /**
+     * Lowercase names of the packages Composer installed into `vendor/` (`vendor/composer/installed.json`, Composer 2 `{"packages": [...]}`
+     * or the older plain list).
+     *
+     * @return list<string>|null null when the file cannot be read, so the caller cannot tell what is installed
+     */
+    public static function composerInstalled(string $installedFile): ?array {
+        $content = is_file($installedFile) ? file_get_contents($installedFile) : false;
+        if ($content === false) {
+            return null;
+        }
+
+        try {
+            $installed = json_decode($content, true, 512, JSON_THROW_ON_ERROR);
+        } catch (JsonException) {
+            return null;
+        }
+        $packages = is_array($installed) && array_key_exists('packages', $installed) ? $installed['packages'] : $installed;
+        if ( ! is_array($packages)) {
+            return null;
+        }
+
+        $names = [];
+        foreach ($packages as $package) {
+            if (is_array($package) && is_string($package['name'] ?? null)) {
+                $names[] = strtolower($package['name']);
+            }
+        }
+
+        return $names;
+    }
+
+    /**
      * The direct dependencies of the root project in a `pnpm-lock.yaml`: the `.` importer of the current format, or the top-level sections of
      * the older one. Reads the few lines it needs, so no YAML parser is required.
      *

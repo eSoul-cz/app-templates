@@ -44,13 +44,14 @@ final readonly class DibiOAuthStore implements OAuthStore
 
     public function getClientEntity(string $clientIdentifier): ?ClientEntityInterface {
         $row = $this->db->query('SELECT client_id, name, redirect_uris FROM oauth_clients WHERE client_id = %s', $clientIdentifier)->fetch();
-        if ($row === null) {
+        $id = $row === null ? '' : Row::string($row, 'client_id');
+        if ($row === null || $id === '') {
             return null;
         }
         $uris = json_decode(Row::string($row, 'redirect_uris'), true);
 
         return new ClientEntity(
-            Row::string($row, 'client_id'),
+            $id,
             Row::string($row, 'name'),
             is_array($uris) ? array_values(array_filter($uris, is_string(...))) : [],
         );
@@ -67,7 +68,7 @@ final readonly class DibiOAuthStore implements OAuthStore
         foreach ($scopes as $scope) {
             $token->addScope($scope);
         }
-        if ($userIdentifier !== null) {
+        if ($userIdentifier !== null && $userIdentifier !== '') {
             $token->setUserIdentifier($userIdentifier);
         }
 
@@ -127,7 +128,7 @@ final readonly class DibiOAuthStore implements OAuthStore
         return $revoked === null || (int) (is_numeric($revoked) ? $revoked : 1) !== 0;
     }
 
-    public function getNewRefreshToken(): ?RefreshTokenEntityInterface {
+    public function getNewRefreshToken(): RefreshTokenEntityInterface {
         return new RefreshTokenEntity();
     }
 
@@ -157,13 +158,14 @@ final readonly class DibiOAuthStore implements OAuthStore
     }
 
     public function getScopeEntityByIdentifier(string $identifier): ?ScopeEntityInterface {
-        return ConnectorScope::tryFrom($identifier) === null ? null : new ScopeEntity($identifier);
+        return $identifier === '' || ConnectorScope::tryFrom($identifier) === null ? null : new ScopeEntity($identifier);
     }
 
     public function finalizeScopes(array $scopes, string $grantType, ClientEntityInterface $clientEntity, ?string $userIdentifier = null, ?string $authCodeId = null): array {
         return $scopes;
     }
 
+    /** @return list<AssistantConnection> */
     public function connectionsOf(int $userId, DateTimeImmutable $now): array {
         $at = Row::format($now);
         $rows = $this->db->query(

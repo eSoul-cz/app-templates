@@ -8,7 +8,7 @@ use App\Http\Middleware\McpRateLimit;
 use App\Services\AiConnector\AiConnectorConfig;
 use App\Services\AiConnector\BearerTokenValidator;
 use App\Services\AiConnector\ConnectorScope;
-use Mcp\Server;
+use Mcp\Server\Server;
 use Mcp\Server\Transport\Http\Middleware\AuthorizationMiddleware;
 use Mcp\Server\Transport\Http\Middleware\DnsRebindingProtectionMiddleware;
 use Mcp\Server\Transport\Http\OAuth\ProtectedResourceMetadata;
@@ -63,7 +63,6 @@ final readonly class McpEndpoint
             ],
         );
         $response = $server->run($transport);
-        assert($response instanceof ResponseInterface);
 
         return $response;
     }

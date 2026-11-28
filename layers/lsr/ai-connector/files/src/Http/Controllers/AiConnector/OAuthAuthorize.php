@@ -8,7 +8,6 @@ use App\Core\Controller;
 use App\Http\Middleware\RequireLogin;
 use App\Http\Support\RequestBody;
 use App\Http\Templates\ConsentParameters;
-use App\Services\AiConnector\AiConnectorConfig;
 use App\Services\AiConnector\ConnectorNotConfigured;
 use App\Services\AiConnector\Entities\UserEntity;
 use App\Services\AiConnector\OAuthServers;
@@ -31,10 +30,7 @@ final class OAuthAuthorize extends Controller
 {
     use WithInertia;
 
-    public function __construct(
-        private readonly OAuthServers $servers,
-        private readonly AiConnectorConfig $config,
-    ) {
+    public function __construct(private readonly OAuthServers $servers) {
     }
 
     public function show(ServerRequestInterface $request): ResponseInterface {
@@ -42,8 +38,6 @@ final class OAuthAuthorize extends Controller
             $authorization = $this->validate($request);
         } catch (OAuthServerException $e) {
             return $this->failure($e);
-        } catch (ConnectorNotConfigured) {
-            return Response::create(503)->withJsonBody(['error' => 'temporarily_unavailable']);
         }
         $user = $this->user($request);
         $locale = Messages::locale($request);
@@ -54,10 +48,10 @@ final class OAuthAuthorize extends Controller
         $parameters->appName = $this->getApp()->getAppName();
         $parameters->userName = $user->name;
         $parameters->query = $request->getUri()->getQuery();
-        $parameters->scopes = array_map(
+        $parameters->scopes = array_values(array_map(
             static fn ($scope): array => ['id' => $scope->getIdentifier(), 'label' => $text[$scope->getIdentifier()] ?? $scope->getIdentifier()],
             $authorization->getScopes(),
-        );
+        ));
         $parameters->text = $text;
 
         return $this->inertia('oauth/Consent', $parameters);

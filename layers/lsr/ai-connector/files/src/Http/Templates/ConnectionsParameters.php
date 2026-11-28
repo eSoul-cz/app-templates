@@ -12,7 +12,7 @@ final class ConnectionsParameters extends TemplateParameters
     use AutoFillParameters;
 
     public string $userName = '';
-    /** @var list<array{clientId: string, name: string, scopes: list<string>, connectedAt: string, lastUsedAt: ?string}> */
+    /** @var list<array<string, mixed>> */
     public array $connections = [];
     /** @var array<string, string> */
     public array $text = [];

@@ -49,7 +49,7 @@ final readonly class ClientRegistration
             return self::error('invalid_client_metadata', 'Only the "code" response type is supported.');
         }
         $scope = $metadata['scope'] ?? implode(' ', ConnectorScope::values());
-        if ( ! is_string($scope) || array_diff(array_filter(explode(' ', $scope)), ConnectorScope::values()) !== []) {
+        if ( ! is_string($scope) || ! self::allKnownScopes($scope)) {
             return self::error('invalid_client_metadata', 'scope may contain only ' . implode(' and ', ConnectorScope::values()) . '.');
         }
         $name = $metadata['client_name'] ?? 'Assistant';
@@ -66,16 +66,39 @@ final readonly class ClientRegistration
             'client_id_issued_at'        => $now->getTimestamp(),
             'client_name'                => $name,
             'redirect_uris'              => $uris,
-            'grant_types'                => array_values($grantTypes),
+            'grant_types'                => $grantTypes,
             'response_types'             => ['code'],
             'token_endpoint_auth_method' => 'none',
             'scope'                      => $scope,
         ]);
     }
 
-    /** @param list<string> $allowed */
+    /**
+     * @param list<string> $allowed
+     *
+     * @phpstan-assert-if-true list<string> $value
+     */
     private static function isSubsetOf(mixed $value, array $allowed): bool {
-        return is_array($value) && $value !== [] && array_is_list($value) && array_diff($value, $allowed) === [];
+        if ( ! is_array($value) || $value === [] || ! array_is_list($value)) {
+            return false;
+        }
+        foreach ($value as $item) {
+            if ( ! is_string($item) || ! in_array($item, $allowed, true)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static function allKnownScopes(string $scope): bool {
+        foreach (array_filter(explode(' ', $scope)) as $item) {
+            if (ConnectorScope::tryFrom($item) === null) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private static function error(string $error, string $description): RegistrationResult {

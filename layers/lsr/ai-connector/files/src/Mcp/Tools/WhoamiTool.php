@@ -24,7 +24,6 @@ final class WhoamiTool extends ConnectorTool
         return ConnectorScope::ContentRead;
     }
 
-    /** @return array{id: int, name: string, email: string} */
     public function __invoke(RequestContext $context): mixed {
         return $this->run($context, [], static fn (User $user): array => ['id' => $user->id, 'name' => $user->name, 'email' => $user->email]);
     }

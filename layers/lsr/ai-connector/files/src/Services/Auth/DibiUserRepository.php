@@ -24,7 +24,7 @@ final readonly class DibiUserRepository implements UserRepository
     }
 
     public function findCredentialsByEmail(string $email): ?UserCredentials {
-        $row = $this->db->query('SELECT id_user, email, name, password_hash FROM users WHERE email = %s', $email)->fetch();
+        $row = $this->db->query('SELECT id_user, email, name, password_hash FROM users WHERE email = %s', mb_strtolower($email))->fetch();
 
         return $row === null ? null : new UserCredentials(
             new User(Row::int($row, 'id_user'), Row::string($row, 'email'), Row::string($row, 'name')),
@@ -37,7 +37,7 @@ final readonly class DibiUserRepository implements UserRepository
             $this->db->query(
                 'INSERT INTO users %v',
                 [
-                    'email'         => $email,
+                    'email'         => mb_strtolower($email),
                     'name'          => $name,
                     'password_hash' => $passwordHash,
                     'created_at'    => Row::format($this->clock->now()),
@@ -51,6 +51,6 @@ final readonly class DibiUserRepository implements UserRepository
             throw $e;
         }
 
-        return new User($this->db->getInsertId(), $email, $name);
+        return new User($this->db->getInsertId(), mb_strtolower($email), $name);
     }
 }

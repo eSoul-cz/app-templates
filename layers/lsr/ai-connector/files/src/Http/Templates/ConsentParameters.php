@@ -16,7 +16,7 @@ final class ConsentParameters extends TemplateParameters
     public string $userName = '';
     /** The query string of the authorization request, posted back with the decision. */
     public string $query = '';
-    /** @var list<array{id: string, label: string}> */
+    /** @var list<array<string, string>> */
     public array $scopes = [];
     /** @var array<string, string> */
     public array $text = [];

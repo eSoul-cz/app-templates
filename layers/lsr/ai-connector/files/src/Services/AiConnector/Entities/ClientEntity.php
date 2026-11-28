@@ -14,7 +14,10 @@ final class ClientEntity implements ClientEntityInterface
     use ClientTrait;
     use EntityTrait;
 
-    /** @param list<string> $redirectUris */
+    /**
+     * @param non-empty-string $identifier
+     * @param list<string>     $redirectUris
+     */
     public function __construct(string $identifier, string $name, array $redirectUris) {
         $this->identifier = $identifier;
         $this->name = $name;

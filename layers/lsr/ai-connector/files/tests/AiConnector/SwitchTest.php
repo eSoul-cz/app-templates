@@ -6,14 +6,11 @@ namespace Tests\AiConnector;
 
 use App\Http\Middleware\EnsureAiConnectorEnabled;
 use App\Services\AiConnector\AiConnectorConfig;
-use Nyholm\Psr7\Response;
 use Nyholm\Psr7\ServerRequest;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
-use Psr\Http\Message\ResponseInterface;
-use Psr\Http\Message\ServerRequestInterface;
-use Psr\Http\Server\RequestHandlerInterface;
+use Tests\Support\AiConnector\RecordingHandler;
 
 #[CoversClass(EnsureAiConnectorEnabled::class)]
 #[CoversClass(AiConnectorConfig::class)]
@@ -21,22 +18,22 @@ final class SwitchTest extends TestCase
 {
     #[Test]
     public function every_route_answers_404_while_the_switch_is_off(): void {
-        $reached = false;
+        $handler = new RecordingHandler();
         $middleware = new EnsureAiConnectorEnabled(new AiConnectorConfig(false, 'https://app.test'));
 
-        $response = $middleware->process(new ServerRequest('GET', '/mcp'), $this->handler($reached));
+        $response = $middleware->process(new ServerRequest('GET', '/mcp'), $handler);
 
         self::assertSame(404, $response->getStatusCode());
-        self::assertFalse($reached);
+        self::assertFalse($handler->reached);
     }
 
     #[Test]
     public function the_request_passes_when_the_switch_is_on(): void {
-        $reached = false;
+        $handler = new RecordingHandler();
         $middleware = new EnsureAiConnectorEnabled(new AiConnectorConfig(true, 'https://app.test'));
 
-        self::assertSame(200, $middleware->process(new ServerRequest('GET', '/mcp'), $this->handler($reached))->getStatusCode());
-        self::assertTrue($reached);
+        self::assertSame(200, $middleware->process(new ServerRequest('GET', '/mcp'), $handler)->getStatusCode());
+        self::assertTrue($handler->reached);
     }
 
     #[Test]
@@ -63,18 +60,5 @@ final class SwitchTest extends TestCase
         preg_match_all('/^\$(\w+)->(get|post|delete)\(/m', $routes, $registered);
         self::assertNotEmpty($registered[1]);
         self::assertSame([], array_diff($registered[1], $groups[1]));
-    }
-
-    private function handler(bool &$reached): RequestHandlerInterface {
-        return new readonly class ($reached) implements RequestHandlerInterface {
-            public function __construct(private bool &$reached) {
-            }
-
-            public function handle(ServerRequestInterface $request): ResponseInterface {
-                $this->reached = true;
-
-                return new Response();
-            }
-        };
     }
 }

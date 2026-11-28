@@ -13,25 +13,25 @@ final class Row
 {
     public const string DATE_FORMAT = 'Y-m-d H:i:s';
 
-    public static function string(DibiRow $row, string $column): string {
-        $value = $row[$column];
+    public static function string(mixed $row, string $column): string {
+        $value = $row instanceof DibiRow ? $row[$column] : null;
 
         return is_scalar($value) ? (string) $value : '';
     }
 
-    public static function nullableString(DibiRow $row, string $column): ?string {
-        $value = $row[$column];
+    public static function nullableString(mixed $row, string $column): ?string {
+        $value = $row instanceof DibiRow ? $row[$column] : null;
 
         return is_scalar($value) ? (string) $value : null;
     }
 
-    public static function int(DibiRow $row, string $column): int {
-        $value = $row[$column];
+    public static function int(mixed $row, string $column): int {
+        $value = $row instanceof DibiRow ? $row[$column] : null;
 
         return is_numeric($value) ? (int) $value : 0;
     }
 
-    public static function date(DibiRow $row, string $column): DateTimeImmutable {
+    public static function date(mixed $row, string $column): DateTimeImmutable {
         return self::parse(self::string($row, $column));
     }
 

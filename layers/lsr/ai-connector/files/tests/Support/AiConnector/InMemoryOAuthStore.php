@@ -106,7 +106,7 @@ final class InMemoryOAuthStore implements OAuthStore
         return ($this->authCodes[$codeId]['revoked'] ?? true) === true;
     }
 
-    public function getNewRefreshToken(): ?RefreshTokenEntityInterface {
+    public function getNewRefreshToken(): RefreshTokenEntityInterface {
         return new RefreshTokenEntity();
     }
 
@@ -131,13 +131,14 @@ final class InMemoryOAuthStore implements OAuthStore
     }
 
     public function getScopeEntityByIdentifier(string $identifier): ?ScopeEntityInterface {
-        return ConnectorScope::tryFrom($identifier) === null ? null : new ScopeEntity($identifier);
+        return $identifier === "" || ConnectorScope::tryFrom($identifier) === null ? null : new ScopeEntity($identifier);
     }
 
     public function finalizeScopes(array $scopes, string $grantType, ClientEntityInterface $clientEntity, ?string $userIdentifier = null, ?string $authCodeId = null): array {
         return $scopes;
     }
 
+    /** @return list<AssistantConnection> */
     public function connectionsOf(int $userId, DateTimeImmutable $now): array {
         $connections = [];
         foreach ($this->accessTokens as $id => $token) {

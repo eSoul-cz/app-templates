@@ -31,6 +31,10 @@ final class CreateUserCommand extends Command
         parent::__construct();
     }
 
+    private static function text(mixed $value): string {
+        return is_string($value) ? $value : '';
+    }
+
     protected function configure(): void {
         $this->addArgument('email', InputArgument::REQUIRED, 'E-mail address (the sign-in name)');
         $this->addArgument('name', InputArgument::REQUIRED, 'Display name');
@@ -38,8 +42,8 @@ final class CreateUserCommand extends Command
 
     protected function execute(InputInterface $input, OutputInterface $output): int {
         $io = new SymfonyStyle($input, $output);
-        $email = mb_strtolower(trim((string) $input->getArgument('email')));
-        $name = trim((string) $input->getArgument('name'));
+        $email = mb_strtolower(trim(self::text($input->getArgument('email'))));
+        $name = trim(self::text($input->getArgument('name')));
         if (filter_var($email, FILTER_VALIDATE_EMAIL) === false || mb_strlen($email) > 190 || $name === '' || mb_strlen($name) > 120) {
             $io->error('Give a valid e-mail address and a name of 1 to 120 characters.');
 

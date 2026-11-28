@@ -14,6 +14,8 @@ tables:
 			) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 			'''
 		modifications:
+		indexes:
+			- {name: users_email_unique, columns: [email], unique: true}
 	login_sessions:
 		order: 11
 		definition: '''

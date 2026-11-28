@@ -10,19 +10,18 @@ use App\Http\Middleware\RequireLogin;
 use App\Services\Auth\Authenticator;
 use App\Services\Auth\PasswordHasher;
 use App\Services\Auth\SafeRedirect;
-use Nyholm\Psr7\Response;
+use App\Services\Auth\User;
 use Nyholm\Psr7\ServerRequest;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
-use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
-use Psr\Http\Server\RequestHandlerInterface;
 use Tests\Support\AiConnector\FixedClock;
 use Tests\Support\AiConnector\InMemoryLoginSessions;
 use Tests\Support\AiConnector\InMemoryLoginThrottle;
 use Tests\Support\AiConnector\InMemoryUsers;
+use Tests\Support\AiConnector\RecordingHandler;
 
 #[CoversClass(Login::class)]
 #[CoversClass(Logout::class)]
@@ -123,7 +122,7 @@ final class LoginControllerTest extends TestCase
 
     #[Test]
     public function a_guest_is_sent_to_the_sign_in_with_the_page_to_return_to(): void {
-        $response = new RequireLogin($this->authenticator)->process(new ServerRequest('GET', 'https://app.test/oauth/authorize?client_id=1'), $this->handler());
+        $response = new RequireLogin($this->authenticator)->process(new ServerRequest('GET', 'https://app.test/oauth/authorize?client_id=1'), new RecordingHandler());
 
         self::assertSame(302, $response->getStatusCode());
         self::assertSame('/login?next=' . rawurlencode('/oauth/authorize?client_id=1'), $response->getHeaderLine('Location'));
@@ -133,7 +132,7 @@ final class LoginControllerTest extends TestCase
     public function a_guest_visit_by_the_inertia_client_is_a_full_page_redirect(): void {
         $request = new ServerRequest('GET', 'https://app.test/settings/assistants', ['X-Inertia' => 'true']);
 
-        $response = new RequireLogin($this->authenticator)->process($request, $this->handler());
+        $response = new RequireLogin($this->authenticator)->process($request, new RecordingHandler());
 
         self::assertSame(409, $response->getStatusCode());
         self::assertSame('/login?next=%2Fsettings%2Fassistants', $response->getHeaderLine('X-Inertia-Location'));
@@ -144,23 +143,11 @@ final class LoginControllerTest extends TestCase
         $token = (string) $this->authenticator->attempt('jana@example.test', 'correct horse battery', '203.0.113.5')->token;
         $request = new ServerRequest('GET', 'https://app.test/settings/assistants')->withCookieParams([Authenticator::COOKIE => $token]);
 
-        $seen = null;
-        $response = new RequireLogin($this->authenticator)->process($request, $this->handler($seen));
+        $handler = new RecordingHandler();
+        $response = new RequireLogin($this->authenticator)->process($request, $handler);
 
         self::assertSame(200, $response->getStatusCode());
-        self::assertSame('jana@example.test', $seen?->email);
-    }
-
-    private function handler(mixed &$seen = null): RequestHandlerInterface {
-        return new readonly class ($seen) implements RequestHandlerInterface {
-            public function __construct(private mixed &$seen) {
-            }
-
-            public function handle(ServerRequestInterface $request): ResponseInterface {
-                $this->seen = $request->getAttribute(RequireLogin::USER_ATTRIBUTE);
-
-                return new Response();
-            }
-        };
+        self::assertInstanceOf(User::class, $handler->user);
+        self::assertSame('jana@example.test', $handler->user->email);
     }
 }

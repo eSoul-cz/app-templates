@@ -21,7 +21,11 @@ interface OAuthStore extends AccessTokenRepositoryInterface, AuthCodeRepositoryI
     /** @param list<string> $redirectUris */
     public function registerClient(string $name, array $redirectUris, DateTimeImmutable $at): ClientEntity;
 
-    /** Active connections of a person: a not revoked access token that is still valid or can still be refreshed. */
+    /**
+     * Active connections of a person: a not revoked access token that is still valid or can still be refreshed.
+     *
+     * @return list<AssistantConnection>
+     */
     public function connectionsOf(int $userId, DateTimeImmutable $now): array;
 
     /** Revokes every access token, refresh token and unused code of this person for this client; only the person's own. */

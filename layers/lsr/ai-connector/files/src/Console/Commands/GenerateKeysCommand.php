@@ -25,7 +25,7 @@ final class GenerateKeysCommand extends Command
         $details = openssl_pkey_get_details($key);
         $public = is_array($details) && is_string($details['key'] ?? null) ? $details['key'] : throw new RuntimeException('OpenSSL could not export the public key.');
 
-        $output->writeln('AI_CONNECTOR_PRIVATE_KEY="' . str_replace("\n", '\n', (string) $private) . '"');
+        $output->writeln('AI_CONNECTOR_PRIVATE_KEY="' . str_replace("\n", '\n', is_string($private) ? $private : '') . '"');
         $output->writeln('AI_CONNECTOR_PUBLIC_KEY="' . str_replace("\n", '\n', $public) . '"');
         $output->writeln('AI_CONNECTOR_ENCRYPTION_KEY=' . base64_encode(random_bytes(48)));
 

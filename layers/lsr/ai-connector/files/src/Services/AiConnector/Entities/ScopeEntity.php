@@ -12,6 +12,7 @@ final class ScopeEntity implements ScopeEntityInterface, JsonSerializable
 {
     use EntityTrait;
 
+    /** @param non-empty-string $identifier */
     public function __construct(string $identifier) {
         $this->identifier = $identifier;
     }

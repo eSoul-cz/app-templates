@@ -1,0 +1,50 @@
+# Sign-in: users, login sessions and the failed-attempt log behind the login throttle.
+tables:
+	users:
+		order: 10
+		definition: '''
+			(
+				`id_user` int unsigned NOT NULL AUTO_INCREMENT,
+				`email` varchar(190) NOT NULL,
+				`name` varchar(120) NOT NULL,
+				`password_hash` varchar(255) NOT NULL,
+				`created_at` datetime NOT NULL,
+				PRIMARY KEY (`id_user`),
+				UNIQUE KEY `users_email_unique` (`email`)
+			) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+			'''
+		modifications:
+	login_sessions:
+		order: 11
+		definition: '''
+			(
+				`id_login_session` bigint unsigned NOT NULL AUTO_INCREMENT,
+				`user_id` int unsigned NOT NULL,
+				`token_hash` char(64) NOT NULL,
+				`created_at` datetime NOT NULL,
+				`expires_at` datetime NOT NULL,
+				PRIMARY KEY (`id_login_session`),
+				UNIQUE KEY `login_sessions_token_hash_unique` (`token_hash`),
+				KEY `login_sessions_user_id_index` (`user_id`)
+			) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+			'''
+		modifications:
+		indexes:
+			- {name: login_sessions_user_id_index, columns: [user_id]}
+			- {name: login_sessions_token_hash_unique, columns: [token_hash], unique: true}
+		foreignKeys:
+			- {column: user_id, refTable: users, refColumn: id_user}
+	login_attempts:
+		order: 12
+		definition: '''
+			(
+				`id_login_attempt` bigint unsigned NOT NULL AUTO_INCREMENT,
+				`throttle_key` char(64) NOT NULL,
+				`attempted_at` datetime NOT NULL,
+				PRIMARY KEY (`id_login_attempt`),
+				KEY `login_attempts_key_time_index` (`throttle_key`, `attempted_at`)
+			) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+			'''
+		modifications:
+		indexes:
+			- {name: login_attempts_key_time_index, columns: [throttle_key, attempted_at]}

@@ -16,6 +16,12 @@ final class AddonReport
     /** @var list<string> Composer packages the merges added to `require` and `require-dev` of the root `composer.json` */
     private array $addedPackages = [];
 
+    /** @var list<string> Composer packages the addon's `composer.json` merges ask for, whether or not the project had them already */
+    private array $requestedComposer = [];
+
+    /** @var list<string> npm packages the addon's `package.json` merges ask for, whether or not the project had them already */
+    private array $requestedNpm = [];
+
     public function add(ChangeKind $kind, string $path, string $detail = ''): void {
         $this->entries[] = ['kind' => $kind, 'path' => $path, 'detail' => $detail];
 
@@ -27,6 +33,28 @@ final class AddonReport
     /** @param list<string> $packages */
     public function addPackages(array $packages): void {
         $this->addedPackages = array_values(array_unique([...$this->addedPackages, ...$packages]));
+    }
+
+    /**
+     * Packages the addon asks for. A run that finds them already in `composer.json` or `package.json` (a repeated run) adds nothing, so the
+     * install step uses these, not only {@see addPackages()}, to find what an earlier failed install left out.
+     *
+     * @param list<string> $composer
+     * @param list<string> $npm
+     */
+    public function requestPackages(array $composer, array $npm): void {
+        $this->requestedComposer = array_values(array_unique([...$this->requestedComposer, ...$composer]));
+        $this->requestedNpm = array_values(array_unique([...$this->requestedNpm, ...$npm]));
+    }
+
+    /** @return list<string> */
+    public function requestedComposer(): array {
+        return $this->requestedComposer;
+    }
+
+    /** @return list<string> */
+    public function requestedNpm(): array {
+        return $this->requestedNpm;
     }
 
     /** @return list<array{kind: ChangeKind, path: string, detail: string}> */

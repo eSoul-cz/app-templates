@@ -223,7 +223,12 @@ list order: `files/`, `merge/`, `append/`, then `insert/`.
 - **`append/**`**: as in the contract above.
 - **`insert/<slot>/<path>`**: the text of this file is inserted into `<path>` before the line that contains `@esoul-slot <slot>` (see "Slots and
   markers"). A missing file, a missing slot or a slot on more than one line is an error that names the slot and the file; for a missing slot it says the
-  project has to be updated first, and names the changelog entry whose text mentions ``slot `<slot>` `` when there is one.
+  project has to be updated first, and names the changelog entry whose text mentions ``slot `<slot>` `` when there is one. An addon inserts one block per slot
+  and file: two layers of one variant with the same `insert/<slot>/<path>` are an error when the addon is loaded (put the text in one layer).
+
+Every path an addon produces must stay inside the project: a path with a `..` segment (also one written with a backslash), an absolute path, a symlink of
+the project that leads out of it, and a file where the project or the addon needs a directory (or the other way round) are errors during planning, before the
+first write. A file that is planned and then appended to keeps its executable bit.
 
 ### Slots and markers
 
@@ -244,7 +249,7 @@ An insert writes, immediately before the slot line, the addon's block:
 The marker lines take the slot line's text around the slot: its indentation and comment opener before `@esoul-slot`, and what follows the slot name
 (` -->`). Every line of the insert file gets the slot line's indentation (blank lines stay blank). The block is skipped, even when the project edited it, when
 scanning upward from the slot line to the previous slot line (or the file start) finds a line with `@esoul-addon <name>`; the report says "skipped, block
-exists". Inserted code uses fully qualified names, so no slot is needed for imports.
+exists". The scan walks through whole addon blocks, so a slot line the addon inserted (inside its markers) is not the previous slot. Inserted code uses fully qualified names, so no slot is needed for imports.
 
 ### Applying
 
@@ -253,7 +258,9 @@ bin/templates addon:apply <name|path|url> <project-dir> [--no-install] [--guidel
 bin/templates build <variant> --addon=<name|path|url>     # repeatable
 ```
 
-`<addon>` is the name of an addon of this repository if `addons/<addon>.json` exists, else an existing directory, else a git URL.
+`<addon>` is the name of an addon of this repository if `addons/<addon>.json` exists, else an existing directory, else a git URL. Credentials in a URL are
+used to clone but never recorded: the `source` of the record and the `"@addon"` value lose the userinfo of an `http(s)` URL (and the password of any other
+`scheme://` URL).
 
 `addon:apply` runs from an `app-templates` checkout and **refuses** (exit 1, nothing written) a project without `.esoul/template.json`, a project whose
 variant the addon does not declare (the message lists the declared ones), and a project that lacks a slot the addon inserts into. The whole addon is planned
@@ -265,8 +272,8 @@ Then it writes the record, and unless `--no-install` is given:
 
 | Condition | Command, run in the project |
 | --- | --- |
-| the merge added keys to `require` / `require-dev` of `composer.json` and `composer.lock` exists | `composer update <added packages> -W` (only the added keys, never packages the project already had; platform requirements such as `php` are left out) |
-| `package.json` changed and `pnpm-lock.yaml` exists | `pnpm install` |
+| `composer.lock` exists and the merge added keys to `require` / `require-dev` of `composer.json`, or the addon asks for a package the lock does not hold yet | `composer update <packages> -W` (the added keys plus the addon's packages missing from `composer.lock`, so a repeated run finishes an install that failed; never a package the project already has locked; platform requirements such as `php` are left out) |
+| `pnpm-lock.yaml` exists and `package.json` changed, or the addon asks for a dependency the lock's root importer does not hold | `pnpm install` |
 | `esoul-guidelines.json` exists | `esoul-guidelines sync --no-interaction` (the project's `vendor/bin/esoul-guidelines`, else this repository's) |
 
 It prints a report grouped as created, merged, appended, inserted, kept (differs) and skipped, then the manifest's `steps`. An addon never runs scripts

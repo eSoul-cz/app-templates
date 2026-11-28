@@ -63,6 +63,12 @@ final readonly class AddonApplier
                 $overlay = FillMerger::substitute($overlay, Addon::ADDON_PLACEHOLDER, $addon->source);
             }
 
+            if ($relative === 'composer.json') {
+                $report->requestPackages(self::packages([['path' => [], 'value' => $overlay]]), []);
+            } elseif ($relative === 'package.json') {
+                $report->requestPackages([], self::npmPackages($overlay));
+            }
+
             if ( ! $workspace->exists($relative)) {
                 $workspace->write($relative, JsonMerger::encode($overlay));
                 $report->add(ChangeKind::Created, $relative, 'from merge/');
@@ -178,6 +184,24 @@ final readonly class AddonApplier
         }
 
         return array_values(array_unique(array_filter($names, static fn (string $name): bool => str_contains($name, '/'))));
+    }
+
+    /**
+     * Names the overlay of `package.json` asks for in its dependency sections.
+     *
+     * @return list<string>
+     */
+    private static function npmPackages(mixed $overlay): array {
+        if ( ! $overlay instanceof stdClass) {
+            return [];
+        }
+
+        $names = [];
+        foreach (['dependencies', 'devDependencies', 'optionalDependencies'] as $key) {
+            $names = [...$names, ...self::keys($overlay->{$key} ?? null)];
+        }
+
+        return array_values(array_unique($names));
     }
 
     /** @return list<string> */

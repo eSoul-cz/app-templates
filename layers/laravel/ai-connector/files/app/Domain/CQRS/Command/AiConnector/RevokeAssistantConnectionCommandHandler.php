@@ -9,10 +9,10 @@ use Esoul\Cqrs\Attributes\HandlesCommand;
 use Esoul\Cqrs\Contracts\CommandHandlerInterface;
 use Esoul\Cqrs\Contracts\CommandInterface;
 use Illuminate\Database\ConnectionInterface;
+use Illuminate\Support\Facades\Gate;
 use Laravel\Passport\AuthCode;
 use Laravel\Passport\RefreshToken;
 use Laravel\Passport\Token;
-use Illuminate\Support\Facades\Gate;
 use LogicException;
 
 #[HandlesCommand(RevokeAssistantConnectionCommand::class)]

@@ -13,8 +13,8 @@ use Esoul\Cqrs\Contracts\QueryHandlerInterface;
 use Esoul\Cqrs\Contracts\QueryInterface;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Builder;
-use Laravel\Passport\Token;
 use Illuminate\Support\Facades\Gate;
+use Laravel\Passport\Token;
 use LogicException;
 
 #[HandlesQuery(ListAssistantConnectionsQuery::class)]

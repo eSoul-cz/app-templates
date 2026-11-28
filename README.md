@@ -10,7 +10,7 @@ infrastructure repo as submodules at `templates/<variant>/`.
 
 | Variant | Layers | Published, checks (`kind`) |
 | --- | --- | --- |
-| `laravel-inertia` | common, laravel/skeleton, laravel/base, laravel/inertia-vue | yes, `laravel` |
+| `laravel-inertia` | common, laravel/skeleton, laravel/base, laravel/inertia-vue, laravel/auth-inertia, laravel/ai-connector, laravel/ai-connector-inertia | yes, `laravel` |
 | `laravel-filament` | common, laravel/skeleton, laravel/base, laravel/filament, laravel/ai-connector, laravel/ai-connector-filament | yes, `laravel` |
 | `laravel-inertia-filament` | common, laravel/skeleton, laravel/base, laravel/inertia-vue, laravel/filament, laravel/ai-connector, laravel/ai-connector-filament | yes, `laravel` |
 | `laravel-lunar` | common, laravel/skeleton, laravel/base, laravel/inertia-vue, laravel/lunar | yes, `laravel` |
@@ -292,7 +292,7 @@ project's; the skill resolves conflicts with them, it does not overwrite them.
   `post-create-project-cmd` steps): it is what makes `composer create-project esoul-cz/template-<variant>` work.
 - `skeleton:sync` formats the synced skeleton with Pint using `layers/laravel/base/files/pint.json` (Pint is installed into a temp dir),
   so untouched upstream files pass the base layer's `composer cs`; it skips the step when that file does not exist.
-- Laravel layers (`laravel/base`, `inertia-vue`, `filament`, `lunar`, `ai-connector`, `ai-connector-filament`):
+- Laravel layers (`laravel/base`, `inertia-vue`, `filament`, `lunar`, `auth-inertia`, `ai-connector`, `ai-connector-filament`, `ai-connector-inertia`):
   - `esoul-cz/guidelines` (`require-dev ^0.6`) comes from Packagist. It is not a Composer plugin: `post-update-cmd` runs `esoul-guidelines sync`.
   - `bootstrap/providers.php` is an explicit list owned by the LAST layer of a variant that touches it (base: `AppServiceProvider`;
     filament and `laravel/cms` overwrite it). No provider auto-discovery.
@@ -340,8 +340,8 @@ project's; the skill resolves conflicts with them, it does not overwrite them.
   custom connector (remote MCP server at `/mcp`, OAuth 2.1 with discovery, dynamic client registration and PKCE).
   - Framework-neutral core (ADR-0004, point 7): no Filament, no `User` overwrite. The authenticatable, the token user provider, the login route of the consent screen and the gates are
     configuration (`config/ai-connector.php`: `user_provider`, `login_route`, `gate`, `manage_gate`; defaults: provider `users`, route `login`, `is_admin`); a panel layer plugs in as the layer README
-    ("Plugging in a panel") describes. In `laravel-filament`, `laravel-inertia-filament` and `laravel-cms` it is followed by `laravel/ai-connector-filament`. Not yet in `laravel-inertia`
-    (no login) and `laravel-lunar` (staff guard): those panel layers are the next slices. `laravel/mcp ^1.3` and `laravel/passport ^13.12` install on the Laravel 13 / PHP 8.5 stack.
+    ("Plugging in a panel") describes. In `laravel-filament`, `laravel-inertia-filament` and `laravel-cms` it is followed by `laravel/ai-connector-filament`, in `laravel-inertia` by
+    `laravel/ai-connector-inertia`. Not yet in `laravel-lunar` (staff guard): that panel layer is the next slice. `laravel/mcp ^1.3` and `laravel/passport ^13.12` install on the Laravel 13 / PHP 8.5 stack.
   - Passport's own routes are switched off (`Passport::ignoreRoutes()`) and replaced by `routes/ai-connector.php`, so one middleware (`EnsureAiConnectorEnabled`)
     makes every route, discovery included, answer 404 while `AI_CONNECTOR_ENABLED` is off, and the switch can be tested at run time. The discovery documents are the
     layer's own (`DiscoveryController`) because `Mcp::oauthRoutes()` advertises only laravel/mcp's `mcp:use` scope; dynamic client registration reuses laravel/mcp's controller.
@@ -353,6 +353,20 @@ project's; the skill resolves conflicts with them, it does not overwrite them.
   - Ships the page `ConnectedAssistants` (moved from the core; discovered from `app/Infrastructure/Filament/Pages`), `AiConnectorFilamentServiceProvider` (redefines the gate `use-ai-connector` as
     `canAccessPanel()` and sets `login_route` to the admin login) and `app/Infrastructure/Models/User.php` (the filament layer's file plus `HasApiTokens`/`OAuthenticatable`: re-sync it when the
     filament layer changes `User`). It owns `bootstrap/providers.php` in `laravel-filament` and `laravel-inertia-filament`; `laravel/cms` and `laravel/cms-ai` repeat its provider (`class_exists` in `laravel/cms`).
+- `laravel/auth-inertia` (ADR-0004, point 7; the layer README part is "Sign-in" in the built project): the sign-in of `laravel-inertia`, after `laravel/inertia-vue`. Not combined with `laravel/filament` (both ship `users.is_admin` and `User`).
+  - Laravel Fortify, headless: `config/fortify.php` has `views` on, the Inertia pages (`auth/Login`, `ForgotPassword`, `ResetPassword`, `Register`, `Account`) are set in `App\Domain\Providers\FortifyServiceProvider`, the actions
+    (`CreateNewUser`, `ResetUserPassword`) are in `App\Infrastructure\Fortify`. Login, logout, password reset by e-mail (Laravel's notification, Mailpit in dev) and Fortify's limiter `login` (five a minute per e-mail and IP) are Fortify's.
+    Self-registration is OFF: `AUTH_REGISTRATION_ENABLED` is read when `config/fortify.php` loads and the route does not exist while off (404, tested by booting the app twice).
+  - Users: `php artisan user:create <email> [--name= --password= --admin]` dispatches `CreateUserCommand` (`App\Domain\CQRS\Command\Auth`, the same command registration uses; `UserAlreadyExists` is a domain exception). `users.is_admin` is the
+    migration of `laravel/filament` verbatim (`0001_01_01_000003`, same name, so the two never collide in a build) and is not mass assignable; there is no `admin:promote` here, `user:create --admin` is the way.
+  - Pages follow `laravel/inertia-vue`: Wayfinder form variants (`<Form v-bind="store.form()">`), Tailwind tokens, shadcn-vue style `Button`, `Input`, `Label` in `design-system/ui` exported as `AppButton`, `AppInput`, `AppLabel`.
+    Texts are Czech in the pages (the project translates them). The layer overwrites `routes/web.php`, `HandleInertiaRequests` (shares `auth.user` with `is_admin` and `flash.status`), `resources/js/payload/types.ts`, `design-system/index.ts`
+    and `bootstrap/providers.php`. The variant has no Vitest test of a page (its environment is `node`, no DOM); the pages are covered through the Inertia feature tests (component and props).
+- `laravel/ai-connector-inertia` (ADR-0004, point 7; the layer README part is "AI connector: Inertia page"): the Inertia/Vue side, after `laravel/auth-inertia` and `laravel/ai-connector`.
+  - `ConnectedAssistantsController` and the page `ai-connector/ConnectedAssistants` (`/connected-assistants`, `auth` + `EnsureAiConnectorEnabled`) list and revoke through the core's query and command; the strings are the core's
+    `ai-connector.page.*` (passed as the `labels` prop, so Czech and English follow the locale). `AiConnectorInertiaServiceProvider` defines `use-ai-connector` as **any signed-in user** (decision: the assistant never has more rights than the
+    user and the template has no admin-only feature; a project with public registration or roles narrows it), leaves `manage-ai-connections` at `is_admin`, and shares `connectedAssistantsUrl` for the account page. The layer owns `User.php`
+    (auth-inertia's plus `HasApiTokens`/`OAuthenticatable`) and the last `bootstrap/providers.php`. The layer overwrites two core tests that assume the Filament panel (`McpAccessTest`: non-admin refusal and the `/admin/login` redirect; `SwitchTest`: the `/admin` navigation), because the core's own copies cannot pass without Filament: the better fix is to move those tests into `laravel/ai-connector-filament` (open point). `laravel-inertia-filament` and `laravel-lunar` are unchanged (they share only `laravel/inertia-vue`, which this change does not touch).
 - `laravel/cms-ai` (ADR-0004, points 4 and 5; the layer README part is "AI connector: CMS tools" in the built project): the CMS content tools of the connector, in `laravel-cms` after `laravel/ai-connector` and `laravel/cms`.
   - Eight tools in `App\Infrastructure\Mcp\Tools\Cms`, each a `ConnectorTool` that calls Application commands and queries: `list_pages`, `get_page`, `list_block_types`, `list_revisions` (`content:read`) and `create_page`, `update_page`, `upload_image`, `restore_revision` (`content:write`). There is no tool for delete, publish, the home page, settings, users or form submissions, and a test pins the tool list.
   - Registration: `CmsAiServiceProvider` appends the classes to the config key `ai-connector.tools`, which `ConnectorServer::boot()` merges into its own list, so `laravel/ai-connector` stays unchanged for the variants without a CMS. The layer overwrites `bootstrap/providers.php` (it is the last layer, so it owns the list) and `docs/client/ai-connector.md` (Czech, with the CMS can and cannot table).

@@ -1,11 +1,14 @@
 {
     "name": "laravel-inertia",
     "package": "esoul-cz/template-laravel-inertia",
-    "description": "eSoul Laravel 13 application with Inertia 3 and Vue 3.",
+    "description": "eSoul Laravel 13 application with Inertia 3 and Vue 3, a sign-in (Laravel Fortify) and the AI connector.",
     "layers": [
         {"layer": "common"},
         {"layer": "laravel/skeleton"},
         {"layer": "laravel/base"},
-        {"layer": "laravel/inertia-vue"}
+        {"layer": "laravel/inertia-vue"},
+        {"layer": "laravel/auth-inertia"},
+        {"layer": "laravel/ai-connector"},
+        {"layer": "laravel/ai-connector-inertia"}
     ]
 }

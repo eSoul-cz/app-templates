@@ -26,6 +26,14 @@ Migration: what an existing project must do (or "none").
 
 ## Unreleased
 
+### 2026-11-28: laravel-inertia gets a sign-in and the AI connector (layers laravel/auth-inertia, laravel/ai-connector-inertia)
+
+Affects: `laravel-inertia` / new layers `laravel/auth-inertia` (after `laravel/inertia-vue`), `laravel/ai-connector` (existing core) and `laravel/ai-connector-inertia`. `laravel-inertia-filament`, `laravel-lunar` and the other variants are unchanged (no shared file changed).
+
+`laravel-inertia` had no way to sign in. It now has Laravel Fortify (headless) with Inertia/Vue pages: login, logout, password reset by e-mail, Fortify's login throttling, optional registration (off: `AUTH_REGISTRATION_ENABLED=false`) and `php artisan user:create <email> [--admin]` (CQRS command `CreateUserCommand`); `users.is_admin` is added (migration `0001_01_01_000003`, not mass assignable). On top of it the AI connector (ADR-0004, point 7): the page "Connected assistants" at `/connected-assistants` (list and revoke; admins can show everybody's), the gate `use-ai-connector` for any signed-in user (a project with public registration or roles narrows it in `AiConnectorInertiaServiceProvider`), `manage-ai-connections` for `is_admin`, and the consent screen's login at the Fortify `login`. The connector stays off (`AI_CONNECTOR_ENABLED=false`). The Czech client guide is the core's generic one.
+
+Migration: opt-in for an existing `laravel-inertia` project. For the sign-in: `composer require laravel/fortify`, take `layers/laravel/auth-inertia/files` (`config/fortify.php`, `FortifyServiceProvider`, `App\Infrastructure\Fortify`, `CreateUserCommand` and its handler, `UserCreateCommand`, the migration `0001_01_01_000003` (skip it when `users.is_admin` exists), `User.php`, `routes/web.php`, `HandleInertiaRequests`, `payload/types.ts`, `design-system/ui/{button,input,label}` and `design-system/index.ts`, the pages and `AuthLayout`, the tests), set `bootstrap/providers.php`, append the `.env.example` line, run `php artisan migrate`, then `php artisan user:create <email> --admin` for the first user. For the connector: follow the `laravel/ai-connector` entry (packages, migrations, keys, `AI_CONNECTOR_ENABLED`), then take `layers/laravel/ai-connector-inertia/files` (provider, controller, route file, page, `User.php`, tests) and register `AiConnectorInertiaServiceProvider` after `AiConnectorServiceProvider`. A project that has its own login keeps it: set `ai-connector.login_route` (`AI_CONNECTOR_LOGIN_ROUTE`) and redefine the gates instead of taking `laravel/auth-inertia`.
+
 ### 2026-11-28: AI connector core split from its Filament page (layer laravel/ai-connector-filament)
 
 Affects: `laravel-filament`, `laravel-inertia-filament`, `laravel-cms` / `laravel/ai-connector`, new layer `laravel/ai-connector-filament` (after it), `laravel/cms`, `laravel/cms-ai`

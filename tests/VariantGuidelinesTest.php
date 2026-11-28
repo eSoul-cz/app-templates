@@ -28,7 +28,7 @@ final class VariantGuidelinesTest extends TestCase
 
     /** @return iterable<string, array{string, list<string>}> */
     public static function declaredLayers(): iterable {
-        $laravel = ['general', 'framework/laravel', 'package/mutation-testing'];
+        $laravel = ['general', 'framework/laravel', 'package/mariadb', 'package/mutation-testing'];
 
         yield 'laravel-inertia' => ['laravel-inertia', [...$laravel, 'package/inertia-vue', 'package/laravel-inertia']];
         yield 'laravel-filament' => ['laravel-filament', [...$laravel, 'package/filament']];

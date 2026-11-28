@@ -26,6 +26,14 @@ Migration: what an existing project must do (or "none").
 
 ## Unreleased
 
+### 2026-11-28: Render guidelines 0.8.0
+
+Affects: every variant / every layer that renders the guidelines; the layers that require the package (`laravel/base`, `lsr/base`, `astro-cms/root`) now require `^0.8`; every Laravel variant selects `package/mariadb` (`laravel/base`, `merge/esoul-guidelines.json`); the builder.
+
+The builder and the variants render with `esoul-cz/guidelines` v0.8.0. It adds the engine layers `package/mariadb` and `package/postgres` (identifier limits, enum storage and the MariaDB pitfalls of a Laravel project), OTLP over HTTP/protobuf as the default transport, demo accounts on an instance that holds only invented data, a rollback sentence (fix forward when the previous release cannot read what the current one wrote), the date-time versus calendar-date rule, the default export of a module a lazy resolver loads, and corrections to the Laravel tools text. The Laravel variants select `package/mariadb` after `framework/laravel`; the other variants render the `general` changes only.
+
+Migration: raise the constraint and update in one command, `composer require --dev esoul-cz/guidelines:^0.8 -W` (below 1.0 `^0.7` stops before 0.8.0). The command runs the `post-update-cmd` (`esoul-guidelines sync`). A Laravel project adds the engine layer after `framework/laravel` in `esoul-guidelines.json`: `package/mariadb` for MariaDB or MySQL, `package/postgres` for PostgreSQL (or reruns `esoul-guidelines init`), then runs `esoul-guidelines sync`; commit `composer.json`, `composer.lock`, `esoul-guidelines.json` and the rewritten `docs/project_guidelines/`, `AGENTS.md` and `esoul-guidelines.lock`. An Astro project (no Composer dependency) installs the 0.8.0 PHAR or image and runs `sync`.
+
 ### 2026-11-28: Identifier-length test checks the limit of the engine
 
 Affects: every Laravel variant / `laravel/base` (`tests/Feature/Architecture/DatabaseIdentifierLengthTest.php`).

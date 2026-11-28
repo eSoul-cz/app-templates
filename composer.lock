@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "913641c00681b29a8a0b40b4d6ca6bfe",
+    "content-hash": "b28f14527fdc4c50e47b6bcca4e83062",
     "packages": [
         {
             "name": "composer/semver",
@@ -86,16 +86,16 @@
         },
         {
             "name": "esoul-cz/guidelines",
-            "version": "v0.7.0",
+            "version": "v0.8.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/eSoul-cz/guidelines.git",
-                "reference": "fc510ffe8cfd16ad97588ac0c7005eb180343c7b"
+                "reference": "8c83fcc4204a517188d9ebfb854a6d34590d2f64"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/eSoul-cz/guidelines/zipball/fc510ffe8cfd16ad97588ac0c7005eb180343c7b",
-                "reference": "fc510ffe8cfd16ad97588ac0c7005eb180343c7b",
+                "url": "https://api.github.com/repos/eSoul-cz/guidelines/zipball/8c83fcc4204a517188d9ebfb854a6d34590d2f64",
+                "reference": "8c83fcc4204a517188d9ebfb854a6d34590d2f64",
                 "shasum": ""
             },
             "require": {
@@ -131,10 +131,10 @@
             "description": "Layered, mergeable project guidelines for eSoul projects (Laravel, LSR, Astro) with drift detection.",
             "support": {
                 "issues": "https://github.com/eSoul-cz/guidelines/issues",
-                "source": "https://github.com/eSoul-cz/guidelines/tree/v0.7.0"
+                "source": "https://github.com/eSoul-cz/guidelines/tree/v0.8.0"
             },
-            "time": "2026-11-28T15:00:20+00:00",
-            "published-time": "2026-11-28T15:00:34+00:00"
+            "time": "2026-11-28T15:59:10+00:00",
+            "published-time": "2026-11-28T15:59:25+00:00"
         },
         {
             "name": "psr/container",

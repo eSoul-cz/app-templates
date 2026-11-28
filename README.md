@@ -124,7 +124,7 @@ Finally it **renders the project guidelines**: it runs `esoul-guidelines sync --
 a dependency of this repository: `vendor/bin/esoul-guidelines`, override with `--guidelines-bin`) in the variant root. Every variant therefore ships
 `docs/project_guidelines/`, the guidelines block in `AGENTS.md` and `esoul-guidelines.lock` ready-made; a project created from it
 updates them later with `composer update esoul-cz/guidelines` + `vendor/bin/esoul-guidelines sync` (below 1.0 only within the constraint's minor: a new minor needs it raised,
-`composer require --dev esoul-cz/guidelines:^0.7 -W`). The Astro frontends and the SSR application
+`composer require --dev esoul-cz/guidelines:^0.8 -W`). The Astro frontends and the SSR application
 have no Composer dependency: their README ("Guidelines") documents `composer global`, the PHAR and the Docker image, and `astroPipeline` runs
 `esoul-guidelines check` itself, with the version recorded in `esoul-guidelines.lock` (stage `Guidelines check`; no `Jenkinsfile` configuration). A missing installer, an unknown
 guideline layer or a failing `sync` fails the build.
@@ -138,13 +138,13 @@ the `No test:` line and the Deploy notes line the workflow guideline asks for),
 `renovate.json5` and `merge/esoul-guidelines.json` = `{"layers": ["general"]}` (the client profile; `profile/internal` is chosen
 explicitly by an internal repository, never by a template). There is no `CODEOWNERS` and no `CONTRIBUTING` (the guidelines carry the
 rules). Each stack layer adds its guideline layers through its own `merge/esoul-guidelines.json` (e.g. `framework/laravel`,
-`package/laravel-inertia`, `package/filament`, `package/mutation-testing`), so what a variant declares is the union of its layers' lists.
+`package/mariadb`, `package/laravel-inertia`, `package/filament`, `package/mutation-testing`), so what a variant declares is the union of its layers' lists.
 Only existing guideline layers may be listed (`laravel-lunar` lists `package/filament` and `package/lunar`).
 
 Every layer that ships a framework `composer.json` (the Laravel layers, `lsr/base`, the Astro CMS root) requires `esoul-cz/guidelines`
-`^0.7` and adds `"esoul-guidelines sync"` to `scripts.post-update-cmd`, after Laravel Boost's `boost:update` where there is one, so
-`composer update` re-renders `docs/project_guidelines/` (the installer README, "Sync on `composer update`"). Under 0.x `^0.7` stops before
-0.8.0: the builder's own constraint and the layers' are raised together with each minor.
+`^0.8` and adds `"esoul-guidelines sync"` to `scripts.post-update-cmd`, after Laravel Boost's `boost:update` where there is one, so
+`composer update` re-renders `docs/project_guidelines/` (the installer README, "Sync on `composer update`"). Under 0.x `^0.8` stops before
+0.9.0: the builder's own constraint and the layers' are raised together with each minor.
 
 ### The `laravel/skeleton` layer
 
@@ -496,7 +496,7 @@ project's; the skill resolves conflicts with them, it does not overwrite them.
 - `skeleton:sync` formats the synced skeleton with Pint using `layers/laravel/base/files/pint.json` (Pint is installed into a temp dir),
   so untouched upstream files pass the base layer's `composer cs`; it skips the step when that file does not exist.
 - Laravel layers (`laravel/base`, `inertia-vue`, `filament`, `lunar`):
-  - `esoul-cz/guidelines` (`require-dev ^0.7`) comes from Packagist. It is not a Composer plugin: `post-update-cmd` runs `esoul-guidelines sync`.
+  - `esoul-cz/guidelines` (`require-dev ^0.8`) comes from Packagist. It is not a Composer plugin: `post-update-cmd` runs `esoul-guidelines sync`. `laravel/base` selects the engine layer `package/mariadb` (the layer list of `esoul-guidelines.json`); a project on PostgreSQL replaces it with `package/postgres`.
   - `bootstrap/providers.php` is an explicit list owned by the LAST layer of a variant that touches it (base: `AppServiceProvider`;
     filament and `laravel/cms` overwrite it). No provider auto-discovery.
   - Layout follows the `framework/laravel` guideline: Eloquent models (including `User`) in `App\Infrastructure\Models`, controllers in

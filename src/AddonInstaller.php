@@ -4,9 +4,12 @@ declare(strict_types=1);
 
 namespace ESoul\AppTemplates;
 
+use Symfony\Component\Filesystem\Path;
+
 /**
- * What an addon needs after its files are in a project that has lock files: `composer update <added packages> -W`, `pnpm install`
- * and `esoul-guidelines sync`. Only the packages the merges added are updated, never the ones the project already had.
+ * What an addon needs after its files are in a project that has lock files: `composer update <packages> -W`, `pnpm install`
+ * and `esoul-guidelines sync`. Composer updates the packages the merges added and the ones the addon asks for that the lock file does not
+ * hold yet (so a repeated run finishes an install that failed); a package the project already has locked is never updated.
  */
 final readonly class AddonInstaller
 {
@@ -17,13 +20,15 @@ final readonly class AddonInstaller
      * @return list<string> the commands that were run, for the report
      */
     public function install(string $project, AddonReport $report): array {
+        // The process runs inside the project, so a path built from a relative `$project` would be wrong there.
+        $project = Path::makeAbsolute($project, (string) getcwd());
         $commands = [];
 
-        $packages = $report->addedPackages();
+        $packages = $this->composerPackages($project, $report);
         if ($packages !== [] && is_file($project . '/composer.lock')) {
             $commands[] = ['composer', 'update', ...$packages, '-W'];
         }
-        if ($report->wrote('package.json') && is_file($project . '/pnpm-lock.yaml')) {
+        if ($this->needsPnpm($project, $report)) {
             $commands[] = ['pnpm', 'install'];
         }
         if (is_file($project . '/' . Builder::GUIDELINES_CONFIG)) {
@@ -38,5 +43,28 @@ final readonly class AddonInstaller
         }
 
         return $ran;
+    }
+
+    /** @return list<string> */
+    private function composerPackages(string $project, AddonReport $report): array {
+        $locked = LockedPackages::composer($project . '/composer.lock');
+        $missing = $locked === null
+            ? $report->requestedComposer()
+            : array_values(array_filter($report->requestedComposer(), static fn (string $name): bool => ! in_array(strtolower($name), $locked, true)));
+
+        return array_values(array_unique([...$report->addedPackages(), ...$missing]));
+    }
+
+    private function needsPnpm(string $project, AddonReport $report): bool {
+        if ( ! is_file($project . '/pnpm-lock.yaml')) {
+            return false;
+        }
+        if ($report->wrote('package.json')) {
+            return true;
+        }
+
+        $locked = LockedPackages::pnpm($project . '/pnpm-lock.yaml');
+
+        return $report->requestedNpm() !== [] && ($locked === null || array_diff($report->requestedNpm(), $locked) !== []);
     }
 }

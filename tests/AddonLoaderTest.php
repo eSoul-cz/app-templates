@@ -147,4 +147,47 @@ final class AddonLoaderTest extends AddonTestCase
         $this->expectExceptionMessageContaining('available: pulse');
         $this->load($this->root . '/does-not-exist.git');
     }
+
+    public function test_two_layers_of_a_variant_cannot_insert_into_the_same_slot_and_file(): void {
+        $this->manifest('pulse', ['demo' => ['addons/pulse/core', 'addons/pulse/more']]);
+        $this->put('layers/addons/pulse/core/insert/providers/p.php', 'A');
+        $this->put('layers/addons/pulse/more/insert/providers/p.php', 'B');
+
+        try {
+            $this->load('pulse');
+            self::fail('Expected a TemplateException.');
+        } catch (TemplateException $e) {
+            self::assertStringContainsString('layers "addons/pulse/core" and "addons/pulse/more" both have insert/providers/p.php', $e->getMessage());
+        }
+    }
+
+    public function test_layers_may_insert_into_different_slots_or_files(): void {
+        $this->manifest('pulse', ['demo' => ['addons/pulse/core', 'addons/pulse/more']]);
+        $this->put('layers/addons/pulse/core/insert/providers/p.php', 'A');
+        $this->put('layers/addons/pulse/more/insert/routes/p.php', 'B');
+        $this->put('layers/addons/pulse/more/insert/providers/q.php', 'C');
+
+        $this->load('pulse');
+
+        $this->expectNotToPerformAssertions();
+    }
+
+    public function test_credentials_are_removed_from_the_source_of_a_url(): void {
+        self::assertSame('https://host/repo.git', AddonLoader::withoutCredentials('https://user:secret@host/repo.git'));
+        self::assertSame('https://host:8443/repo.git', AddonLoader::withoutCredentials('https://TOKEN@host:8443/repo.git'));
+        self::assertSame('https://host/a@b', AddonLoader::withoutCredentials('https://host/a@b'));
+        self::assertSame('ssh://git@host/repo.git', AddonLoader::withoutCredentials('ssh://git:secret@host/repo.git'));
+        self::assertSame('ssh://git@host/repo.git', AddonLoader::withoutCredentials('ssh://git@host/repo.git'));
+        self::assertSame('git@host:org/repo.git', AddonLoader::withoutCredentials('git@host:org/repo.git'));
+        self::assertSame('/some/dir', AddonLoader::withoutCredentials('/some/dir'));
+    }
+
+    public function test_a_failed_clone_does_not_print_credentials(): void {
+        try {
+            $this->load('https://user:secret@127.0.0.1:1/repo.git');
+            self::fail('Expected a TemplateException.');
+        } catch (TemplateException $e) {
+            self::assertStringNotContainsString('secret', $e->getMessage());
+        }
+    }
 }

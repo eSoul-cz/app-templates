@@ -398,7 +398,7 @@ final class AddonApplyTest extends AddonTestCase
         $this->put(self::LAYER . '/merge/package.json', '{"dependencies": {"x": "^1"}}');
         $project = $this->project([
             'composer.json' => '{"require": {"vendor/own": "^1"}}',
-            'composer.lock' => '{}',
+            'composer.lock' => '{"packages": [{"name": "Vendor/Own"}], "packages-dev": []}',
             'package.json' => '{}',
             'pnpm-lock.yaml' => '',
             'esoul-guidelines.json' => '{"layers": ["general"]}',
@@ -422,6 +422,174 @@ final class AddonApplyTest extends AddonTestCase
         $this->applyTo('pulse', $project, install: true);
 
         self::assertSame([], $this->runner->commands);
+    }
+
+    public function test_a_repeated_run_finishes_an_install_that_failed(): void {
+        $this->pulse();
+        $this->put(self::LAYER . '/merge/composer.json', '{"require": {"laravel/pulse": "^1.4", "vendor/own": "^1"}}');
+        $this->put(self::LAYER . '/merge/package.json', '{"dependencies": {"x": "^1", "@scope/y": "^2"}, "devDependencies": {"z": "^3"}}');
+        $lock = "lockfileVersion: '9.0'\n\nimporters:\n\n  .:\n    dependencies:\n      x:\n        specifier: ^1\n        version: 1.0.0\n\n  other:\n    dependencies:\n      z:\n        specifier: ^3\n        version: 3.0.0\n\npackages:\n  z@3.0.0: {}\n";
+        $project = $this->project([
+            'composer.json' => '{}',
+            'composer.lock' => '{"packages": [{"name": "vendor/own"}], "packages-dev": []}',
+            'package.json' => '{}',
+            'pnpm-lock.yaml' => $lock,
+        ]);
+
+        // The first run wrote the files, then its install failed: the second run adds nothing but still has to install.
+        $this->applyTo('pulse', $project);
+        $tester = $this->applyTo('pulse', $project, install: true);
+
+        self::assertStringContainsString('Nothing to change', $this->display($tester));
+        self::assertSame([['composer', 'update', 'laravel/pulse', '-W'], ['pnpm', 'install']], $this->runner->commands);
+    }
+
+    public function test_a_repeated_run_installs_nothing_when_everything_is_locked(): void {
+        $this->pulse();
+        $this->put(self::LAYER . '/merge/composer.json', '{"require": {"laravel/pulse": "^1.4"}}');
+        $this->put(self::LAYER . '/merge/package.json', '{"dependencies": {"@scope/y": "^2"}}');
+        $project = $this->project([
+            'composer.json' => '{}',
+            'composer.lock' => '{"packages": [], "packages-dev": [{"name": "laravel/pulse"}]}',
+            'package.json' => '{}',
+            'pnpm-lock.yaml' => "importers:\n  .:\n    dependencies:\n      '@scope/y':\n        specifier: ^2\n        version: 2.0.0\n",
+        ]);
+
+        $this->applyTo('pulse', $project);
+        $this->applyTo('pulse', $project, install: true);
+
+        self::assertSame([], $this->runner->commands);
+    }
+
+    public function test_a_relative_project_path_gets_an_absolute_project_installer(): void {
+        $this->pulse();
+        $this->put(self::LAYER . '/files/a.txt', 'a');
+        $this->project(['esoul-guidelines.json' => '{}', 'vendor/bin/esoul-guidelines' => "<?php\n"]);
+
+        $cwd = (string) getcwd();
+        chdir($this->root);
+        try {
+            $this->applyTo('pulse', 'project', install: true);
+        } finally {
+            chdir($cwd);
+        }
+
+        self::assertCount(1, $this->runner->commands);
+        self::assertSame(realpath($this->root) . '/project/vendor/bin/esoul-guidelines', $this->runner->commands[0][1]);
+    }
+
+    public function test_a_file_and_an_append_below_it_are_refused_before_writing(): void {
+        $this->pulse();
+        $this->put(self::LAYER . '/files/tool', "#!/bin/sh\n");
+        $this->put(self::LAYER . '/append/tool/config', "x\n");
+        $project = $this->project();
+
+        $tester = $this->applyTo('pulse', $project);
+
+        self::assertSame(Command::FAILURE, $tester->getStatusCode());
+        self::assertStringContainsString('conflicts with tool', $this->display($tester));
+        self::assertFileDoesNotExist($project . '/tool');
+        self::assertSame(['.esoul/template.json'], array_keys($this->snapshot($project)));
+    }
+
+    public function test_a_file_of_the_project_cannot_be_a_directory_of_the_addon(): void {
+        $this->pulse();
+        $this->put(self::LAYER . '/files/tool/config', 'x');
+        $project = $this->project(['tool' => 'a file']);
+
+        $tester = $this->applyTo('pulse', $project);
+
+        self::assertSame(Command::FAILURE, $tester->getStatusCode());
+        self::assertStringContainsString('tool is a file', $this->display($tester));
+        self::assertSame('a file', $this->read($project, 'tool'));
+    }
+
+    public function test_independent_files_in_one_directory_are_not_a_conflict(): void {
+        $this->pulse();
+        $this->put(self::LAYER . '/files/tool/a', 'a');
+        $this->put(self::LAYER . '/files/tool/b', 'b');
+        $this->put(self::LAYER . '/files/tool.md', 'c');
+        $project = $this->project();
+
+        $tester = $this->applyTo('pulse', $project);
+
+        self::assertSame(Command::SUCCESS, $tester->getStatusCode(), $tester->getDisplay());
+        self::assertFileExists($project . '/tool/b');
+        self::assertFileExists($project . '/tool.md');
+    }
+
+    public function test_an_append_to_a_new_executable_keeps_its_executable_bit(): void {
+        $this->pulse();
+        $this->put(self::LAYER . '/files/bin/task', "#!/bin/sh\n");
+        chmod($this->root . '/' . self::LAYER . '/files/bin/task', 0755);
+        $this->put(self::LAYER . '/append/bin/task', "echo done\n");
+        $project = $this->project();
+
+        $this->applyTo('pulse', $project);
+
+        self::assertSame("#!/bin/sh\necho done\n", $this->read($project, 'bin/task'));
+        self::assertTrue(is_executable($project . '/bin/task'));
+    }
+
+    public function test_a_path_that_leaves_the_project_is_refused(): void {
+        $this->pulse();
+        $this->put(self::LAYER . '/append/..\\outside.txt', "x\n");
+        $project = $this->project();
+
+        $tester = $this->applyTo('pulse', $project);
+
+        self::assertSame(Command::FAILURE, $tester->getStatusCode());
+        self::assertStringContainsString('not a path inside the project', $this->display($tester));
+        self::assertFileDoesNotExist($this->root . '/outside.txt');
+    }
+
+    public function test_a_symlink_in_the_project_cannot_lead_a_write_out_of_it(): void {
+        $this->pulse();
+        $this->put(self::LAYER . '/files/linked/new.txt', 'x');
+        $this->put('outside/keep.txt', 'k');
+        $project = $this->project();
+        symlink($this->root . '/outside', $project . '/linked');
+
+        $tester = $this->applyTo('pulse', $project);
+
+        self::assertSame(Command::FAILURE, $tester->getStatusCode());
+        self::assertStringContainsString('resolves outside the project', $this->display($tester));
+        self::assertFileDoesNotExist($this->root . '/outside/new.txt');
+    }
+
+    public function test_a_slot_inside_an_inserted_block_does_not_hide_the_block(): void {
+        $this->pulse();
+        $this->put(self::LAYER . '/insert/providers/p.php', "A::class,\n// @esoul-slot child\n");
+        $project = $this->project(['p.php' => "[\n    // @esoul-slot providers\n]\n"]);
+
+        $this->applyTo('pulse', $project);
+        $once = $this->read($project, 'p.php');
+        $tester = $this->applyTo('pulse', $project);
+
+        self::assertSame($once, $this->read($project, 'p.php'));
+        self::assertSame(1, substr_count($once, '@esoul-addon pulse'));
+        self::assertStringContainsString('Skipped p.php (slot providers, block exists)', $this->display($tester));
+    }
+
+    public function test_a_block_of_another_addon_between_the_slot_and_ours_does_not_hide_ours(): void {
+        $this->pulse();
+        $this->put(self::LAYER . '/insert/providers/p.php', "A::class,\n");
+        $project = $this->project(['p.php' => "// @esoul-addon pulse\nA::class,\n// @esoul-addon-end pulse\n// @esoul-addon other\n// @esoul-slot inner\n// @esoul-addon-end other\n// @esoul-slot providers\n"]);
+
+        $tester = $this->applyTo('pulse', $project);
+
+        self::assertSame(1, substr_count($this->read($project, 'p.php'), '@esoul-addon pulse'));
+        self::assertStringContainsString('block exists', $this->display($tester));
+    }
+
+    public function test_a_slot_between_the_block_and_the_slot_still_separates_two_slots(): void {
+        $this->pulse();
+        $this->put(self::LAYER . '/insert/second/p.php', "B();\n");
+        $project = $this->project(['p.php' => "// @esoul-addon pulse\nA();\n// @esoul-addon-end pulse\n// @esoul-slot first\n// @esoul-slot second\n"]);
+
+        $this->applyTo('pulse', $project);
+
+        self::assertSame(2, substr_count($this->read($project, 'p.php'), '@esoul-addon pulse'));
     }
 
     public function test_project_guidelines_installer_is_preferred(): void {

@@ -58,9 +58,23 @@ final class AddonLoader
             return $this->external($reference, $reference, new SourceRepository($reference)->headCommit());
         }
 
+        // The clone gets the URL as given; what is recorded and substituted for `@addon` never carries credentials.
         $directory = $this->clone($reference);
 
-        return $this->external($directory, $reference, new SourceRepository($directory)->headCommit());
+        return $this->external($directory, self::withoutCredentials($reference), new SourceRepository($directory)->headCommit());
+    }
+
+    /**
+     * The URL without secrets: an `http(s)` URL loses its whole userinfo (it is a token or a user and password); any other `scheme://` URL loses the
+     * password only (`ssh://git@host/repo` keeps its user, which is not a secret). A reference without a scheme (a path, `git@host:path`) is returned as is.
+     */
+    public static function withoutCredentials(string $url): string {
+        $stripped = preg_replace('#^(https?://)[^/?\\#]*@#i', '$1', $url, 1, $count);
+        if ($count === 1) {
+            return (string) $stripped;
+        }
+
+        return (string) preg_replace('#^([a-z][a-z0-9+.-]*://[^/?\\#:@]*):[^/?\\#@]*@#i', '$1@', $url);
     }
 
     public function inRepository(string $name): Addon {
@@ -101,7 +115,7 @@ final class AddonLoader
 
     private function clone(string $url): string {
         if (str_starts_with($url, '-')) {
-            throw new TemplateException(sprintf('"%s" is neither an addon name, a directory nor a git URL.', $url));
+            throw new TemplateException(sprintf('"%s" is neither an addon name, a directory nor a git URL.', self::withoutCredentials($url)));
         }
 
         $directory = sys_get_temp_dir() . '/esoul-addon-' . bin2hex(random_bytes(6));
@@ -115,7 +129,7 @@ final class AddonLoader
 
             throw new TemplateException(sprintf(
                 '"%s" is not an addon of this repository (%s), not a directory, and cloning it failed:%s%s',
-                $url,
+                self::withoutCredentials($url),
                 $names === [] ? 'none exist' : 'available: ' . implode(', ', $names),
                 PHP_EOL,
                 trim($git->getErrorOutput()),
@@ -188,6 +202,8 @@ final class AddonLoader
 
     /** Checks that need no project: the restrictions of an addon layer. */
     private function validateLayers(Addon $addon): void {
+        $this->validateInsertsAreUnique($addon);
+
         $layers = array_unique(array_merge(...array_values($addon->variants)));
 
         foreach ($layers as $layer) {
@@ -218,6 +234,31 @@ final class AddonLoader
                 $parts = explode('/', $relative, 2);
                 if (count($parts) !== 2 || ! SlotInserter::isValidSlotName($parts[0])) {
                     throw new TemplateException(sprintf('%s: insert/%s must be insert/<slot>/<path>, with a slot made of letters, digits, "_" and "-".', $where, $relative));
+                }
+            }
+        }
+    }
+
+    /**
+     * Two layers of one variant that insert into the same slot of the same file would produce two blocks of the same addon, and the second
+     * would only be skipped as "block exists". One slot gets one insert file per addon: the layers are to be merged into one.
+     */
+    private function validateInsertsAreUnique(Addon $addon): void {
+        foreach ($addon->variants as $variant => $layers) {
+            $seen = [];
+            foreach ($layers as $layer) {
+                foreach (array_keys(LayerFiles::list($addon->layerPath($layer) . '/insert')) as $key) {
+                    if (isset($seen[$key])) {
+                        throw new TemplateException(sprintf(
+                            'Addon "%s", variant "%s": layers "%s" and "%s" both have insert/%s. An addon inserts one block per slot and file; put the text in one layer.',
+                            $addon->name,
+                            $variant,
+                            $seen[$key],
+                            $layer,
+                            $key,
+                        ));
+                    }
+                    $seen[$key] = $layer;
                 }
             }
         }

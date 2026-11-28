@@ -18,6 +18,9 @@ final class SlotInserter
 
     public const string ADDON_END_MARKER = '@esoul-addon-end';
 
+    /** A name as an addon marker carries it (addon names are lowercase letters, digits and "-"). */
+    private const string NAME = '[A-Za-z0-9][A-Za-z0-9_-]*';
+
     public static function isValidSlotName(string $slot): bool {
         return preg_match('/^[A-Za-z0-9][A-Za-z0-9_-]*$/D', $slot) === 1;
     }
@@ -47,19 +50,31 @@ final class SlotInserter
 
     /**
      * Whether the addon's block already sits in the slot: scanning upward from the slot line to the previous slot line (or the file
-     * start), a line with `@esoul-addon <name>` exists.
+     * start), a line with `@esoul-addon <name>` exists. Slot lines inside an addon block (text an addon inserted) are not boundaries, so
+     * the scan walks through whole blocks, of this or of another addon.
      *
      * @param list<string> $lines
      */
     public static function hasBlock(array $lines, int $slotIndex, string $addon): bool {
-        $pattern = '/' . preg_quote(self::ADDON_MARKER, '/') . '[ \t]+' . preg_quote($addon, '/') . '(?![A-Za-z0-9_-])/';
+        $start = '/' . preg_quote(self::ADDON_MARKER, '/') . '[ \t]+(' . self::NAME . ')/';
+        $end = '/' . preg_quote(self::ADDON_END_MARKER, '/') . '[ \t]+(' . self::NAME . ')/';
 
+        $inside = null;
         for ($index = $slotIndex - 1; $index >= 0; $index--) {
-            if (str_contains($lines[$index], self::SLOT_MARKER)) {
-                return false;
-            }
-            if (preg_match($pattern, $lines[$index]) === 1) {
-                return true;
+            $line = $lines[$index];
+            if ($inside === null) {
+                if (preg_match($end, $line, $match) === 1) {
+                    $inside = $match[1];
+                } elseif (str_contains($line, self::SLOT_MARKER)) {
+                    return false;
+                } elseif (preg_match($start, $line, $match) === 1 && $match[1] === $addon) {
+                    return true;
+                }
+            } elseif (preg_match($start, $line, $match) === 1 && $match[1] === $inside) {
+                if ($inside === $addon) {
+                    return true;
+                }
+                $inside = null;
             }
         }
 

@@ -22,7 +22,7 @@ final class LunarPanelTest extends AiConnectorTestCase
 
     public function test_a_guest_of_the_consent_screen_is_sent_to_the_lunar_login(): void
     {
-        $this->get('/oauth/authorize?' . http_build_query(['client_id' => $this->registerClient(), 'response_type' => 'code']))
+        $this->get('/oauth/authorize?' . http_build_query(['client_id' => $this->registerClient(), 'response_type' => 'code', 'redirect_uri' => self::REDIRECT_URI, 'code_challenge' => str_repeat('a', 43), 'code_challenge_method' => 'S256']))
             ->assertRedirect(url('/admin/login'));
     }
 

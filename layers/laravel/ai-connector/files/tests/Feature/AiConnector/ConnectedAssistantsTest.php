@@ -16,7 +16,7 @@ final class ConnectedAssistantsTest extends AiConnectorTestCase
 {
     public function test_the_command_refuses_to_revoke_the_connection_of_somebody_else(): void
     {
-        $jana = $this->makeUser(['is_admin' => true]);
+        $jana = $this->makeUser(['is_admin' => false]);
         $petr = $this->makeUser(['is_admin' => true]);
         $petrToken = $this->connectAssistant($petr, name: 'Claude of Petr');
         $petrClient = Client::query()->sole();
@@ -24,7 +24,7 @@ final class ConnectedAssistantsTest extends AiConnectorTestCase
         $this->expectException(AssistantConnectionNotFound::class);
 
         try {
-            CommandBus::dispatch(new RevokeAssistantConnectionCommand($jana, $petr->id, (string) $petrClient->getKey()));
+            CommandBus::dispatch(new RevokeAssistantConnectionCommand($jana, $petr->getKey(), (string) $petrClient->getKey()));
         } finally {
             $this->callTool($petrToken, 'whoami')->assertOk();
         }

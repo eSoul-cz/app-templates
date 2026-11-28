@@ -40,9 +40,6 @@ final class AiConnectorServiceProvider extends ServiceProvider
         $this->app->singleton(ToolCallAuditLog::class, EloquentToolCallAuditLog::class);
         $this->app->singleton(ArgumentRedactor::class);
 
-        // Passport reads this guard (the template's config/auth.php stays the skeleton's); the user provider is configurable.
-        config()->set('auth.guards.api', config('auth.guards.api') ?? ['driver' => 'passport', 'provider' => config()->string('ai-connector.user_provider')]);
-
         // laravel/mcp's registration endpoint validates redirect URIs against its own config.
         config()->set('mcp.redirect_domains', config('ai-connector.redirect_domains'));
 
@@ -52,6 +49,9 @@ final class AiConnectorServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        // Passport reads this guard (the template's config/auth.php stays the skeleton's). In boot(), after the panel layer's register() has set the user provider.
+        config()->set('auth.guards.api', config('auth.guards.api') ?? ['driver' => 'passport', 'provider' => config()->string('ai-connector.user_provider')]);
+
         Passport::tokensCan([
             ConnectorScope::ContentRead->value => 'Read the content of the application as the signed-in user',
             ConnectorScope::ContentWrite->value => 'Change the content of the application as the signed-in user',
@@ -60,6 +60,9 @@ final class AiConnectorServiceProvider extends ServiceProvider
         Passport::tokensExpireIn(now()->addMinutes(config()->integer('ai-connector.access_token_ttl_minutes')));
         Passport::refreshTokensExpireIn(now()->addDays(config()->integer('ai-connector.refresh_token_ttl_days')));
         Passport::authorizationView('ai-connector.authorize');
+
+        // The consent screen and the approval act as the signed-in user of the panel's session guard (a panel layer sets it in register()).
+        config()->set('passport.guard', config()->string('ai-connector.guard'));
 
         // Defaults; a panel layer's provider (registered later) redefines them, a project can too.
         Gate::define(self::ABILITY, static fn (Authenticatable $user): bool => self::isAdmin($user));

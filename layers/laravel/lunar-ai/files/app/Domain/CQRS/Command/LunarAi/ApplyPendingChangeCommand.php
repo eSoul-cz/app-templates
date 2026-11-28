@@ -10,7 +10,7 @@ use Illuminate\Contracts\Auth\Authenticatable;
 /**
  * Applies a pending change to the product in one transaction and records who approved it. Human only: there is no tool for it.
  *
- * @implements CommandInterface<void>
+ * @implements CommandInterface<bool>
  */
 final readonly class ApplyPendingChangeCommand implements CommandInterface
 {

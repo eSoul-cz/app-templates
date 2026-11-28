@@ -82,10 +82,10 @@ final readonly class StoreProductImageCommandHandler implements CommandHandlerIn
             $this->disks->disk('local')->put(self::PENDING_DIRECTORY . '/' . $name, $command->contents);
 
             $pending = AiPendingChange::query()->where('product_id', $product->getKey())->where('status', PendingChangeStatus::Pending)->lockForUpdate()->first()
-                ?? new AiPendingChange(['product_id' => $product->getKey(), 'status' => PendingChangeStatus::Pending, 'author_id' => $command->authorId, 'changes' => []]);
-            $changes = $pending->changes;
+                ?? new AiPendingChange(['product_id' => $product->getKey(), 'status' => PendingChangeStatus::Pending, 'author_id' => $command->authorId, 'payload' => []]);
+            $changes = $pending->payload;
             $changes['images'] = [...(is_array($changes['images'] ?? null) ? $changes['images'] : []), ['name' => $name, ...$result]];
-            $pending->changes = $changes;
+            $pending->payload = $changes;
             $pending->save();
 
             return ['attached_to' => 'pending_change', 'pending_change_id' => $pending->id, ...$result];

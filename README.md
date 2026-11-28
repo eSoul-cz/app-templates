@@ -13,7 +13,7 @@ infrastructure repo as submodules at `templates/<variant>/`.
 | `laravel-inertia` | common, laravel/skeleton, laravel/base, laravel/inertia-vue | yes, `laravel` |
 | `laravel-filament` | common, laravel/skeleton, laravel/base, laravel/filament, laravel/ai-connector, laravel/ai-connector-filament | yes, `laravel` |
 | `laravel-inertia-filament` | common, laravel/skeleton, laravel/base, laravel/inertia-vue, laravel/filament, laravel/ai-connector, laravel/ai-connector-filament | yes, `laravel` |
-| `laravel-lunar` | common, laravel/skeleton, laravel/base, laravel/inertia-vue, laravel/lunar | yes, `laravel` |
+| `laravel-lunar` | common, laravel/skeleton, laravel/base, laravel/inertia-vue, laravel/lunar, laravel/ai-connector, laravel/ai-connector-lunar, laravel/lunar-ai | yes, `laravel` |
 | `lsr-inertia` | common, lsr/base | yes, `lsr` |
 | `laravel-cms` | common, laravel/skeleton, laravel/base, laravel/filament, laravel/ai-connector, laravel/ai-connector-filament, laravel/cms, laravel/cms-ai | yes, `laravel` |
 | `astro-static` | common, astro/static | yes, `astro` |

@@ -11,12 +11,12 @@ use Lunar\Models\Product;
 
 /**
  * A change an assistant proposed to a product (texts, SEO, collections, prices, stock, images); the shop is unchanged until a
- * person applies it. `changes` keeps the old and the new value of every field, so the person sees what they approve.
+ * person applies it. `payload` keeps the old and the new value of every field, so the person sees what they approve.
  *
  * @property int $id
  * @property int $product_id
  * @property PendingChangeStatus $status
- * @property array<string, mixed> $changes
+ * @property array<string, mixed> $payload
  * @property int $author_id
  * @property \Illuminate\Support\Carbon $created_at
  */
@@ -29,7 +29,7 @@ class AiPendingChange extends Model
     /** @return array<string, string> */
     protected function casts(): array
     {
-        return ['status' => PendingChangeStatus::class, 'changes' => 'array', 'decided_at' => 'datetime'];
+        return ['status' => PendingChangeStatus::class, 'payload' => 'array', 'decided_at' => 'datetime'];
     }
 
     /** @return BelongsTo<Product, $this> */
@@ -76,7 +76,7 @@ class AiPendingChange extends Model
             $lines[] = 'collections: ' . json_encode($collections['old'] ?? []) . ' -> ' . json_encode($collections['new']);
         }
 
-        $images = $this->changes['images'] ?? [];
+        $images = $this->payload['images'] ?? [];
         $count = is_array($images) ? count($images) : 0;
 
         if ($count > 0) {
@@ -89,7 +89,7 @@ class AiPendingChange extends Model
     /** @return array<array-key, array<string, mixed>> */
     public function entries(string $group): array
     {
-        $entries = $this->changes[$group] ?? [];
+        $entries = $this->payload[$group] ?? [];
 
         return is_array($entries) ? $entries : [];
     }

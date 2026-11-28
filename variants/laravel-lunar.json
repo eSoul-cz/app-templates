@@ -23,6 +23,9 @@
         },
         {
             "layer": "laravel/ai-connector-lunar"
+        },
+        {
+            "layer": "laravel/lunar-ai"
         }
     ]
 }

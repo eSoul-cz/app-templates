@@ -40,7 +40,7 @@ final readonly class ProposeProductChangeCommandHandler implements CommandHandle
         return $this->db->transaction(function () use ($command): array {
             $product = Product::query()->lockForUpdate()->find($command->productId) ?? throw new InvalidProductChange(['There is no product with this id.']);
             $pending = AiPendingChange::query()->where('product_id', $product->getKey())->where('status', PendingChangeStatus::Pending)->lockForUpdate()->first();
-            $changes = $pending->changes ?? [];
+            $changes = $pending->payload ?? [];
             $problems = [];
 
             foreach ($command->texts as $key => $value) {
@@ -129,7 +129,7 @@ final readonly class ProposeProductChangeCommandHandler implements CommandHandle
             }
 
             $pending ??= new AiPendingChange(['product_id' => $product->getKey(), 'status' => PendingChangeStatus::Pending, 'author_id' => $command->authorId]);
-            $pending->changes = $changes;
+            $pending->payload = $changes;
             $pending->save();
 
             return ['pending_change_id' => $pending->id, 'changed' => true, 'lines' => $pending->lines()];

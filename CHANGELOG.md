@@ -26,6 +26,14 @@ Migration: what an existing project must do (or "none").
 
 ## Unreleased
 
+### 2026-11-28: AI connector for the e-shop (layers laravel/ai-connector-lunar and laravel/lunar-ai)
+
+Affects: `laravel-lunar` / new layers `laravel/ai-connector-lunar` and `laravel/lunar-ai` (after `laravel/lunar`, with `laravel/ai-connector`); `laravel/ai-connector` (`ConnectorToolCall`, config `ai-connector.guard`, tests through `PanelUsers`)
+
+A shop's staff can connect their own Claude or ChatGPT to the catalogue (ADR-0004, point 6): Passport tokens for Lunar staff (`App\Infrastructure\Models\Staff`, the panel's guard `staff`), the page "Připojení asistenti", and the tools `list_products`, `get_product`, `list_collections`, `create_product_draft`, `propose_product_change`, `propose_price_change`, `propose_stock_change`, `upload_product_image` and `list_pending_changes`. Nothing the assistant does is visible in the shop before a person approves it: a new product has the Lunar status `draft`, a change of a product, its price or stock is a row of `ai_pending_changes` (old and new values) that a person applies or discards on the panel page "Změny od asistenta ke schválení" (`ApplyPendingChangeCommand`: one transaction, the approver is recorded, a price or stock that changed since the proposal is refused). No tool reads or changes orders, customers, carts, discounts, payments, shipping or settings; there is no apply tool. The core lets a panel with another user model plug in: the tool call (user, scope, audit) is `ConnectorToolCall`, the revoke command and the list query take any `Authenticatable`, the session guard of the consent screen is `ai-connector.guard`, and the core tests create users through `tests/Feature/AiConnector/PanelUsers.php`, which a panel layer overwrites. Ships the Czech client guide.
+
+Migration: opt-in for an existing `laravel-lunar` project: `composer require laravel/mcp:^1.3 laravel/passport:^13.12`, take the files of the three layers (the core files are the ones the filament variants use), run `php artisan migrate` (Passport tables, `ai_tool_calls`, `ai_pending_changes`), list `AiConnectorServiceProvider`, `AiConnectorLunarServiceProvider` and `LunarAiServiceProvider` in `bootstrap/providers.php`, keep `AI_CONNECTOR_ENABLED` off until Passport keys are in place. Other variants: take the `laravel/ai-connector` changes listed above when re-syncing (no change in behaviour).
+
 ### 2026-11-28: AI connector core split from its Filament page (layer laravel/ai-connector-filament)
 
 Affects: `laravel-filament`, `laravel-inertia-filament`, `laravel-cms` / `laravel/ai-connector`, new layer `laravel/ai-connector-filament` (after it), `laravel/cms`, `laravel/cms-ai`

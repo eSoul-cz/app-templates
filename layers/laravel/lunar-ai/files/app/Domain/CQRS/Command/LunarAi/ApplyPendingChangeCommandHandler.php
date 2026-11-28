@@ -32,7 +32,7 @@ final readonly class ApplyPendingChangeCommandHandler implements CommandHandlerI
      * @throws InvalidProductChange
      * @throws StalePendingChange
      */
-    public function handle(CommandInterface $command): void
+    public function handle(CommandInterface $command): bool
     {
         if ( ! $command instanceof ApplyPendingChangeCommand) {
             throw new LogicException('Unsupported command: ' . $command::class);
@@ -73,7 +73,7 @@ final readonly class ApplyPendingChangeCommandHandler implements CommandHandlerI
             }
 
             $paths = [];
-            $images = $change->changes['images'] ?? [];
+            $images = $change->payload['images'] ?? [];
 
             foreach (is_array($images) ? $images : [] as $image) {
                 $path = StoreProductImageCommandHandler::PENDING_DIRECTORY . '/' . (is_array($image) && is_string($image['name'] ?? null) ? $image['name'] : '');
@@ -87,6 +87,8 @@ final readonly class ApplyPendingChangeCommandHandler implements CommandHandlerI
         });
 
         $this->disks->disk('local')->delete($paths);
+
+        return true;
     }
 
     /** The assistant saw the shop as it was; a price or stock that changed since is not overwritten by a stale number. */

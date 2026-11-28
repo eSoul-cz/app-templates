@@ -12,12 +12,12 @@ return new class extends Migration
     {
         $prefix = config()->string('lunar.database.table_prefix');
 
-        // A change an assistant proposed to a product, waiting for a person: `changes` holds the old and the new values.
+        // A change an assistant proposed to a product, waiting for a person: `payload` holds the old and the new values.
         Schema::create('ai_pending_changes', function (Blueprint $table) use ($prefix): void {
             $table->id();
             $table->foreignId('product_id')->constrained("{$prefix}products")->cascadeOnDelete();
             $table->string('status', 20)->default('pending');
-            $table->json('changes');
+            $table->json('payload');
             $table->foreignId('author_id')->constrained("{$prefix}staff");
             $table->foreignId('decided_by_id')->nullable()->constrained("{$prefix}staff");
             $table->timestamp('decided_at')->nullable();

@@ -26,7 +26,7 @@ final readonly class DiscardPendingChangeCommandHandler implements CommandHandle
      * @throws AuthorizationException
      * @throws InvalidProductChange
      */
-    public function handle(CommandInterface $command): void
+    public function handle(CommandInterface $command): bool
     {
         if ( ! $command instanceof DiscardPendingChangeCommand) {
             throw new LogicException('Unsupported command: ' . $command::class);
@@ -43,7 +43,7 @@ final readonly class DiscardPendingChangeCommandHandler implements CommandHandle
                 throw new InvalidProductChange(['This change is not waiting for a decision.']);
             }
 
-            $images = $change->changes['images'] ?? [];
+            $images = $change->payload['images'] ?? [];
             $change->forceFill(['status' => PendingChangeStatus::Discarded, 'decided_by_id' => $command->actingUser->getAuthIdentifier(), 'decided_at' => now()])->save();
 
             return array_values(array_filter(array_map(
@@ -53,5 +53,7 @@ final readonly class DiscardPendingChangeCommandHandler implements CommandHandle
         });
 
         $this->disks->disk('local')->delete($paths);
+
+        return true;
     }
 }

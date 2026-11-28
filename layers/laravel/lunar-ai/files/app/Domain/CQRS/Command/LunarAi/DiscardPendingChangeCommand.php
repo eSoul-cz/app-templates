@@ -10,7 +10,7 @@ use Illuminate\Contracts\Auth\Authenticatable;
 /**
  * Discards a pending change; the product stays as it is.
  *
- * @implements CommandInterface<void>
+ * @implements CommandInterface<bool>
  */
 final readonly class DiscardPendingChangeCommand implements CommandInterface
 {

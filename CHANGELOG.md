@@ -34,8 +34,9 @@ Affects: `lsr-inertia` / `lsr/ai-connector` (new, after `lsr/base`)
 (`league/oauth2-server`: authorization code with PKCE `S256`, refresh tokens, dynamic client registration limited to `AI_CONNECTOR_REDIRECT_DOMAINS`, protected-resource and
 authorization-server metadata), scopes `content:read` and `content:write`, a consent screen in Czech and English, an audit log with redaction, a rate limit per token, the switch
 `AI_CONNECTOR_ENABLED` (off by default: every connector route answers 404), the page "Connected assistants" (`/settings/assistants`) and the tool `whoami` with the `ConnectorTool`
-base class. It also brings the sign-in the connector needs (users, Argon2id, database login sessions, throttling, Inertia login pages, `php bin/console app:user:create`) and the
-Czech client guide template `docs/client/ai-connector.md`.
+base class. It also brings the sign-in the connector needs (users, Argon2id, database login sessions, login throttling per e-mail and client address, Inertia login pages, `php bin/console app:user:create`) and the
+Czech client guide template `docs/client/ai-connector.md`. Hardening: authorization codes and refresh tokens are single-use (a reused refresh token revokes the connection), `POST /oauth/register` is limited per client address (10 per minute) and
+sweeps clients that never got a token, the sign-in, consent and assistants pages send `X-Frame-Options: DENY`. The client address is `REMOTE_ADDR`: behind a proxy configure the trusted proxies.
 
 Migration: a project that wants the connector adds the layer's files, `league/oauth2-server`, `mcp/sdk`, `nyholm/psr7` and `psr/clock` to `composer.json`, the include `configs/ai-connector.neon` to
 `config/di/services-common.neon` and the `includes:` block to `config/migrations/migrations.neon`, the `.env.example` block, runs `php bin/console app:install`, creates a user (`app:user:create`) and, to switch

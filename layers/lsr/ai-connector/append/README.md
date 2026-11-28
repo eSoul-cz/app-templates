@@ -5,7 +5,7 @@ The layer `lsr/ai-connector` adds a minimal **sign-in** (a prerequisite: the con
 
 ### Sign-in
 
-- `GET /login` (Inertia page `Login.vue`), `POST /login`, `POST /logout`. Passwords are Argon2id hashes in the table `users`; a login session is a random token in the HttpOnly, `SameSite=Lax` cookie `app_session` (`Secure` over HTTPS) and only its SHA-256 is stored in `login_sessions` (14 days, a new token at every sign-in, deleted on sign-out). Failed attempts are throttled (5 per e-mail and 20 per client address in 15 minutes, `login_attempts`). The sign-in redirect (`next`) accepts only in-site paths.
+- `GET /login` (Inertia page `Login.vue`), `POST /login`, `POST /logout`. Passwords are Argon2id hashes in the table `users`; a login session is a random token in the HttpOnly, `SameSite=Lax` cookie `app_session` (`Secure` over HTTPS) and only its SHA-256 is stored in `login_sessions` (14 days, a new token at every sign-in, deleted on sign-out). Failed attempts are throttled in `login_attempts`: 5 per pair of e-mail and client address and 20 per client address in 15 minutes, so a stranger cannot lock the owner out of their account from another address. The client address is `REMOTE_ADDR`; behind a proxy or load balancer configure the web server's trusted proxies so that it is the real client address (otherwise everyone shares one address, and the same address also keys the limit on `POST /oauth/register`). Guessing one account from many addresses is not throttled; the Argon2id cost and the 12 character minimum limit it. The sign-in redirect (`next`) accepts only in-site paths.
 - Create the first user with `php bin/console app:user:create <email> <name>` (the password is asked for without echo, 12 characters at least). There is no registration, no password reset and no roles: add them when the project needs them.
 - Protect a route of your own with the `RequireLogin` middleware (`->middleware($this->serviceRef(RequireLogin::class))`); the person is then the request attribute `user` (`App\Services\Auth\User`).
 - The login session lives in the database, not in the file session of `lsr/core`, so every RoadRunner worker and instance sees it.
@@ -24,9 +24,9 @@ The layer `lsr/ai-connector` adds a minimal **sign-in** (a prerequisite: the con
 |---|---|
 | `GET /.well-known/oauth-protected-resource` (also `/mcp` suffix) | RFC 9728 metadata |
 | `GET /.well-known/oauth-authorization-server` | RFC 8414 metadata (PKCE `S256`, public clients) |
-| `POST /oauth/register` | dynamic client registration (RFC 7591), public clients, redirect URIs on the allowlist |
-| `GET/POST /oauth/authorize` | consent screen (Czech or English by `Accept-Language`), requires sign-in, PKCE `S256` required |
-| `POST /oauth/token` | authorization code and refresh token grants (`league/oauth2-server`, 1 hour access tokens, 30 days refresh tokens, refresh tokens rotate) |
+| `POST /oauth/register` | dynamic client registration (RFC 7591), public clients, redirect URIs on the allowlist; 10 per minute per client address (429), clients without a token older than a day are deleted on the next registration |
+| `GET/POST /oauth/authorize` | consent screen (Czech or English by `Accept-Language`), requires sign-in, PKCE `S256` required; never framed (`X-Frame-Options: DENY`) |
+| `POST /oauth/token` | authorization code and refresh token grants (`league/oauth2-server`, 1 hour access tokens, 30 days refresh tokens, refresh tokens rotate and are single-use; presenting a spent one revokes every token of that person and client) |
 | `GET/POST/DELETE /mcp` | the MCP server (`mcp/sdk`, stateless: no MCP session store, so any worker answers); 401 with `WWW-Authenticate: Bearer resource_metadata="..."` |
 | `GET /settings/assistants` | "Connected assistants": list and revoke your own connections (revoking kills access and refresh tokens) |
 

@@ -6,6 +6,7 @@ namespace App\Http\Controllers\AiConnector;
 
 use App\Core\Controller;
 use App\Http\Middleware\RequireLogin;
+use App\Http\Support\FrameGuard;
 use App\Http\Support\RequestBody;
 use App\Http\Templates\ConsentParameters;
 use App\Services\AiConnector\ConnectorNotConfigured;
@@ -37,7 +38,7 @@ final class OAuthAuthorize extends Controller
         try {
             $authorization = $this->validate($request);
         } catch (OAuthServerException $e) {
-            return $this->failure($e);
+            return $this->failure($request, $e);
         }
         $user = $this->user($request);
         $locale = Messages::locale($request);
@@ -54,7 +55,7 @@ final class OAuthAuthorize extends Controller
         ));
         $parameters->text = $text;
 
-        return $this->inertia('oauth/Consent', $parameters);
+        return FrameGuard::apply($this->inertia('oauth/Consent', $parameters));
     }
 
     public function decide(ServerRequestInterface $request): ResponseInterface {
@@ -65,16 +66,23 @@ final class OAuthAuthorize extends Controller
             $authorization->setAuthorizationApproved(($fields['decision'] ?? '') === 'approve');
             $response = $this->servers->authorization()->completeAuthorizationRequest($authorization, new PsrResponse());
         } catch (OAuthServerException $e) {
-            return $this->failure($e);
+            return $this->failure($request, $e);
         } catch (ConnectorNotConfigured) {
-            return Response::create(503)->withJsonBody(['error' => 'temporarily_unavailable']);
+            return FrameGuard::apply(Response::create(503)->withJsonBody(['error' => 'temporarily_unavailable']));
         }
+
+        return $this->leave($request, $response);
+    }
+
+    /** The redirect leaves for the assistant's site: an Inertia visit must do it as a full page load. */
+    private function leave(ServerRequestInterface $request, ResponseInterface $response): ResponseInterface {
         $location = $response->getHeaderLine('Location');
 
-        // The redirect leaves for the assistant's site: an Inertia visit must do it as a full page load.
-        return $request->hasHeader('X-Inertia')
-            ? Response::create(409, ['X-Inertia-Location' => $location])
-            : Response::create(302, ['Location' => $location]);
+        return FrameGuard::apply(
+            $request->hasHeader('X-Inertia')
+                ? Response::create(409, ['X-Inertia-Location' => $location])
+                : Response::create(302, ['Location' => $location]),
+        );
     }
 
     /** @throws OAuthServerException */
@@ -95,7 +103,10 @@ final class OAuthAuthorize extends Controller
         return $user;
     }
 
-    private function failure(OAuthServerException $e): ResponseInterface {
-        return $e->generateHttpResponse(new PsrResponse());
+    /** An error that league sends back to the assistant's redirect URI (a denial, for one) travels like an approval. */
+    private function failure(ServerRequestInterface $request, OAuthServerException $e): ResponseInterface {
+        $response = $e->generateHttpResponse(new PsrResponse());
+
+        return $response->hasHeader('Location') ? $this->leave($request, $response) : FrameGuard::apply($response);
     }
 }

@@ -69,20 +69,20 @@ final class ConnectorFixture
 
     /** @return array<string, mixed> */
     public function registerClient(string $redirect = self::REDIRECT): array {
-        $controller = new OAuthRegister(new ClientRegistration($this->config, $this->store, $this->clock));
+        $controller = new OAuthRegister(new ClientRegistration($this->config, $this->store, $this->clock), new InMemoryRateLimiter());
         $response = $controller->register($this->json('POST', '/oauth/register', ['client_name' => 'Claude', 'redirect_uris' => [$redirect]]));
 
         return self::decode($response);
     }
 
     /**
-     * Runs the whole authorization code flow with PKCE as a person who approves, and returns the token response.
+     * Approves an authorization request with PKCE as a person and returns the code with what the exchange needs.
      *
      * @param list<string> $scopes
      *
-     * @return array<string, mixed>
+     * @return array{client_id: string, verifier: string, code: string}
      */
-    public function connect(array $scopes = ['content:read', 'content:write'], ?User $user = null): array {
+    public function issueCode(array $scopes = ['content:read', 'content:write'], ?User $user = null): array {
         $client = $this->registerClient();
         $verifier = bin2hex(random_bytes(32));
         $challenge = rtrim(strtr(base64_encode(hash('sha256', $verifier, true)), '+/', '-_'), '=');
@@ -101,16 +101,44 @@ final class ConnectorFixture
         $redirect = $this->servers->authorization()->completeAuthorizationRequest($authorization, new Response())->getHeaderLine('Location');
         parse_str((string) parse_url($redirect, PHP_URL_QUERY), $query);
 
-        $token = new OAuthToken($this->servers);
-        $response = $token->token($this->form('/oauth/token', [
+        return ['client_id' => (string) $client['client_id'], 'verifier' => $verifier, 'code' => (string) $query['code']];
+    }
+
+    /**
+     * @param array{client_id: string, verifier: string, code: string} $issued
+     *
+     * @return array<string, mixed>
+     */
+    public function exchangeCode(array $issued): array {
+        $response = new OAuthToken($this->servers)->token($this->form('/oauth/token', [
             'grant_type'    => 'authorization_code',
-            'client_id'     => $client['client_id'],
+            'client_id'     => $issued['client_id'],
             'redirect_uri'  => self::REDIRECT,
-            'code'          => $query['code'],
-            'code_verifier' => $verifier,
+            'code'          => $issued['code'],
+            'code_verifier' => $issued['verifier'],
         ]));
-        $tokens = self::decode($response);
-        $tokens['client_id'] = $client['client_id'];
+
+        return self::decode($response);
+    }
+
+    /** @return array<string, mixed> */
+    public function refresh(string $clientId, string $refreshToken): array {
+        return self::decode(new OAuthToken($this->servers)->token($this->form('/oauth/token', [
+            'grant_type' => 'refresh_token', 'client_id' => $clientId, 'refresh_token' => $refreshToken,
+        ])));
+    }
+
+    /**
+     * Runs the whole authorization code flow with PKCE as a person who approves, and returns the token response.
+     *
+     * @param list<string> $scopes
+     *
+     * @return array<string, mixed>
+     */
+    public function connect(array $scopes = ['content:read', 'content:write'], ?User $user = null): array {
+        $issued = $this->issueCode($scopes, $user);
+        $tokens = $this->exchangeCode($issued);
+        $tokens['client_id'] = $issued['client_id'];
 
         return $tokens;
     }

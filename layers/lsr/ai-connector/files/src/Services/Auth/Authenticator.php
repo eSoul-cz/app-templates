@@ -11,14 +11,17 @@ use Psr\Http\Message\ServerRequestInterface;
  * Sign-in with an e-mail and a password, and the login session behind the `app_session` cookie.
  *
  * The session is a random token in an HttpOnly cookie and a hash of it in the database. Every sign-in issues a new token
- * (no session fixation), a sign-out deletes it on the server. Failed attempts are throttled per e-mail address and per
- * client address, so one person cannot be locked out from everywhere and one address cannot guess many accounts.
+ * (no session fixation), a sign-out deletes it on the server. Failed attempts are throttled per pair of e-mail address and
+ * client address, and per client address alone. So whoever guesses a password is stopped, while a stranger who types
+ * someone's e-mail address wrong a few times only blocks their own address, never the account for its owner. The cost:
+ * guessing from many addresses at once against one account is not stopped by the throttle (the Argon2id hashing cost and
+ * the password length are what limit it there).
  */
 final class Authenticator
 {
     public const string COOKIE = 'app_session';
     public const int SESSION_DAYS = 14;
-    public const int MAX_FAILURES_PER_EMAIL = 5;
+    public const int MAX_FAILURES_PER_EMAIL_AND_IP = 5;
     public const int MAX_FAILURES_PER_IP = 20;
     public const int WINDOW_SECONDS = 900;
 
@@ -38,11 +41,11 @@ final class Authenticator
         $email = mb_strtolower(trim($email));
         $now = $this->clock->now();
         $since = $now->modify('-' . self::WINDOW_SECONDS . ' seconds');
-        $emailKey = self::key('email', $email);
+        $pairKey = self::key('email+ip', $email . '|' . $ip);
         $ipKey = self::key('ip', $ip);
 
         if (
-            $this->throttle->failures($emailKey, $since) >= self::MAX_FAILURES_PER_EMAIL
+            $this->throttle->failures($pairKey, $since) >= self::MAX_FAILURES_PER_EMAIL_AND_IP
             || $this->throttle->failures($ipKey, $since) >= self::MAX_FAILURES_PER_IP
         ) {
             return LoginResult::throttled();
@@ -53,13 +56,13 @@ final class Authenticator
         $valid = $this->hasher->verify($password, $hash) && $credentials !== null;
 
         if ( ! $valid) {
-            $this->throttle->recordFailure($emailKey, $now);
+            $this->throttle->recordFailure($pairKey, $now);
             $this->throttle->recordFailure($ipKey, $now);
 
             return LoginResult::invalid();
         }
 
-        $this->throttle->clear($emailKey);
+        $this->throttle->clear($pairKey);
         $token = bin2hex(random_bytes(32));
         $this->sessions->create($credentials->user->id, self::hashToken($token), $now->modify('+' . self::SESSION_DAYS . ' days'));
 

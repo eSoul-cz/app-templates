@@ -75,15 +75,16 @@ final class AuthenticatorTest extends TestCase
     }
 
     #[Test]
-    public function repeated_failures_throttle_the_account_even_for_the_right_password(): void {
-        for ($i = 0; $i < Authenticator::MAX_FAILURES_PER_EMAIL; $i++) {
-            $this->authenticator->attempt('jana@example.test', 'wrong', '203.0.113.' . $i);
+    public function repeated_failures_throttle_that_address_for_the_account_but_not_the_owner_elsewhere(): void {
+        for ($i = 0; $i < Authenticator::MAX_FAILURES_PER_EMAIL_AND_IP; $i++) {
+            $this->authenticator->attempt('jana@example.test', 'wrong', '203.0.113.5');
         }
 
-        self::assertSame(LoginStatus::Throttled, $this->authenticator->attempt('jana@example.test', self::PASSWORD, '198.51.100.1')->status);
+        self::assertSame(LoginStatus::Throttled, $this->authenticator->attempt('jana@example.test', self::PASSWORD, '203.0.113.5')->status);
+        self::assertSame(LoginStatus::Success, $this->authenticator->attempt('jana@example.test', self::PASSWORD, '198.51.100.1')->status);
 
         $this->clock->advance('+' . (Authenticator::WINDOW_SECONDS + 1) . ' seconds');
-        self::assertSame(LoginStatus::Success, $this->authenticator->attempt('jana@example.test', self::PASSWORD, '198.51.100.1')->status);
+        self::assertSame(LoginStatus::Success, $this->authenticator->attempt('jana@example.test', self::PASSWORD, '203.0.113.5')->status);
     }
 
     #[Test]

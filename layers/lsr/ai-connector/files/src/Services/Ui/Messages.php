@@ -27,7 +27,7 @@ final class Messages
             ],
             'consent' => [
                 'title'          => 'Připojit asistenta',
-                'intro'          => '%s žádá o přístup k aplikaci %s jako vy. Asistent smí jen to, co smíte vy, a vy můžete přístup kdykoli zrušit.',
+                'intro'          => '{client} žádá o přístup k aplikaci {app} jako vy. Asistent smí jen to, co smíte vy, a vy můžete přístup kdykoli zrušit.',
                 'allow'          => 'Povolit',
                 'deny'           => 'Zamítnout',
                 'content:read'   => 'Číst obsah (jen čtení, nic nemění).',
@@ -56,7 +56,7 @@ final class Messages
             ],
             'consent' => [
                 'title'          => 'Connect an assistant',
-                'intro'          => '%s asks for access to %s as you. The assistant may do only what you may do, and you can revoke access at any time.',
+                'intro'          => '{client} asks for access to {app} as you. The assistant may do only what you may do, and you can revoke access at any time.',
                 'allow'          => 'Allow',
                 'deny'           => 'Deny',
                 'content:read'   => 'Read content (read only, changes nothing).',

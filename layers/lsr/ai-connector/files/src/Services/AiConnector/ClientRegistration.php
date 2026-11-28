@@ -13,6 +13,7 @@ use Psr\Clock\ClockInterface;
 final readonly class ClientRegistration
 {
     private const int MAX_REDIRECT_URIS = 5;
+    private const int UNUSED_CLIENT_DAYS = 1;
     private const array GRANT_TYPES = ['authorization_code', 'refresh_token'];
 
     private RedirectPolicy $policy;
@@ -59,6 +60,8 @@ final readonly class ClientRegistration
         }
 
         $now = $this->clock->now();
+        // Registration is open, so clients that never got a token are swept here instead of by a scheduled job.
+        $this->store->purgeUnusedClients($now->modify('-' . self::UNUSED_CLIENT_DAYS . ' day'));
         $client = $this->store->registerClient($name, $uris, $now);
 
         return new RegistrationResult(201, [

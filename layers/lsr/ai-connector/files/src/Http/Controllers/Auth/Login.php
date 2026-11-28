@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Auth;
 
 use App\Core\Controller;
+use App\Http\Support\ClientAddress;
+use App\Http\Support\FrameGuard;
 use App\Http\Support\RequestBody;
 use App\Http\Templates\LoginParameters;
 use App\Services\Auth\Authenticator;
@@ -37,7 +39,7 @@ final class Login extends Controller
         $parameters->error = in_array($error, ['invalid', 'throttled'], true) ? (string) $error : '';
         $parameters->text = Messages::group(Messages::locale($request), 'login');
 
-        return $this->inertia('Login', $parameters);
+        return FrameGuard::apply($this->inertia('Login', $parameters));
     }
 
     public function submit(ServerRequestInterface $request): ResponseInterface {
@@ -45,10 +47,8 @@ final class Login extends Controller
         $email = is_string($fields['email'] ?? null) ? $fields['email'] : '';
         $password = is_string($fields['password'] ?? null) ? $fields['password'] : '';
         $next = SafeRedirect::local(is_string($fields['next'] ?? null) ? $fields['next'] : null);
-        $serverParams = $request->getServerParams();
-        $ip = is_string($serverParams['REMOTE_ADDR'] ?? null) ? $serverParams['REMOTE_ADDR'] : 'unknown';
 
-        $result = $this->authenticator->attempt($email, $password, $ip);
+        $result = $this->authenticator->attempt($email, $password, ClientAddress::of($request));
         if ($result->status !== LoginStatus::Success || $result->token === null) {
             $error = $result->status === LoginStatus::Throttled ? 'throttled' : 'invalid';
 

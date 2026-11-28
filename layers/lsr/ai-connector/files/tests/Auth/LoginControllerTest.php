@@ -7,10 +7,12 @@ namespace Tests\Auth;
 use App\Http\Controllers\Auth\Login;
 use App\Http\Controllers\Auth\Logout;
 use App\Http\Middleware\RequireLogin;
+use App\Http\Support\FrameGuard;
 use App\Services\Auth\Authenticator;
 use App\Services\Auth\PasswordHasher;
 use App\Services\Auth\SafeRedirect;
 use App\Services\Auth\User;
+use Nyholm\Psr7\Response;
 use Nyholm\Psr7\ServerRequest;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -27,6 +29,7 @@ use Tests\Support\AiConnector\RecordingHandler;
 #[CoversClass(Logout::class)]
 #[CoversClass(RequireLogin::class)]
 #[CoversClass(SafeRedirect::class)]
+#[CoversClass(FrameGuard::class)]
 final class LoginControllerTest extends TestCase
 {
     private Authenticator $authenticator;
@@ -65,7 +68,7 @@ final class LoginControllerTest extends TestCase
     #[Test]
     public function too_many_failures_are_reported_as_throttled(): void {
         $controller = new Login($this->authenticator);
-        for ($i = 0; $i < Authenticator::MAX_FAILURES_PER_EMAIL; $i++) {
+        for ($i = 0; $i < Authenticator::MAX_FAILURES_PER_EMAIL_AND_IP; $i++) {
             $controller->submit($this->post(['email' => 'jana@example.test', 'password' => 'nope']));
         }
 
@@ -73,6 +76,14 @@ final class LoginControllerTest extends TestCase
 
         self::assertStringStartsWith('/login?error=throttled', $response->getHeaderLine('Location'));
         self::assertSame('', $response->getHeaderLine('Set-Cookie'));
+    }
+
+    #[Test]
+    public function the_sign_in_page_cannot_be_framed(): void {
+        $response = FrameGuard::apply(new Response());
+
+        self::assertSame('DENY', $response->getHeaderLine('X-Frame-Options'));
+        self::assertSame("frame-ancestors 'none'", $response->getHeaderLine('Content-Security-Policy'));
     }
 
     #[Test]

@@ -21,6 +21,9 @@ interface OAuthStore extends AccessTokenRepositoryInterface, AuthCodeRepositoryI
     /** @param list<string> $redirectUris */
     public function registerClient(string $name, array $redirectUris, DateTimeImmutable $at): ClientEntity;
 
+    /** Deletes clients registered before `$registeredBefore` that never got a token (abandoned or spam registrations); returns how many. */
+    public function purgeUnusedClients(DateTimeImmutable $registeredBefore): int;
+
     /**
      * Active connections of a person: a not revoked access token that is still valid or can still be refreshed.
      *

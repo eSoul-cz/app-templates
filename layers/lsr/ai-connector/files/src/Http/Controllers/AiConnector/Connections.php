@@ -6,6 +6,7 @@ namespace App\Http\Controllers\AiConnector;
 
 use App\Core\Controller;
 use App\Http\Middleware\RequireLogin;
+use App\Http\Support\FrameGuard;
 use App\Http\Support\RequestBody;
 use App\Http\Templates\ConnectionsParameters;
 use App\Services\AiConnector\AssistantConnection;
@@ -46,7 +47,7 @@ final class Connections extends Controller
         );
         $parameters->text = Messages::group(Messages::locale($request), 'connections');
 
-        return $this->inertia('settings/Assistants', $parameters);
+        return FrameGuard::apply($this->inertia('settings/Assistants', $parameters));
     }
 
     public function revoke(ServerRequestInterface $request): ResponseInterface {

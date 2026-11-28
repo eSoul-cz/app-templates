@@ -31,12 +31,16 @@ final class InMemoryOAuthStore implements OAuthStore
     /** @var array<string, array{token: string, revoked: bool, expires: DateTimeImmutable}> */
     public array $refreshTokens = [];
 
+    /** @var array<string, DateTimeImmutable> */
+    private array $registered = [];
+
     public function __construct(private readonly FixedClock $clock) {
     }
 
     public function registerClient(string $name, array $redirectUris, DateTimeImmutable $at): ClientEntity {
         $client = new ClientEntity(bin2hex(random_bytes(8)), $name, $redirectUris);
         $this->clients[$client->getIdentifier()] = $client;
+        $this->registered[$client->getIdentifier()] = $at;
 
         return $client;
     }
@@ -102,8 +106,14 @@ final class InMemoryOAuthStore implements OAuthStore
         }
     }
 
+    /** Like the database store: asking is the claim, so the second exchange of a code finds it spent. */
     public function isAuthCodeRevoked(string $codeId): bool {
-        return ($this->authCodes[$codeId]['revoked'] ?? true) === true;
+        if (($this->authCodes[$codeId]['revoked'] ?? true) === true) {
+            return true;
+        }
+        $this->authCodes[$codeId]['revoked'] = true;
+
+        return false;
     }
 
     public function getNewRefreshToken(): RefreshTokenEntityInterface {
@@ -124,10 +134,36 @@ final class InMemoryOAuthStore implements OAuthStore
         }
     }
 
+    /** Like the database store: asking is the claim, and a spent token that comes back revokes the whole family. */
     public function isRefreshTokenRevoked(string $tokenId): bool {
         $refresh = $this->refreshTokens[$tokenId] ?? null;
+        if ($refresh === null) {
+            return true;
+        }
+        if ( ! $refresh['revoked'] && ! $this->isAccessTokenRevoked($refresh['token'])) {
+            $this->refreshTokens[$tokenId]['revoked'] = true;
 
-        return $refresh === null || $refresh['revoked'] || $this->isAccessTokenRevoked($refresh['token']);
+            return false;
+        }
+        $access = $this->accessTokens[$refresh['token']] ?? null;
+        if ($access !== null) {
+            $this->revokeConnection((int) $access['user'], $access['client']);
+        }
+
+        return true;
+    }
+
+    public function purgeUnusedClients(DateTimeImmutable $registeredBefore): int {
+        $purged = 0;
+        $used = array_column($this->accessTokens, 'client');
+        foreach ($this->clients as $id => $client) {
+            if (($this->registered[$id] ?? $registeredBefore) < $registeredBefore && ! in_array($id, $used, true)) {
+                unset($this->clients[$id], $this->registered[$id]);
+                $purged++;
+            }
+        }
+
+        return $purged;
     }
 
     public function getScopeEntityByIdentifier(string $identifier): ?ScopeEntityInterface {
@@ -157,6 +193,11 @@ final class InMemoryOAuthStore implements OAuthStore
         foreach ($this->accessTokens as $id => $token) {
             if ($token['user'] === (string) $userId && $token['client'] === $clientId) {
                 $this->accessTokens[$id]['revoked'] = true;
+                foreach ($this->refreshTokens as $refreshId => $refresh) {
+                    if ($refresh['token'] === $id) {
+                        $this->refreshTokens[$refreshId]['revoked'] = true;
+                    }
+                }
             }
         }
         foreach ($this->authCodes as $id => $code) {

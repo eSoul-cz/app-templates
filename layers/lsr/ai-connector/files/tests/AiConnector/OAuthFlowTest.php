@@ -102,6 +102,48 @@ final class OAuthFlowTest extends TestCase
     }
 
     #[Test]
+    public function an_authorization_code_is_single_use(): void {
+        $fixture = new ConnectorFixture();
+        $issued = $fixture->issueCode();
+
+        self::assertIsString($fixture->exchangeCode($issued)['access_token']);
+        self::assertSame('invalid_grant', $fixture->exchangeCode($issued)['error']);
+        self::assertCount(1, $fixture->store->accessTokens);
+    }
+
+    #[Test]
+    public function the_store_lets_only_the_first_claim_of_a_code_or_refresh_token_through(): void {
+        $fixture = new ConnectorFixture();
+        $tokens = $fixture->connect();
+        $refreshId = (string) array_key_first($fixture->store->refreshTokens);
+        $codeId = (string) array_key_first($fixture->store->authCodes);
+
+        // A code is spent by the exchange above; a refresh token is claimed by the first ask, before league revokes it.
+        self::assertTrue($fixture->store->isAuthCodeRevoked($codeId));
+        self::assertFalse($fixture->store->isRefreshTokenRevoked($refreshId));
+        self::assertTrue($fixture->store->isRefreshTokenRevoked($refreshId));
+        self::assertArrayHasKey('refresh_token', $tokens);
+    }
+
+    #[Test]
+    public function a_reused_refresh_token_revokes_every_token_of_that_connection_but_not_of_others(): void {
+        $fixture = new ConnectorFixture();
+        $other = $fixture->users->create('petr@example.test', 'Petr', 'hash');
+        $mine = $fixture->connect();
+        $theirs = $fixture->connect(user: $other);
+        $renewed = $fixture->refresh((string) $mine['client_id'], (string) $mine['refresh_token']);
+        self::assertIsString($renewed['access_token']);
+
+        // The spent token comes back (a copy of it was stolen): the renewed pair dies with it.
+        self::assertArrayHasKey('error', $fixture->refresh((string) $mine['client_id'], (string) $mine['refresh_token']));
+
+        self::assertSame(401, $fixture->mcp((string) $renewed['access_token'], 'tools/list')->getStatusCode());
+        self::assertArrayHasKey('error', $fixture->refresh((string) $mine['client_id'], (string) $renewed['refresh_token']));
+        self::assertSame(200, $fixture->mcp((string) $theirs['access_token'], 'tools/list')->getStatusCode());
+        self::assertIsString($fixture->refresh((string) $theirs['client_id'], (string) $theirs['refresh_token'])['access_token']);
+    }
+
+    #[Test]
     public function the_token_endpoint_does_not_cache(): void {
         $fixture = new ConnectorFixture();
 

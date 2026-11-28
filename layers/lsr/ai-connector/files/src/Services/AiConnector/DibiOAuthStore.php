@@ -57,6 +57,15 @@ final readonly class DibiOAuthStore implements OAuthStore
         );
     }
 
+    public function purgeUnusedClients(DateTimeImmutable $registeredBefore): int {
+        $this->db->query(
+            'DELETE FROM oauth_clients WHERE created_at < %s AND NOT EXISTS (SELECT 1 FROM oauth_access_tokens t WHERE t.client_id = oauth_clients.client_id)',
+            Row::format($registeredBefore),
+        );
+
+        return $this->db->getAffectedRows();
+    }
+
     public function validateClient(string $clientIdentifier, ?string $clientSecret, ?string $grantType): bool {
         // Public clients only: they authenticate with PKCE (code) or with the refresh token itself.
         return in_array($grantType, ['authorization_code', 'refresh_token'], true) && $this->getClientEntity($clientIdentifier) !== null;
@@ -122,10 +131,14 @@ final readonly class DibiOAuthStore implements OAuthStore
         $this->db->query('UPDATE oauth_auth_codes SET revoked = 1 WHERE code_id = %s', $codeId);
     }
 
+    /**
+     * League asks this once while exchanging a code, so it is also the claim that makes the code single-use: of two
+     * parallel exchanges only the one that flips `revoked` from 0 to 1 gets through.
+     */
     public function isAuthCodeRevoked(string $codeId): bool {
-        $revoked = $this->db->query('SELECT revoked FROM oauth_auth_codes WHERE code_id = %s', $codeId)->fetchSingle();
+        $this->db->query('UPDATE oauth_auth_codes SET revoked = 1 WHERE code_id = %s AND revoked = 0', $codeId);
 
-        return $revoked === null || (int) (is_numeric($revoked) ? $revoked : 1) !== 0;
+        return $this->db->getAffectedRows() !== 1;
     }
 
     public function getNewRefreshToken(): RefreshTokenEntityInterface {
@@ -148,13 +161,28 @@ final readonly class DibiOAuthStore implements OAuthStore
         $this->db->query('UPDATE oauth_refresh_tokens SET revoked = 1 WHERE refresh_id = %s', $tokenId);
     }
 
+    /**
+     * League asks this once while refreshing, so it is also the claim that makes a refresh token single-use. A token
+     * that is already spent and shows up again was copied (OAuth 2.1 reuse detection): every token of that person and
+     * client is revoked, the thief's and the owner's alike, and the person connects again.
+     */
     public function isRefreshTokenRevoked(string $tokenId): bool {
-        $revoked = $this->db->query(
-            'SELECT r.revoked OR t.revoked FROM oauth_refresh_tokens r JOIN oauth_access_tokens t ON t.token_id = r.token_id WHERE r.refresh_id = %s',
+        $this->db->query(
+            'UPDATE oauth_refresh_tokens r JOIN oauth_access_tokens t ON t.token_id = r.token_id SET r.revoked = 1 WHERE r.refresh_id = %s AND r.revoked = 0 AND t.revoked = 0',
             $tokenId,
-        )->fetchSingle();
+        );
+        if ($this->db->getAffectedRows() === 1) {
+            return false;
+        }
+        $owner = $this->db->query(
+            'SELECT t.user_id, t.client_id FROM oauth_refresh_tokens r JOIN oauth_access_tokens t ON t.token_id = r.token_id WHERE r.refresh_id = %s',
+            $tokenId,
+        )->fetch();
+        if ($owner !== null) {
+            $this->revokeConnection((int) Row::string($owner, 'user_id'), Row::string($owner, 'client_id'));
+        }
 
-        return $revoked === null || (int) (is_numeric($revoked) ? $revoked : 1) !== 0;
+        return true;
     }
 
     public function getScopeEntityByIdentifier(string $identifier): ?ScopeEntityInterface {

@@ -12,6 +12,7 @@ import { parseSettings, type Settings } from '../src/server/Settings.ts';
 import { cheapCost, memoryDatabase } from './helpers.ts';
 
 export const redirectUri = 'https://claude.ai/api/mcp/auth_callback';
+export const clientIp = '203.0.113.9';
 export const verifier = 'a'.repeat(43);
 
 export const settingsWith = (env: Record<string, string> = {}): Settings =>
@@ -27,7 +28,7 @@ export async function fixture(env: Record<string, string> = {}): Promise<Fixture
     runMigrations(db, migrations, () => undefined);
     const adminId = await createAdmin(db, 'admin@example.com', 'correct horse battery staple', cheapCost);
     const settings = settingsWith(env);
-    return { db, settings, adminId, rateLimit: new ToolRateLimit(settings.aiConnector.rateLimitPerMinute) };
+    return { db, settings, adminId, rateLimit: new ToolRateLimit(settings.aiConnector.rateLimitPerMinute), registerLimit: new ToolRateLimit(10) };
 }
 
 const post = (url: string, body: BodyInit, type: string) => new Request(url, { method: 'POST', headers: { 'Content-Type': type }, body });
@@ -40,6 +41,7 @@ export async function registerAssistant(deps: AiDeps, name = 'Claude'): Promise<
     const response = await handleRegister(
         registerRequest({ client_name: name, redirect_uris: [redirectUri], token_endpoint_auth_method: 'none' }),
         deps,
+        clientIp,
     );
     return ((await response.json()) as { client_id: string }).client_id;
 }
@@ -64,7 +66,11 @@ export interface Tokens {
 /** The whole flow of an approval, without a browser: register, approve (as the admin), exchange the code. */
 export async function connect(deps: Fixture, extra: Record<string, string> = {}, name = 'Claude'): Promise<Tokens & { clientId: string }> {
     const clientId = await registerAssistant(deps, name);
-    const check = checkAuthorizeRequest(deps.db, resourceUrl(deps.settings), authorizeParams(clientId, extra));
+    const check = checkAuthorizeRequest(
+        deps.db,
+        resourceUrl(deps.settings),
+        authorizeParams(clientId, { scope: 'content:read content:write', ...extra }),
+    );
     if (!check.ok) throw new Error(`authorize check failed: ${JSON.stringify(check)}`);
     const code = issueAuthorizationCode(deps.db, check.request, deps.adminId);
     const response = await handleToken(

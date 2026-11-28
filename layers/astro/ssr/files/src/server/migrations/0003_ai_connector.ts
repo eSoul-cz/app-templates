@@ -38,6 +38,8 @@ export default {
                 access_expires_at INTEGER NOT NULL,
                 refresh_hash TEXT UNIQUE,
                 refresh_expires_at INTEGER NOT NULL,
+                -- The refresh token this one replaced: presenting it again means a leaked copy, and ends the connection.
+                previous_refresh_hash TEXT,
                 created_at INTEGER NOT NULL,
                 last_used_at INTEGER,
                 revoked_at INTEGER

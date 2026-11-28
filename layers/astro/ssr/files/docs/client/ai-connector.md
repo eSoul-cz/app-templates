@@ -41,6 +41,8 @@ Ve firemním účtu (Team, Enterprise) přidává konektor správce organizace.
 | **navrhnout** nové přesměrování nebo změnu existujícího; návrh se zkontroluje stejnými pravidly jako formulář v administraci (adresa webu, žádné řetězení ani smyčka, žádná cizí adresa) | měnit nastavení webu, správce, hesla a přihlášení                                  |
 | nahradit svůj dřívější návrh novým                                                                                                                                                       | měnit kód, šablony nebo nasazení aplikace                                          |
 
+Pokud asistent při připojení výslovně nepožádá o oprávnění k návrhům, dostane jen **čtení**: návrhy změn pak ukládat nemůže, dokud se konektor nepřipojí znovu s tímto oprávněním (na potvrzovací stránce uvidíte, co se povoluje).
+
 Asistent pracuje pod vaším účtem správce. Každou jeho akci aplikace zaznamená (kdo, který asistent, jaký nástroj, kdy a s jakým výsledkem; hesla a tajné hodnoty se do záznamu neukládají) a asistent smí nejvýše 60 volání za minutu.
 
 ## Jak vypadá práce

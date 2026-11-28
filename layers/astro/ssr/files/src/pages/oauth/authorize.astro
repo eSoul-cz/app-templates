@@ -1,7 +1,7 @@
 ---
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import { loginPath } from '../../lib/session.ts';
-import { consentTexts, decideAuthorization, errorRedirect, pickLanguage } from '../../server/ai/consent.ts';
+import { consentTexts, decideAuthorization, errorRedirect, pickLanguage, readConsentPost } from '../../server/ai/consent.ts';
 import { resourceUrl } from '../../server/ai/http.ts';
 import { checkAuthorizeRequest } from '../../server/ai/OAuth.ts';
 import { runtime } from '../../server/runtime.ts';
@@ -22,13 +22,10 @@ const posted = Astro.request.method === 'POST';
 let params = Astro.url.searchParams;
 let decision: string | null = null;
 if (posted) {
-    // The browser sends the Origin of the page that posted; a post from another site is refused (Astro checks it as well).
-    const origin = Astro.request.headers.get('origin');
-    if (origin !== null && origin !== new URL(settings.siteUrl).origin) return new Response(null, { status: 403 });
-    const form = await Astro.request.formData();
-    params = new URLSearchParams();
-    for (const [name, value] of form) if (typeof value === 'string' && name !== 'decision') params.set(name, value);
-    decision = String(form.get('decision') ?? '');
+    const post = await readConsentPost(Astro.request, settings, admin);
+    if (!post.ok) return new Response(null, { status: post.status });
+    params = post.params;
+    decision = post.decision;
 }
 
 // A request that names a registered client but is wrong (no PKCE, a bad scope) goes back to the client with the error, signed in or not.
@@ -36,7 +33,6 @@ const first = checkAuthorizeRequest(db, resource, params);
 if (!posted && !first.ok && first.kind === 'redirect') return Astro.redirect(errorRedirect(first), 302);
 
 if (!admin) {
-    if (posted) return new Response(null, { status: 401 });
     return Astro.redirect(`${loginPath}?next=${encodeURIComponent(`${Astro.url.pathname}${Astro.url.search}`)}`, 302);
 }
 

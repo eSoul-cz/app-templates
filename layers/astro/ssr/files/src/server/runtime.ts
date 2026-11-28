@@ -19,11 +19,15 @@ export function runtime(): Runtime {
     return { settings, db: getDatabase(), throttle, sessionSecret: settings.sessionSecret, sessionTtlMs: settings.sessionTtlMs };
 }
 
+/** Dynamic client registration is open to anybody: this many per minute and client address. */
+const maxRegistrationsPerMinute = 10;
 let toolRateLimit: ToolRateLimit | undefined;
+let registerLimit: ToolRateLimit | undefined;
 
 /** What the AI connector's endpoints use: the database, the settings and the per-connection rate limit of this process. */
 export function aiDeps(): AiDeps {
     const { settings, db } = runtime();
     toolRateLimit ??= new ToolRateLimit(settings.aiConnector.rateLimitPerMinute);
-    return { db, settings, rateLimit: toolRateLimit };
+    registerLimit ??= new ToolRateLimit(maxRegistrationsPerMinute);
+    return { db, settings, rateLimit: toolRateLimit, registerLimit };
 }

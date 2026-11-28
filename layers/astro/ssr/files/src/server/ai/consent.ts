@@ -1,4 +1,5 @@
 import type { Database } from '../Database.ts';
+import type { Settings } from '../Settings.ts';
 import type { Admin } from '../Sessions.ts';
 import { checkAuthorizeRequest, issueAuthorizationCode, type AuthorizeCheck } from './OAuth.ts';
 import type { Scope } from './scopes.ts';
@@ -124,4 +125,23 @@ export function decideAuthorization(
     if (decision === 'deny') return { ok: true, redirectTo: withParams(request.redirectUri, { error: 'access_denied', state: request.state }) };
     const code = issueAuthorizationCode(db, request, admin.id, now);
     return { ok: true, redirectTo: withParams(request.redirectUri, { code, state: request.state }) };
+}
+
+export type ConsentPost =
+    { readonly ok: true; readonly params: URLSearchParams; readonly decision: string } | { readonly ok: false; readonly status: 401 | 403 | 404 };
+
+/**
+ * The checks and the fields of a post to the consent page, in the order that matters: the switch (404), the Origin of the
+ * posting page (403, a post from another site is refused; Astro checks it as well), the admin's session (401). The fields
+ * are the hidden ones of the form, never trusted: the request is checked again by `decideAuthorization`.
+ */
+export async function readConsentPost(request: Request, settings: Settings, admin: Admin | undefined): Promise<ConsentPost> {
+    if (!settings.aiConnector.enabled) return { ok: false, status: 404 };
+    const origin = request.headers.get('origin');
+    if (origin !== null && origin !== new URL(settings.siteUrl).origin) return { ok: false, status: 403 };
+    if (!admin) return { ok: false, status: 401 };
+    const form = await request.formData();
+    const params = new URLSearchParams();
+    for (const [name, value] of form) if (typeof value === 'string' && name !== 'decision') params.set(name, value);
+    return { ok: true, params, decision: String(form.get('decision') ?? '') };
 }

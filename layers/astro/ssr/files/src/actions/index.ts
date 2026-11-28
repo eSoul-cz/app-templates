@@ -1,14 +1,14 @@
+import type { AstroCookies } from 'astro';
 import { ActionError, defineAction } from 'astro:actions';
 import { z } from 'astro/zod';
 import { login as checkCredentials, maxPasswordLength } from '../server/Auth.ts';
 import { removeRedirect, saveRedirect } from '../server/Redirects.ts';
 import type { RedirectIssues } from '../server/redirect-input.ts';
+import { applyAssistantChange, discardAssistantChange, revokeAssistant, type ApplyOutcome, type Refusal } from '../server/ai/assistant-actions.ts';
 import { revokeSession } from '../server/Sessions.ts';
-import { revokeConnection } from '../server/ai/OAuth.ts';
-import { applyPendingChange, discardPendingChange } from '../server/ai/PendingChanges.ts';
 import { safeLoginNext } from '../server/ai/consent.ts';
 import { runtime } from '../server/runtime.ts';
-import { clearSessionCookie, requireAdmin, sessionCookie, setSessionCookie } from '../lib/session.ts';
+import { clearSessionCookie, requireAdmin, sessionAdmin, sessionCookie, setSessionCookie } from '../lib/session.ts';
 
 // Every action takes a plain `<form method="post">` and works without JavaScript: the page renders the result from
 // `Astro.getActionResult()`. Every other action of the project starts with `requireAdmin(context)`.
@@ -23,15 +23,23 @@ export type SaveRedirectOutcome =
           pointedAt: readonly string[];
           values: { id?: number; from: string; to: string; status: 301 | 410 };
       };
-/** What the page shows after applying a proposal of an assistant. */
-export type ApplyOutcome =
-    | { status: 'applied' }
-    | { status: 'notFound' | 'targetGone' }
-    | { status: 'invalid'; id: number; issues: RedirectIssues; pointedAt: readonly string[] };
+export type { ApplyOutcome };
 
-/** The admin side of the AI connector answers 404 while AI_CONNECTOR_ENABLED is off. */
-const requireConnector = () => {
-    if (!runtime().settings.aiConnector.enabled) throw new ActionError({ code: 'NOT_FOUND', message: 'The AI connector is switched off.' });
+/** The admin side of the AI connector: the session first, then the switch (404 while AI_CONNECTOR_ENABLED is off). */
+const assistantContext = (context: { locals: App.Locals; cookies: AstroCookies }) => {
+    const { db, settings } = runtime();
+    return { db, settings, admin: context.locals.admin ?? sessionAdmin(context.cookies) };
+};
+const answer = <T>(result: Refusal | T): T => {
+    if (result !== null && typeof result === 'object' && 'refused' in result) {
+        const { refused } = result as Refusal;
+        throw new ActionError(
+            refused === 'UNAUTHORIZED'
+                ? { code: refused, message: 'Sign in first.' }
+                : { code: refused, message: 'The AI connector is switched off.' },
+        );
+    }
+    return result as T;
 };
 
 export const server = {
@@ -108,34 +116,19 @@ export const server = {
         revoke: defineAction({
             accept: 'form',
             input: z.object({ id: z.number().int().positive() }),
-            handler: ({ id }, context) => {
-                requireAdmin(context);
-                requireConnector();
-                return { revoked: revokeConnection(runtime().db, id) };
-            },
+            handler: ({ id }, context) => answer(revokeAssistant(assistantContext(context), id)),
         }),
 
         apply: defineAction({
             accept: 'form',
             input: z.object({ id: z.number().int().positive() }),
-            handler: ({ id }, context): ApplyOutcome => {
-                const admin = requireAdmin(context);
-                requireConnector();
-                const result = applyPendingChange(runtime().db, id, admin.id);
-                if (result.ok) return { status: 'applied' };
-                if (result.reason === 'invalid') return { status: 'invalid', id, issues: result.issues, pointedAt: result.pointedAt };
-                return { status: result.reason };
-            },
+            handler: ({ id }, context): ApplyOutcome => answer(applyAssistantChange(assistantContext(context), id)),
         }),
 
         discard: defineAction({
             accept: 'form',
             input: z.object({ id: z.number().int().positive() }),
-            handler: ({ id }, context) => {
-                const admin = requireAdmin(context);
-                requireConnector();
-                return { discarded: discardPendingChange(runtime().db, id, admin.id) };
-            },
+            handler: ({ id }, context) => answer(discardAssistantChange(assistantContext(context), id)),
         }),
     },
 };

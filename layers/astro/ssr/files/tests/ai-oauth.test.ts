@@ -3,11 +3,30 @@ import { resetAdminPassword } from '../src/server/Auth.ts';
 import { cheapCost } from './helpers.ts';
 import { handleRegister, handleToken, authorizationServerMetadata, protectedResourceMetadata } from '../src/server/ai/http.ts';
 import { handleMcp } from '../src/server/ai/mcp.ts';
-import { authenticate, checkAuthorizeRequest, issueAuthorizationCode, listConnections, revokeConnection } from '../src/server/ai/OAuth.ts';
-import { decideAuthorization, pickLanguage, safeLoginNext } from '../src/server/ai/consent.ts';
+import {
+    authenticate,
+    checkAuthorizeRequest,
+    registerClient,
+    issueAuthorizationCode,
+    listConnections,
+    revokeConnection,
+} from '../src/server/ai/OAuth.ts';
+import { decideAuthorization, pickLanguage, readConsentPost, safeLoginNext } from '../src/server/ai/consent.ts';
 import { pkceChallenge } from '../src/server/ai/tokens.ts';
 import { parseSettings } from '../src/server/Settings.ts';
-import { authorizeParams, connect, fixture, redirectUri, registerAssistant, registerRequest, rows, tokenRequest, verifier } from './ai-helpers.ts';
+import {
+    authorizeParams,
+    clientIp,
+    connect,
+    fixture,
+    settingsWith,
+    redirectUri,
+    registerAssistant,
+    registerRequest,
+    rows,
+    tokenRequest,
+    verifier,
+} from './ai-helpers.ts';
 
 const get = (path: string, init?: RequestInit) => new Request(`https://app.example.com${path}`, init);
 const resource = 'https://app.example.com/mcp';
@@ -25,7 +44,7 @@ describe('the switch', () => {
             handleMcp(get('/mcp', { method: 'POST' }), deps),
             protectedResourceMetadata(get('/.well-known/oauth-protected-resource'), deps),
             authorizationServerMetadata(get('/.well-known/oauth-authorization-server'), deps),
-            handleRegister(registerRequest({ redirect_uris: [redirectUri] }), deps),
+            handleRegister(registerRequest({ redirect_uris: [redirectUri] }), deps, clientIp),
             handleToken(tokenRequest({ grant_type: 'refresh_token', refresh_token: 'x' }), deps),
         ]);
         expect(answers.map((response) => response.status)).toEqual([404, 404, 404, 404, 404]);
@@ -65,7 +84,7 @@ describe('discovery', () => {
 describe('dynamic client registration', () => {
     it('registers a public client whose redirect address is on the allowlist', async () => {
         const deps = await fixture();
-        const response = await handleRegister(registerRequest({ client_name: 'Claude', redirect_uris: [redirectUri] }), deps);
+        const response = await handleRegister(registerRequest({ client_name: 'Claude', redirect_uris: [redirectUri] }), deps, clientIp);
         expect(response.status).toBe(201);
         expect(await response.json()).toMatchObject({
             client_name: 'Claude',
@@ -85,10 +104,59 @@ describe('dynamic client registration', () => {
         ['no address', []],
     ])('refuses %s', async (_label, uris) => {
         const deps = await fixture();
-        const response = await handleRegister(registerRequest({ redirect_uris: uris }), deps);
+        const response = await handleRegister(registerRequest({ redirect_uris: uris }), deps, clientIp);
         expect(response.status).toBe(400);
         expect(await response.json()).toMatchObject({ error: 'invalid_redirect_uri' });
         expect(rows(deps.db, 'SELECT * FROM oauth_clients')).toEqual([]);
+    });
+
+    it('makes room for a new client by evicting the oldest one without a connection or a live code', async () => {
+        const deps = await fixture();
+        const now = Date.now();
+        const body = { client_name: 'Flood', redirect_uris: [redirectUri] };
+        const ids: string[] = [];
+        for (let i = 0; i < 500; i++) {
+            const result = registerClient(deps.db, deps.settings.aiConnector, body, now + i);
+            if (!result.ok) throw new Error('setup failed');
+            ids.push(result.client.id);
+        }
+        // The oldest client is connected, the second has a live code: both stay; the third is the oldest that may go.
+        deps.db
+            .prepare(
+                'INSERT INTO ai_connections (client_id, admin_id, scope, access_expires_at, refresh_expires_at, created_at) VALUES (?, ?, ?, 0, 0, 0)',
+            )
+            .run(ids[0]!, deps.adminId, 'content:read');
+        deps.db
+            .prepare(
+                "INSERT INTO oauth_codes (code_hash, client_id, admin_id, redirect_uri, scope, code_challenge, expires_at) VALUES ('h', ?, ?, 'u', 's', 'c', ?)",
+            )
+            .run(ids[1]!, deps.adminId, now + 60_000);
+        const added = registerClient(deps.db, deps.settings.aiConnector, body, now + 1000);
+        expect(added.ok).toBe(true);
+        const left = rows(deps.db, 'SELECT id FROM oauth_clients').map((row) => row.id);
+        expect(left).toHaveLength(500);
+        expect(left).toContain(ids[0]);
+        expect(left).toContain(ids[1]);
+        expect(left).not.toContain(ids[2]);
+        // Every client protected: the registration is refused rather than evicting a connected one.
+        for (const id of left) {
+            deps.db
+                .prepare(
+                    'INSERT OR IGNORE INTO ai_connections (client_id, admin_id, scope, access_expires_at, refresh_expires_at, created_at) VALUES (?, ?, ?, 0, 0, ?)',
+                )
+                .run(id as string, deps.adminId, 'content:read', now);
+        }
+        expect(registerClient(deps.db, deps.settings.aiConnector, body, now + 2000)).toMatchObject({ ok: false });
+    });
+
+    it('limits the registrations per client address', async () => {
+        const deps = await fixture();
+        const register = (address: string) => handleRegister(registerRequest({ redirect_uris: [redirectUri] }), deps, address);
+        for (let i = 0; i < 10; i++) expect((await register('198.51.100.1')).status).toBe(201);
+        const refused = await register('198.51.100.1');
+        expect(refused.status).toBe(429);
+        expect(refused.headers.get('retry-after')).toMatch(/^\d+$/);
+        expect((await register('198.51.100.2')).status).toBe(201);
     });
 
     it('refuses a client that wants to authenticate with a secret, and a body that is not JSON', async () => {
@@ -96,16 +164,17 @@ describe('dynamic client registration', () => {
         const secret = await handleRegister(
             registerRequest({ redirect_uris: [redirectUri], token_endpoint_auth_method: 'client_secret_basic' }),
             deps,
+            clientIp,
         );
         expect(await secret.json()).toMatchObject({ error: 'invalid_client_metadata' });
-        const broken = await handleRegister(new Request('https://app.example.com/oauth/register', { method: 'POST', body: '{nope' }), deps);
+        const broken = await handleRegister(new Request('https://app.example.com/oauth/register', { method: 'POST', body: '{nope' }), deps, clientIp);
         expect(broken.status).toBe(400);
     });
 
     it('follows AI_CONNECTOR_REDIRECT_DOMAINS', async () => {
         const deps = await fixture({ AI_CONNECTOR_REDIRECT_DOMAINS: 'assistant.example.org' });
-        expect((await handleRegister(registerRequest({ redirect_uris: [redirectUri] }), deps)).status).toBe(400);
-        expect((await handleRegister(registerRequest({ redirect_uris: ['https://assistant.example.org/cb'] }), deps)).status).toBe(201);
+        expect((await handleRegister(registerRequest({ redirect_uris: [redirectUri] }), deps, clientIp)).status).toBe(400);
+        expect((await handleRegister(registerRequest({ redirect_uris: ['https://assistant.example.org/cb'] }), deps, clientIp)).status).toBe(201);
     });
 });
 
@@ -136,6 +205,15 @@ describe('authorization request and PKCE', () => {
             kind: 'page',
         });
         expect(checkAuthorizeRequest(deps.db, resource, authorizeParams('nobody'))).toMatchObject({ ok: false, kind: 'page' });
+    });
+
+    it('grants only reading when the request names no scope', async () => {
+        const deps = await fixture();
+        const clientId = await registerAssistant(deps);
+        const plain = checkAuthorizeRequest(deps.db, resource, authorizeParams(clientId));
+        expect(plain.ok && plain.request.scope).toEqual(['content:read']);
+        const blank = checkAuthorizeRequest(deps.db, resource, authorizeParams(clientId, { scope: '  ' }));
+        expect(blank.ok && blank.request.scope).toEqual(['content:read']);
     });
 
     it('limits the scope to the supported ones and a resource to this server', async () => {
@@ -233,6 +311,19 @@ describe('tokens', () => {
         expect(await again.json()).toMatchObject({ error: 'invalid_grant' });
     });
 
+    it('ends the connection when a refresh token that was already rotated is presented again', async () => {
+        const deps = await fixture();
+        const tokens = await connect(deps);
+        const refreshed = await (await handleToken(tokenRequest({ grant_type: 'refresh_token', refresh_token: tokens.refresh_token }), deps)).json();
+        const replay = await handleToken(tokenRequest({ grant_type: 'refresh_token', refresh_token: tokens.refresh_token }), deps);
+        expect(await replay.json()).toMatchObject({ error: 'invalid_grant' });
+        // The legitimate holder of the newest tokens is cut off too: somebody else had a copy.
+        expect(authenticate(deps.db, refreshed.access_token)).toBeUndefined();
+        const next = await handleToken(tokenRequest({ grant_type: 'refresh_token', refresh_token: refreshed.refresh_token }), deps);
+        expect(await next.json()).toMatchObject({ error: 'invalid_grant' });
+        expect(listConnections(deps.db)).toEqual([]);
+    });
+
     it('lets a refresh narrow the scope but never widen it', async () => {
         const deps = await fixture();
         const tokens = await connect(deps, { scope: 'content:read' });
@@ -265,6 +356,21 @@ describe('revocation', () => {
         await resetAdminPassword(deps.db, 'admin@example.com', 'another correct horse battery', cheapCost);
         expect(authenticate(deps.db, tokens.access_token)).toBeUndefined();
     });
+
+    it('also drops an authorization code approved before the password reset', async () => {
+        const deps = await fixture();
+        const clientId = await registerAssistant(deps);
+        const check = checkAuthorizeRequest(deps.db, resource, authorizeParams(clientId));
+        if (!check.ok) throw new Error('check failed');
+        const code = issueAuthorizationCode(deps.db, check.request, deps.adminId);
+        await resetAdminPassword(deps.db, 'admin@example.com', 'another correct horse battery', cheapCost);
+        const exchange = await handleToken(
+            tokenRequest({ grant_type: 'authorization_code', code, code_verifier: verifier, client_id: clientId, redirect_uri: redirectUri }),
+            deps,
+        );
+        expect(await exchange.json()).toMatchObject({ error: 'invalid_grant' });
+        expect(listConnections(deps.db)).toEqual([]);
+    });
 });
 
 describe('the consent page logic', () => {
@@ -282,6 +388,25 @@ describe('the consent page logic', () => {
         forged.delete('code_challenge');
         const refused = decideAuthorization(deps.db, resource, forged, admin, 'approve');
         expect(refused.ok && new URL(refused.redirectTo).searchParams.get('code')).toBeNull();
+    });
+
+    it('refuses a post without the switch (404), from another site (403) and without a session (401)', async () => {
+        const deps = await fixture();
+        const clientId = await registerAssistant(deps);
+        const admin = { id: deps.adminId, email: 'admin@example.com' };
+        const post = (origin?: string) =>
+            new Request('https://app.example.com/oauth/authorize', {
+                method: 'POST',
+                headers: origin ? { Origin: origin } : {},
+                body: new URLSearchParams({ ...Object.fromEntries(authorizeParams(clientId)), decision: 'approve' }),
+            });
+        expect(await readConsentPost(post(), settingsWith({ AI_CONNECTOR_ENABLED: 'false' }), admin)).toEqual({ ok: false, status: 404 });
+        expect(await readConsentPost(post('https://evil.example'), deps.settings, admin)).toEqual({ ok: false, status: 403 });
+        expect(await readConsentPost(post('https://app.example.com'), deps.settings, undefined)).toEqual({ ok: false, status: 401 });
+        const ok = await readConsentPost(post('https://app.example.com'), deps.settings, admin);
+        expect(ok.ok && ok.decision).toBe('approve');
+        expect(ok.ok && ok.params.get('client_id')).toBe(clientId);
+        expect(ok.ok && ok.params.has('decision')).toBe(false);
     });
 
     it('picks Czech or English and keeps the post-login redirect on the consent page', () => {

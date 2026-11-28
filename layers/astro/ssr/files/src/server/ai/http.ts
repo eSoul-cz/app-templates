@@ -1,6 +1,7 @@
 import type { Database } from '../Database.ts';
 import type { Settings } from '../Settings.ts';
 import { issueTokens, registerClient } from './OAuth.ts';
+import type { ToolRateLimit } from './RateLimit.ts';
 import { scopes } from './scopes.ts';
 
 /**
@@ -10,7 +11,11 @@ import { scopes } from './scopes.ts';
  */
 export const mcpPath = '/mcp';
 
-/** The answers carry no cookies, only bearer tokens, so any origin may call them (browser based MCP clients). */
+/**
+ * The answers carry no cookies, only bearer tokens, so any origin may call `/mcp` and the discovery documents. The token
+ * exchange is server to server (as Claude and ChatGPT do it): Astro's origin check refuses a cross-site form post to
+ * `/oauth/token` with 403, so a client that runs in a browser cannot use it, and that check stays on.
+ */
 export const corsHeaders = {
     'Access-Control-Allow-Origin': '*',
     'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
@@ -36,6 +41,11 @@ const preflight = () => new Response(null, { status: 204, headers: corsHeaders }
 export interface HttpDeps {
     readonly db: Database;
     readonly settings: Settings;
+}
+
+export interface RegisterDeps extends HttpDeps {
+    /** Registrations per client address (10 per minute in `aiDeps`). */
+    readonly registerLimit: ToolRateLimit;
 }
 
 /** RFC 9728: which resource this is and who issues tokens for it. */
@@ -67,11 +77,17 @@ export function authorizationServerMetadata(request: Request, { settings }: Http
     });
 }
 
-/** `POST /oauth/register`: a public client with redirect addresses on the allowlist. */
-export async function handleRegister(request: Request, { db, settings }: HttpDeps): Promise<Response> {
+/** `POST /oauth/register`: a public client with redirect addresses on the allowlist, limited per client address. */
+export async function handleRegister(request: Request, { db, settings, registerLimit }: RegisterDeps, clientAddress: string): Promise<Response> {
     if (!settings.aiConnector.enabled) return notFound();
     if (request.method === 'OPTIONS') return preflight();
     if (request.method !== 'POST') return new Response(null, { status: 405, headers: { Allow: 'POST', ...corsHeaders } });
+    const rate = registerLimit.hit(clientAddress);
+    if (!rate.allowed) {
+        return json({ error: 'too_many_requests', error_description: 'Too many registrations. Try again later.' }, 429, {
+            'Retry-After': String(rate.retryAfterSeconds),
+        });
+    }
     let body: unknown;
     try {
         body = JSON.parse(await request.text());

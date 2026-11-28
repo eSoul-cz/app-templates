@@ -55,7 +55,22 @@ export function registerClient(db: Database, settings: AiConnectorSettings, body
          AND NOT EXISTS (SELECT 1 FROM oauth_codes WHERE client_id = oauth_clients.id)`,
     ).run(now - 24 * 60 * 60_000);
     const { count } = db.prepare('SELECT COUNT(*) AS count FROM oauth_clients').get() as { count: number };
-    if (count >= maxClients) return { ok: false, error: 'invalid_client_metadata', description: 'Too many registered clients. Try again later.' };
+    if (count >= maxClients) {
+        // Full: make room by evicting the oldest client with no connection and no live code, so a flood of registrations cannot
+        // lock the registration for everybody (it only pushes out other clients that never got connected).
+        const evicted = db
+            .prepare(
+                `DELETE FROM oauth_clients WHERE id = (
+                     SELECT id FROM oauth_clients
+                     WHERE NOT EXISTS (SELECT 1 FROM ai_connections WHERE client_id = oauth_clients.id)
+                       AND NOT EXISTS (SELECT 1 FROM oauth_codes WHERE client_id = oauth_clients.id AND expires_at > ?)
+                     ORDER BY created_at ASC, rowid ASC LIMIT 1)`,
+            )
+            .run(now);
+        if (Number(evicted.changes) === 0) {
+            return { ok: false, error: 'invalid_client_metadata', description: 'Too many registered clients. Try again later.' };
+        }
+    }
 
     const client: Client = { id: randomToken(), name, redirectUris: [...new Set(uris)] };
     db.prepare('INSERT INTO oauth_clients (id, name, redirect_uris, created_at) VALUES (?, ?, ?, ?)').run(
@@ -111,7 +126,8 @@ export function checkAuthorizeRequest(db: Database, resource: string, params: UR
     if (params.get('code_challenge_method') !== 'S256') return fail('invalid_request', 'PKCE with the S256 method is required.');
     if (!/^[A-Za-z0-9_-]{43}$/.test(challenge)) return fail('invalid_request', 'The code_challenge is not a SHA-256 value in base64url.');
     const requested = params.get('scope');
-    const granted = requested === null || requested.trim() === '' ? [...scopes] : parseScopes(requested);
+    // Least privilege: without a `scope` only reading is granted.
+    const granted = requested === null || requested.trim() === '' ? (['content:read'] as Scope[]) : parseScopes(requested);
     if (granted.length === 0) return fail('invalid_scope', `Supported scopes: ${scopes.join(', ')}.`);
     const target = params.get('resource');
     if (target !== null && target !== resource) return fail('invalid_target', 'The resource is not this server.');
@@ -229,7 +245,16 @@ function refreshTokens(db: Database, settings: AiConnectorSettings, params: URLS
         const row = db
             .prepare('SELECT id, client_id, scope, refresh_expires_at FROM ai_connections WHERE refresh_hash = ? AND revoked_at IS NULL')
             .get(hashToken(refresh)) as { id: number; client_id: string; scope: string; refresh_expires_at: number } | undefined;
-        if (!row || row.refresh_expires_at <= now) return failed('invalid_grant', 'The refresh token is unknown, revoked or expired.');
+        if (!row) {
+            // A refresh token that was already rotated is replayed: a copy of it exists somewhere it should not (OAuth 2.1 4.3.1),
+            // so the whole connection ends.
+            const reused = db
+                .prepare('SELECT id FROM ai_connections WHERE previous_refresh_hash = ? AND revoked_at IS NULL')
+                .get(hashToken(refresh)) as { id: number } | undefined;
+            if (reused) revokeConnection(db, reused.id, now);
+            return failed('invalid_grant', 'The refresh token is unknown, revoked or expired.');
+        }
+        if (row.refresh_expires_at <= now) return failed('invalid_grant', 'The refresh token is unknown, revoked or expired.');
         if (params.get('client_id') !== null && params.get('client_id') !== row.client_id)
             return failed('invalid_grant', 'The refresh token belongs to another client.');
         // A refresh may only narrow the scope.
@@ -243,13 +268,14 @@ function refreshTokens(db: Database, settings: AiConnectorSettings, params: URLS
         const nextAccess = randomToken();
         const nextRefresh = randomToken();
         db.prepare(
-            'UPDATE ai_connections SET access_hash = ?, access_expires_at = ?, refresh_hash = ?, refresh_expires_at = ?, scope = ? WHERE id = ?',
+            'UPDATE ai_connections SET access_hash = ?, access_expires_at = ?, refresh_hash = ?, refresh_expires_at = ?, scope = ?, previous_refresh_hash = ? WHERE id = ?',
         ).run(
             hashToken(nextAccess),
             now + settings.accessTokenTtlMs,
             hashToken(nextRefresh),
             now + settings.refreshTokenTtlMs,
             granted.join(' '),
+            hashToken(refresh),
             row.id,
         );
         return { ok: true, response: tokenResponse(settings, nextAccess, nextRefresh, granted.join(' ')) };
@@ -335,15 +361,18 @@ export function listConnections(db: Database): Connection[] {
 /** Ends a connection: the access and the refresh token stop working at once. Returns false when it does not exist or is revoked. */
 export function revokeConnection(db: Database, id: number, now = Date.now()): boolean {
     const result = db
-        .prepare('UPDATE ai_connections SET revoked_at = ?, access_hash = NULL, refresh_hash = NULL WHERE id = ? AND revoked_at IS NULL')
+        .prepare(
+            'UPDATE ai_connections SET revoked_at = ?, access_hash = NULL, refresh_hash = NULL, previous_refresh_hash = NULL WHERE id = ? AND revoked_at IS NULL',
+        )
         .run(now, id);
     return Number(result.changes) > 0;
 }
 
-/** Ends every connection of an admin: after a password reset, like the sessions. */
+/** Ends every connection of an admin and drops their pending authorization codes: after a password reset, like the sessions. */
 export function revokeAdminConnections(db: Database, adminId: number, now = Date.now()): void {
-    db.prepare('UPDATE ai_connections SET revoked_at = ?, access_hash = NULL, refresh_hash = NULL WHERE admin_id = ? AND revoked_at IS NULL').run(
-        now,
-        adminId,
-    );
+    db.prepare(
+        'UPDATE ai_connections SET revoked_at = ?, access_hash = NULL, refresh_hash = NULL, previous_refresh_hash = NULL WHERE admin_id = ? AND revoked_at IS NULL',
+    ).run(now, adminId);
+    // A code approved before the reset must not be exchangeable after it.
+    db.prepare('DELETE FROM oauth_codes WHERE admin_id = ?').run(adminId);
 }

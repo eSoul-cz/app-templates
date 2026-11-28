@@ -261,6 +261,24 @@ describe('audit log and rate limit', () => {
         expect((await callTool(limited, other.access_token, 'whoami')).isError).toBe(false);
     });
 
+    it('counts a call to an unknown tool against the rate limit and cuts its name in the audit log', async () => {
+        const deps = await fixture();
+        const limited = { ...deps, rateLimit: new ToolRateLimit(2) };
+        const tokens = await connect(limited);
+        const unknown = async (name: string) =>
+            (await (await rpc(limited, tokens.access_token, 'tools/call', { name, arguments: {} })).json()) as {
+                result?: { structuredContent?: { code: string } };
+                error?: { message: string };
+            };
+        const longName = 'x'.repeat(5000);
+        expect((await unknown(longName)).error).toBeDefined();
+        expect((await unknown('nope')).error).toBeDefined();
+        expect((await unknown('nope')).result?.structuredContent?.code).toBe('rate_limited');
+        const calls = listToolCalls(limited.db);
+        expect(calls[0]).toMatchObject({ status: 'rate_limited' });
+        expect(Math.max(...calls.map((call) => call.tool.length))).toBe(100);
+    });
+
     it('window of the limiter ends', () => {
         let now = 0;
         const limit = new ToolRateLimit(1, 1000, () => now);

@@ -210,8 +210,11 @@ stateless, JSON answers) behind an OAuth 2.1 authorization server that sits on t
 - **OAuth** (`src/server/ai/OAuth.ts`, `http.ts`; endpoints in `src/pages/`): discovery `/.well-known/oauth-protected-resource` (also under `/mcp`, RFC 9728) and
   `/.well-known/oauth-authorization-server` (RFC 8414); dynamic client registration `/oauth/register` (public clients, redirect URIs `https://` on one of
   `AI_CONNECTOR_REDIRECT_DOMAINS`, exact host); authorization code at `/oauth/authorize` with **PKCE S256 required**; `/oauth/token` with `authorization_code`
-  and `refresh_token` (the refresh token rotates and may only narrow the scope). Scopes: `content:read`, `content:write`. Codes live 5 minutes and are used
-  once; access tokens 60 minutes, refresh tokens 30 days. Tokens are random and only their SHA-256 is stored (`ai_connections`, migration `0003`).
+  and `refresh_token` (the refresh token rotates and may only narrow the scope; presenting an already rotated one ends the connection). Scopes: `content:read`,
+  `content:write`; a request without `scope` gets only `content:read`. Codes live 5 minutes and are used once; access tokens 60 minutes, refresh tokens 30 days. Tokens are random and only their SHA-256 is stored (`ai_connections`, migration `0003`).
+  Registration is open, so it is limited to 10 per minute per client address (429; behind a proxy `clientAddress` needs the adapter's trusted proxy setting) and the
+  table holds 500 clients: a new one evicts the oldest client that has no connection and no live code. The token exchange is **server to server** (as Claude and
+  ChatGPT do it): Astro's origin check answers a cross-site form post with 403, so a client that runs in a browser cannot call `/oauth/token`; the check stays on.
 - **Consent** (`src/pages/oauth/authorize.astro`, texts in `src/server/ai/consent.ts`, Czech and English by `?lang=` or `Accept-Language`): without a session
   the visitor goes to `/admin/login?next=...` (only the consent page is accepted as `next`) and back. The answer is a page with a link and a `meta refresh`, not a
   `302`: the CSP `form-action 'self'` blocks the redirect after a form post in Chrome.

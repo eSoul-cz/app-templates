@@ -89,16 +89,19 @@ All settings are environment variables ([`.env.example`](.env.example) lists the
 (`src/server/Settings.ts`) when the migrations run and when the server starts, so an invalid value exits non-zero with a message that
 names the variable, before anything listens.
 
-| Variable                                     | Meaning                                                                                           |
-| -------------------------------------------- | ------------------------------------------------------------------------------------------------- |
-| `SITE_URL`                                   | Public origin (https in production). **Also a build argument**, see _allowed domains_ below       |
-| `HOST`, `PORT`                               | Where the server listens (the image sets `0.0.0.0` and `4321`, the port of the `node-http` shape) |
-| `DATA_DIR`                                   | Directory with `app.db`; `/app/data` in the image                                                 |
-| `SESSION_SECRET`                             | Required, 32+ characters. Keys the stored session ids and the login throttle                      |
-| `SESSION_TTL_DAYS`                           | Session lifetime, default 30                                                                      |
-| `LOGIN_MAX_ATTEMPTS`, `LOGIN_WINDOW_MINUTES` | Login limit per client address and account, default 5 per 15 minutes                              |
-| `PUBLIC_NOINDEX`                             | `true` on staging: every page `noindex`, `robots.txt` disallows everything, the sitemap is empty  |
-| `CLIENT_COPY_DIR`                            | Docker only, optional: copy `dist/client` there on every start (see _Deployment_)                 |
+| Variable                                     | Meaning                                                                                                                                             |
+| -------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `SITE_URL`                                   | Public origin (https in production). **Also a build argument**, see _allowed domains_ below                                                         |
+| `HOST`, `PORT`                               | Where the server listens (the image sets `0.0.0.0` and `4321`, the port of the `node-http` shape)                                                   |
+| `DATA_DIR`                                   | Directory with `app.db`; `/app/data` in the image                                                                                                   |
+| `SESSION_SECRET`                             | Required, 32+ characters. Keys the stored session ids and the login throttle                                                                        |
+| `SESSION_TTL_DAYS`                           | Session lifetime, default 30                                                                                                                        |
+| `LOGIN_MAX_ATTEMPTS`, `LOGIN_WINDOW_MINUTES` | Login limit per client address and account, default 5 per 15 minutes                                                                                |
+| `PUBLIC_NOINDEX`                             | `true` on staging: every page `noindex`, `robots.txt` disallows everything, the sitemap is empty                                                    |
+| `AI_CONNECTOR_ENABLED`                       | `true` switches the AI connector on (default `false`: `/mcp` and the OAuth endpoints answer 404)                                                    |
+| `AI_CONNECTOR_REDIRECT_DOMAINS`              | Hosts an assistant may be sent back to, comma separated; default `claude.ai`, `claude.com`, `chatgpt.com`, `chat.openai.com`, `platform.openai.com` |
+| `AI_CONNECTOR_RATE_LIMIT`                    | Tool calls per minute and connection, default 60                                                                                                    |
+| `CLIENT_COPY_DIR`                            | Docker only, optional: copy `dist/client` there on every start (see _Deployment_)                                                                   |
 
 A new variable goes to `Settings.ts` (the schema and the `Settings` type), to `.env.example` and to the deploy notes of the pull
 request, so that devops add it to the stack before the deploy.
@@ -197,12 +200,46 @@ makes a prefix rule (`/old/*`); the exact address wins, then the longest prefix.
   lookup is not seen until the process restarts). The lookup uses the path as the browser sent it, decoded once. Hits are counted in memory, written every 10 s in one transaction and on SIGTERM
   (`start.ts`); a killed process loses the last seconds, and a counting failure never reaches a response.
 
+## AI connector
+
+A client can connect their own Claude or ChatGPT (ADR-0004): a remote MCP server at `/mcp` (the official `@modelcontextprotocol/sdk`, Streamable HTTP,
+stateless, JSON answers) behind an OAuth 2.1 authorization server that sits on the admin sign-in. The Czech client guide is
+[`docs/client/ai-connector.md`](docs/client/ai-connector.md) (fill the placeholders: project name, domain, data controller). It is **off by default**: set
+`AI_CONNECTOR_ENABLED=true` where it should run; while it is off `/mcp`, `/oauth/*`, `/.well-known/oauth-*` and `/admin/assistants` answer 404.
+
+- **OAuth** (`src/server/ai/OAuth.ts`, `http.ts`; endpoints in `src/pages/`): discovery `/.well-known/oauth-protected-resource` (also under `/mcp`, RFC 9728) and
+  `/.well-known/oauth-authorization-server` (RFC 8414); dynamic client registration `/oauth/register` (public clients, redirect URIs `https://` on one of
+  `AI_CONNECTOR_REDIRECT_DOMAINS`, exact host); authorization code at `/oauth/authorize` with **PKCE S256 required**; `/oauth/token` with `authorization_code`
+  and `refresh_token` (the refresh token rotates and may only narrow the scope). Scopes: `content:read`, `content:write`. Codes live 5 minutes and are used
+  once; access tokens 60 minutes, refresh tokens 30 days. Tokens are random and only their SHA-256 is stored (`ai_connections`, migration `0003`).
+- **Consent** (`src/pages/oauth/authorize.astro`, texts in `src/server/ai/consent.ts`, Czech and English by `?lang=` or `Accept-Language`): without a session
+  the visitor goes to `/admin/login?next=...` (only the consent page is accepted as `next`) and back. The answer is a page with a link and a `meta refresh`, not a
+  `302`: the CSP `form-action 'self'` blocks the redirect after a form post in Chrome.
+- **Tools** (`src/server/ai/tools.ts`, one list): `whoami`, `list_redirects`, `list_pending_changes` (scope `content:read`) and `propose_redirect` (`content:write`),
+  over what the admin manages today (the redirects). A tool declares its scope, validates its input with Zod and calls the same server functions as the admin
+  (`Redirects.ts`, `redirect-input.ts`). There is no tool that deletes, applies a change, or touches settings, accounts or sessions; a test pins the list.
+- **Nothing visible on the live site is written by an assistant.** A redirect is live the moment it is saved, so `propose_redirect` stores a **pending change**
+  (`ai_pending_changes`, checked by the rules of the admin form; a second proposal for the same target replaces the first). A person applies it at
+  `/admin/assistants` (`applyPendingChange` calls `saveRedirect` again against the current rows and may refuse) or discards it. Apply, discard and revoke are
+  Astro actions with `requireAdmin` (a session cookie), never reachable with a token.
+- **Audit and limits.** Every call (also a refused, invalid or rate limited one) is a row of `ai_tool_calls` with the admin, the client, the tool, the outcome
+  and the **redacted** arguments (`Redactor.ts`: sensitive keys replaced, long strings cut). The rate limit is per connection and in memory (per process, like the
+  login throttle). Resetting an admin's password ends their connections.
+- **Admin page** `/admin/assistants` (Czech, "Připojení asistenti"): pending changes with Use and Discard, connected assistants with Revoke (it clears the access
+  and the refresh token at once), the last 20 tool calls.
+- **A new tool** goes into the `tools` list of `src/server/ai/tools.ts` with its scope, a Zod input and a `run` that calls an existing server function and never
+  writes anything visible on the live site (store a pending change like `PendingChanges.ts` does). It needs tests for: a call without the scope, a refused input,
+  the happy path, and (when it changes live data) that nothing is live before a person applies it. `tests/ai-mcp.test.ts` shows each.
+- **Personal data**: a tool returns the minimum (`whoami` returns the admin's e-mail); what it returns goes to the client's AI provider. A project whose tools return
+  personal data records the controller and the fields in its ADR.
+- The Node adapter: the endpoints return the SDK's `WebStandardStreamableHTTPServerTransport` response for the standard `Request`, so no Node `req`/`res` is needed.
+
 ## Pages, actions, middleware
 
 - `src/pages/index.astro` home, `404.astro`, `500.astro`, `admin/index.astro` (admin shell: `AdminLayout` with navigation and sign-out),
-  `admin/login.astro`, `admin/redirects.astro` (the redirects of old addresses, see [Redirects](#redirects)). All pages are rendered on demand, the error pages too: the adapter serves a prerendered page without the
+  `admin/login.astro`, `admin/redirects.astro` (the redirects of old addresses, see [Redirects](#redirects)), `admin/assistants.astro` and `oauth/authorize.astro` (see [AI connector](#ai-connector)). All pages are rendered on demand, the error pages too: the adapter serves a prerendered page without the
   middleware, so it would miss the security headers.
-- `src/actions/index.ts`: `login`, `logout` and `redirects.save` / `redirects.remove` are Astro Actions with `accept: 'form'`, so a plain `<form method="post">` works without
+- `src/actions/index.ts`: `login`, `logout`, `redirects.save` / `redirects.remove` and `assistants.revoke` / `apply` / `discard` are Astro Actions with `accept: 'form'`, so a plain `<form method="post">` works without
   JavaScript and the page renders the result from `Astro.getActionResult()`. Login and logout post to `/admin/login`.
 - `src/middleware.ts`: security headers (`nosniff`, `Referrer-Policy`, `X-Frame-Options`, `Permissions-Policy`), a 64 KB body limit
   (`413`, `411` for a body of unknown length; the adapter and `security.actionBodySizeLimit` use the same limit), `Cache-Control:
@@ -280,10 +317,11 @@ database are never routed, `/healthz` MAY be public.
 astro.config.mjs        adapter, CSP, allowed domains, body limits
 src/server/             plain Node TypeScript, no astro:* imports: Settings, Database, Migrator, Seeds, Auth, Sessions,
                         LoginThrottle, Password, Redirects, redirect-input, runtime (+ start.ts, migrate.ts, seed.ts, admin-create.ts scripts)
+src/server/ai/          the AI connector: OAuth, http (discovery, registration, token), mcp (the SDK server), tools, consent, PendingChanges, Audit, Redactor, RateLimit
 src/server/migrations/  numbered migrations and their index      src/server/seeds/  run-once seeds and their index
 src/middleware.ts       headers, body limit, session lookup, admin guard, redirects of old addresses
-src/actions/            login, logout, redirects                             src/lib/  routes, session cookie helpers (use astro:*)
-src/pages/              pages, endpoints (healthz, robots.txt, sitemap.xml, llms.txt)
+src/actions/            login, logout, redirects, assistants                             src/lib/  routes, session cookie helpers (use astro:*)
+src/pages/              pages, endpoints (healthz, robots.txt, sitemap.xml, llms.txt, mcp, oauth/*, .well-known/oauth-*)
 tests/                  Vitest                                    e2e/      Playwright (starts the built server itself)
 scripts/verify-dist.mjs build output checks                       Dockerfile, docker-entrypoint.sh, docker-compose.yml, Jenkinsfile
 ```

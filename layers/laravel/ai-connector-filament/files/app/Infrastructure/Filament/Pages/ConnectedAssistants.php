@@ -24,6 +24,7 @@ use Filament\Tables\Concerns\InteractsWithTable;
 use Filament\Tables\Contracts\HasTable;
 use Filament\Tables\Filters\Filter;
 use Filament\Tables\Table;
+use Illuminate\Support\Facades\Gate;
 
 /**
  * "Connected assistants": the Claude or ChatGPT connections of the signed-in user, which they can end at once.
@@ -76,7 +77,7 @@ final class ConnectedAssistants extends Page implements HasTable
             ->records(fn (array $filters): array => $this->rows($filters))
             ->columns([
                 TextColumn::make('clientName')->label(__('ai-connector.page.client'))->weight('bold'),
-                TextColumn::make('userName')->label(__('ai-connector.page.user'))->visible(fn (): bool => $this->user()->is_admin),
+                TextColumn::make('userName')->label(__('ai-connector.page.user'))->visible(fn (): bool => $this->mayManageAll()),
                 TextColumn::make('scopes')->label(__('ai-connector.page.scopes'))->badge(),
                 TextColumn::make('connectedAt')->label(__('ai-connector.page.connected_at')),
                 TextColumn::make('lastUsedAt')->label(__('ai-connector.page.last_used_at'))->placeholder(__('ai-connector.page.never')),
@@ -85,7 +86,7 @@ final class ConnectedAssistants extends Page implements HasTable
                 Filter::make('everybody')
                     ->label(__('ai-connector.page.everybody'))
                     ->toggle()
-                    ->visible(fn (): bool => $this->user()->is_admin),
+                    ->visible(fn (): bool => $this->mayManageAll()),
             ])
             ->recordActions([
                 Action::make('revoke')
@@ -126,7 +127,7 @@ final class ConnectedAssistants extends Page implements HasTable
     private function rows(array $filters): array
     {
         $user = $this->user();
-        $everybody = $user->is_admin && data_get($filters, 'everybody.isActive') === true;
+        $everybody = $this->mayManageAll() && data_get($filters, 'everybody.isActive') === true;
 
         $connections = QueryBus::execute(new ListAssistantConnectionsQuery($user)->everybody($everybody));
         $rows = [];
@@ -145,6 +146,11 @@ final class ConnectedAssistants extends Page implements HasTable
         }
 
         return $rows;
+    }
+
+    private function mayManageAll(): bool
+    {
+        return Gate::forUser($this->user())->allows(config()->string('ai-connector.manage_gate'));
     }
 
     private function user(): User

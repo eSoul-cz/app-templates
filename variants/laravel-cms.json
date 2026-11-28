@@ -8,6 +8,7 @@
         {"layer": "laravel/base"},
         {"layer": "laravel/filament"},
         {"layer": "laravel/ai-connector"},
+        {"layer": "laravel/ai-connector-filament"},
         {"layer": "laravel/cms"},
         {"layer": "laravel/cms-ai"}
     ]

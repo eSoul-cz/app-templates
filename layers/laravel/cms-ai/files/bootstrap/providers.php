@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Domain\Providers\AiConnectorFilamentServiceProvider;
 use App\Domain\Providers\AiConnectorServiceProvider;
 use App\Domain\Providers\AppServiceProvider;
 use App\Domain\Providers\CmsAiServiceProvider;
@@ -19,5 +20,6 @@ return [
     AdminPanelProvider::class,
     CmsServiceProvider::class,
     AiConnectorServiceProvider::class,
+    AiConnectorFilamentServiceProvider::class,
     CmsAiServiceProvider::class,
 ];

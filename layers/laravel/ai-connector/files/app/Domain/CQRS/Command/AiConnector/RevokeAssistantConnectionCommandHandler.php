@@ -12,6 +12,7 @@ use Illuminate\Database\ConnectionInterface;
 use Laravel\Passport\AuthCode;
 use Laravel\Passport\RefreshToken;
 use Laravel\Passport\Token;
+use Illuminate\Support\Facades\Gate;
 use LogicException;
 
 #[HandlesCommand(RevokeAssistantConnectionCommand::class)]
@@ -27,7 +28,7 @@ final readonly class RevokeAssistantConnectionCommandHandler implements CommandH
         }
 
         // Somebody else's connection is reported as missing: a non-admin learns nothing about it.
-        if ($command->actingUser->id !== $command->userId && ! $command->actingUser->is_admin) {
+        if ($command->actingUser->id !== $command->userId && ! Gate::forUser($command->actingUser)->allows(config()->string('ai-connector.manage_gate'))) {
             throw new AssistantConnectionNotFound($command->clientId, $command->userId);
         }
 

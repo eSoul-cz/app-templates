@@ -1,0 +1,39 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Feature\AiConnector;
+
+use App\Infrastructure\Models\User;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Route;
+
+/** The core takes the gate and the login route from the configuration, so a panel layer can plug in its own. */
+final class PanelContractTest extends AiConnectorTestCase
+{
+    public function test_a_configured_gate_decides_who_may_connect_and_keep_using_the_connection(): void
+    {
+        config()->set('ai-connector.gate', 'panel-staff');
+        Gate::define('panel-staff', static fn (User $user): bool => $user->email === 'staff@example.com');
+
+        $staff = User::factory()->create(['email' => 'staff@example.com', 'is_admin' => false]);
+
+        $token = $this->connectAssistant($staff);
+        $this->callTool($token, 'whoami')->assertOk();
+
+        // The default is_admin rule does not apply once another gate is configured.
+        $this->actingAs(User::factory()->create(['is_admin' => true]))->get('/oauth/authorize')->assertForbidden();
+
+        $staff->forceFill(['email' => 'left@example.com'])->save();
+        $this->callTool($token, 'whoami')->assertForbidden();
+    }
+
+    public function test_a_guest_of_the_consent_screen_is_sent_to_the_configured_login_route(): void
+    {
+        config()->set('ai-connector.login_route', 'panel.login');
+        Route::get('/panel/sign-in', static fn (): string => 'login')->name('panel.login');
+
+        $this->get('/oauth/authorize?' . http_build_query(['client_id' => $this->registerClient(), 'response_type' => 'code']))
+            ->assertRedirect(url('/panel/sign-in'));
+    }
+}

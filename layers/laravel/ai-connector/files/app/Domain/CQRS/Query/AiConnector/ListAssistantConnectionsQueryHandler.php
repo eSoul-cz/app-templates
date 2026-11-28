@@ -14,6 +14,7 @@ use Esoul\Cqrs\Contracts\QueryInterface;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Builder;
 use Laravel\Passport\Token;
+use Illuminate\Support\Facades\Gate;
 use LogicException;
 
 #[HandlesQuery(ListAssistantConnectionsQuery::class)]
@@ -28,7 +29,7 @@ final readonly class ListAssistantConnectionsQueryHandler implements QueryHandle
 
         $actor = $query->actingUser;
 
-        if ($query->everybody && ! $actor->is_admin) {
+        if ($query->everybody && ! Gate::forUser($actor)->allows(config()->string('ai-connector.manage_gate'))) {
             throw new AuthorizationException('Only an admin lists the connections of other users.');
         }
 

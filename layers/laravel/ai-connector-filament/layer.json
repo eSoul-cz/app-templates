@@ -1,0 +1,3 @@
+{
+    "description": "The Filament 5 side of the AI connector (ADR-0004, point 7): the admin page \"Connected assistants\" where users list and revoke their assistants (discovered from app/Infrastructure/Filament/Pages), AiConnectorFilamentServiceProvider (the gate use-ai-connector = whoever may open the admin panel, the consent screen's login route = the admin login) and the User model, which it overwrites (the Filament user with Passport's HasApiTokens and OAuthenticatable). Needs laravel/filament and laravel/ai-connector, so it comes after both; it overwrites bootstrap/providers.php (AppServiceProvider, AdminPanelProvider, AiConnectorServiceProvider, AiConnectorFilamentServiceProvider)."
+}

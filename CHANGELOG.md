@@ -26,6 +26,14 @@ Migration: what an existing project must do (or "none").
 
 ## Unreleased
 
+### 2026-11-28: AI connector core split from its Filament page (layer laravel/ai-connector-filament)
+
+Affects: `laravel-filament`, `laravel-inertia-filament`, `laravel-cms` / `laravel/ai-connector`, new layer `laravel/ai-connector-filament` (after it), `laravel/cms`, `laravel/cms-ai`
+
+`laravel/ai-connector` no longer depends on Filament or overwrites `User`: the token user provider, the login route of the consent screen and the gates are configuration (`ai-connector.user_provider`, `login_route`, `gate`, `manage_gate`; the defaults keep the behaviour), so other panels can plug in (README, "Plugging in a panel"). The page "Connected assistants", the `User` overwrite and the Filament gate moved to `laravel/ai-connector-filament`; listing everybody's connections is now the gate `manage-ai-connections` (default `is_admin`) instead of a direct `is_admin` check.
+
+Migration: projects built from these variants need no change in behaviour. When re-syncing, the page, `User.php` and `AiConnectorFilamentServiceProvider` come from the new layer, `bootstrap/providers.php` lists `AiConnectorFilamentServiceProvider` after `AiConnectorServiceProvider`, and `ConnectedAssistantsTest` is split into `ConnectedAssistantsTest` and `ConnectedAssistantsPageTest`.
+
 ### 2026-11-27: CMS content tools for the AI connector (layer laravel/cms-ai)
 
 Affects: `laravel-cms` / new layer `laravel/cms-ai` (after `laravel/cms`); `laravel/ai-connector` (`ConnectorServer`, config `ai-connector.tools`); `laravel/cms` (`SavePageCommandHandler`, `RestorePageRevisionCommandHandler`, `SavedPage`). The Filament variants without a CMS are unchanged.

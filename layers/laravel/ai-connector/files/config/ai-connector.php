@@ -10,6 +10,21 @@ return [
     */
     'enabled' => (bool) env('AI_CONNECTOR_ENABLED', false),
 
+    /*
+    | The panel contract (see the README, "Plugging in a panel"). A panel layer sets these; the defaults are the
+    | ones of a plain Laravel app with an `is_admin` flag on `users`.
+    |
+    | user_provider: the auth provider (config/auth.php `providers`) whose model is the authenticatable of the tokens.
+    |   That model must implement Laravel\Passport\Contracts\OAuthenticatable (use HasApiTokens).
+    | login_route:   name of the route a guest is sent to from the consent screen (it must honour the intended URL); null: the route `login`.
+    | gate:          ability that decides who may approve a connection and keep using it.
+    | manage_gate:   ability that decides who may list and revoke the connections of other users.
+    */
+    'user_provider' => env('AI_CONNECTOR_USER_PROVIDER', 'users'),
+    'login_route' => env('AI_CONNECTOR_LOGIN_ROUTE'),
+    'gate' => 'use-ai-connector',
+    'manage_gate' => 'manage-ai-connections',
+
     /* The path of the MCP server (the connector URL is APP_URL + this path). */
     'path' => 'mcp',
 

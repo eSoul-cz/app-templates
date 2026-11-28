@@ -7,12 +7,9 @@ namespace App\Domain\Providers;
 use App\Application\Contract\AiConnector\ToolCallAuditLog;
 use App\Domain\AiConnector\ArgumentRedactor;
 use App\Domain\AiConnector\ConnectorScope;
-use App\Domain\Providers\Filament\AdminPanelProvider;
 use App\Infrastructure\AiConnector\EloquentToolCallAuditLog;
-use App\Infrastructure\Models\User;
-use Filament\Facades\Filament;
-use Filament\Panel;
 use Illuminate\Auth\AuthenticationException;
+use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -22,7 +19,6 @@ use Illuminate\Support\ServiceProvider;
 use Laravel\Mcp\Server\Middleware\AddWwwAuthenticateHeader;
 use Laravel\Passport\AccessToken;
 use Laravel\Passport\Passport;
-use LogicException;
 
 /**
  * Wires the AI connector: Passport as the OAuth server (its own routes are replaced by routes/ai-connector.php so
@@ -30,16 +26,22 @@ use LogicException;
  */
 final class AiConnectorServiceProvider extends ServiceProvider
 {
-    /** Who may approve a connection and keep using it: whoever may open the admin. */
+    /**
+     * Default name of the gate that decides who may approve a connection and keep using it (config ai-connector.gate).
+     * The default rule is the `is_admin` attribute; a panel layer redefines it (Filament: whoever may open the panel).
+     */
     public const string ABILITY = 'use-ai-connector';
+
+    /** Default name of the gate that decides who may list and revoke the connections of other users (config ai-connector.manage_gate). */
+    public const string MANAGE_ABILITY = 'manage-ai-connections';
 
     public function register(): void
     {
         $this->app->singleton(ToolCallAuditLog::class, EloquentToolCallAuditLog::class);
         $this->app->singleton(ArgumentRedactor::class);
 
-        // Passport reads this guard (the template's config/auth.php stays the skeleton's).
-        config()->set('auth.guards.api', config('auth.guards.api') ?? ['driver' => 'passport', 'provider' => 'users']);
+        // Passport reads this guard (the template's config/auth.php stays the skeleton's); the user provider is configurable.
+        config()->set('auth.guards.api', config('auth.guards.api') ?? ['driver' => 'passport', 'provider' => config()->string('ai-connector.user_provider')]);
 
         // laravel/mcp's registration endpoint validates redirect URIs against its own config.
         config()->set('mcp.redirect_domains', config('ai-connector.redirect_domains'));
@@ -59,7 +61,9 @@ final class AiConnectorServiceProvider extends ServiceProvider
         Passport::refreshTokensExpireIn(now()->addDays(config()->integer('ai-connector.refresh_token_ttl_days')));
         Passport::authorizationView('ai-connector.authorize');
 
-        Gate::define(self::ABILITY, static fn (User $user): bool => $user->canAccessPanel(self::panel()));
+        // Defaults; a panel layer's provider (registered later) redefines them, a project can too.
+        Gate::define(self::ABILITY, static fn (Authenticatable $user): bool => self::isAdmin($user));
+        Gate::define(self::MANAGE_ABILITY, static fn (Authenticatable $user): bool => self::isAdmin($user));
 
         // One bucket per access token, so one chatty assistant does not starve the others.
         RateLimiter::for('ai-connector', static function (Request $request): Limit {
@@ -72,17 +76,17 @@ final class AiConnectorServiceProvider extends ServiceProvider
 
         Route::group([], base_path('routes/ai-connector.php'));
 
-        // A guest who opens the approval screen signs in at the admin login and comes back (Filament honours the intended URL).
+        // A guest who opens the approval screen signs in at the configured login route and comes back (the intended URL is kept).
         AuthenticationException::redirectUsing(static fn (Request $request): ?string => $request->routeIs('passport.authorizations.*')
-            ? self::panel()->getLoginUrl()
+            ? route(config()->string('ai-connector.login_route', 'login'))
             : null);
 
         // The 401 of /mcp points at our protected-resource document (RFC 9728).
         AddWwwAuthenticateHeader::resolveResourceMetadataUrlUsing(static fn (): string => route('ai-connector.protected-resource'));
     }
 
-    private static function panel(): Panel
+    private static function isAdmin(Authenticatable $user): bool
     {
-        return Filament::getPanel(AdminPanelProvider::PANEL_ID) ?? throw new LogicException('The admin panel is not registered.');
+        return data_get($user, 'is_admin') === true;
     }
 }

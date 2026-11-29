@@ -84,7 +84,14 @@ class Page extends Model
         // One home page: marking this one unsets the others (query update, no events).
         static::saved(static function (self $page): void {
             if ($page->is_home) {
-                self::query()->whereKeyNot($page->getKey())->where('is_home', true)->update(['is_home' => false]);
+                $others = self::query()->whereKeyNot($page->getKey())->where('is_home', true);
+                // A draft that takes the home flag from a published page changes the export, whatever the draft is.
+                $displacesPublished = (clone $others)->where('is_published', true)->exists();
+                $others->update(['is_home' => false]);
+
+                if ($displacesPublished) {
+                    ContentChanges::touch();
+                }
             }
 
             // A page that is not published and was not before is not in the export: no change of the site, no Publish badge.

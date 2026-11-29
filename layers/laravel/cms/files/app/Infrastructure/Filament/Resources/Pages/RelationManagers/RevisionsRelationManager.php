@@ -43,7 +43,7 @@ final class RevisionsRelationManager extends RelationManager
                 TextColumn::make('slug'),
                 TextColumn::make('blocks')
                     ->label('Blocks')
-                    ->formatStateUsing(static fn (mixed $state): string => (string) count(is_array($state) ? $state : [])),
+                    ->getStateUsing(static fn (PageRevision $record): int => count($record->blocks ?? [])),
             ])
             ->recordClasses(static fn (PageRevision $record): ?string => $record->status === RevisionStatus::Pending ? 'bg-warning-50 dark:bg-warning-400/10' : null)
             ->defaultSort('id', 'desc')

@@ -89,7 +89,7 @@ final class PageResource extends Resource
             Section::make('Content')->schema([
                 PageBlocks::builder(),
             ]),
-        ]);
+        ])->disabled(static fn (?Page $record): bool => $record?->trashed() === true);
     }
 
     public static function table(Table $table): Table

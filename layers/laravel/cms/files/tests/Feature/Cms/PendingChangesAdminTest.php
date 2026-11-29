@@ -76,7 +76,7 @@ final class PendingChangesAdminTest extends TestCase
     public function test_accept_writes_the_page_and_the_change_leaves_the_list(): void
     {
         Livewire::test(PendingChanges::class)
-            ->callTableAction('accept', $this->pending)
+            ->callTableAction('accept', $this->pending, arguments: $this->seen())
             ->assertNotified('The proposal was accepted')
             ->assertCanNotSeeTableRecords([$this->pending]);
 
@@ -112,7 +112,7 @@ final class PendingChangesAdminTest extends TestCase
             ->assertTableActionHidden('review', $applied)
             ->assertTableActionVisible('restore', $applied)
             ->assertSee('Jana Nováková via Claude')
-            ->callTableAction('accept', $this->pending)
+            ->callTableAction('accept', $this->pending, arguments: $this->seen())
             ->assertNotified('The proposal was accepted');
 
         self::assertSame('About us', $this->page->refresh()->title);
@@ -124,16 +124,63 @@ final class PendingChangesAdminTest extends TestCase
         PageRevision::query()->whereKey($this->pending->id)->update(['slug' => 'about-us']);
 
         Livewire::test(PendingChanges::class)
-            ->callTableAction('accept', $this->pending)
+            ->callTableAction('accept', $this->pending, arguments: $this->seen())
             ->assertNotified('This proposal cannot be accepted');
 
         self::assertSame('About', $this->page->refresh()->title);
         self::assertSame(RevisionStatus::Pending, $this->pending->refresh()->status);
     }
 
+    public function test_accepting_names_the_content_the_row_was_rendered_with(): void
+    {
+        $component = Livewire::test(PendingChanges::class)->assertSeeHtml(PageFixtures::hash($this->pending->id));
+
+        // The assistant changes the proposal while the old row is on the screen: the click carries the old hash.
+        $seen = $this->seen();
+        CommandBus::dispatch(new ProposePageRevisionCommand($this->page->id, ['title' => 'Changed again'], User::factory()->create(), 'Claude'));
+
+        $component
+            ->callTableAction('accept', $this->pending, arguments: $seen)
+            ->assertNotified('This proposal cannot be accepted');
+
+        self::assertSame('About', $this->page->refresh()->title);
+        self::assertSame(RevisionStatus::Pending, $this->pending->refresh()->status);
+    }
+
+    public function test_the_history_shows_the_number_of_blocks_of_each_revision(): void
+    {
+        Livewire::test(RevisionsRelationManager::class, ['ownerRecord' => $this->page, 'pageClass' => EditPage::class])
+            ->assertTableColumnStateSet('blocks', 1, $this->page->revisions()->where('status', RevisionStatus::Applied)->firstOrFail())
+            ->assertTableColumnStateSet('blocks', 1, $this->pending);
+
+        $three = PageFixtures::page('three', 'Three', blocks: [PageFixtures::BLOCKS[0], PageFixtures::BLOCKS[0], PageFixtures::BLOCKS[0]]);
+
+        Livewire::test(RevisionsRelationManager::class, ['ownerRecord' => $three, 'pageClass' => EditPage::class])
+            ->assertTableColumnStateSet('blocks', 3, $three->revisions()->firstOrFail());
+    }
+
+    public function test_saving_a_deleted_page_is_stopped_with_a_message_not_an_error(): void
+    {
+        $this->page->delete();
+
+        Livewire::test(EditPage::class, ['record' => $this->page->getKey()])
+            ->fillForm(['title' => 'Edited while deleted'])
+            ->call('save')
+            ->assertNotified('This page is deleted');
+
+        self::assertSame('About', Page::withTrashed()->findOrFail($this->page->id)->title);
+        self::assertTrue(Page::withTrashed()->findOrFail($this->page->id)->trashed());
+    }
+
     public function test_the_edit_page_and_the_history_render_with_a_pending_revision(): void
     {
         $this->get("/admin/pages/{$this->page->id}/edit")->assertOk();
         $this->get('/admin/publish')->assertOk()->assertSee('Pending changes');
+    }
+
+    /** @return array{contentHash: string} what the accept button of the rendered row hands to the action */
+    private function seen(): array
+    {
+        return ['contentHash' => PageFixtures::hash($this->pending->id)];
     }
 }

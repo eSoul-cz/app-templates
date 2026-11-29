@@ -34,6 +34,13 @@ final class EditPage extends EditRecord
             throw new LogicException('The page form edits a page.');
         }
 
+        // Deleted pages stay in the list for their history, but they are written back only by a restore, which brings the page back.
+        if ($record->trashed()) {
+            Notification::make()->warning()->title('This page is deleted')->body('Restore a revision in the History tab to bring it back.')->persistent()->send();
+
+            throw new Halt();
+        }
+
         $user = auth()->user();
 
         try {

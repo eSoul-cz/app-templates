@@ -88,7 +88,7 @@ final class PageQueriesTest extends TestCase
         $page = PageFixtures::page('about', 'About');
         CommandBus::dispatch(new SavePageCommand($page->id, ['title' => 'Edited'], RevisionSource::Admin, $author));
         $pending = CommandBus::dispatch(new ProposePageRevisionCommand($page->id, ['title' => 'Proposed'], $author, 'Claude'));
-        CommandBus::dispatch(new ApprovePageRevisionCommand($pending->revisionId ?? 0, $decider));
+        CommandBus::dispatch(new ApprovePageRevisionCommand($pending->revisionId ?? 0, $decider, PageFixtures::hash($pending->revisionId ?? 0)));
         $rejected = CommandBus::dispatch(new ProposePageRevisionCommand($page->id, ['title' => 'Rejected title'], $author, 'ChatGPT'));
         CommandBus::dispatch(new RejectPageRevisionCommand($rejected->revisionId ?? 0, $decider));
 

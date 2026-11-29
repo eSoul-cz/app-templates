@@ -42,7 +42,7 @@ final class RestoreByAssistantTest extends TestCase
         self::assertSame('Jana Nováková via Claude', $pending->authorLabel());
 
         // Accepting it is the restore, and the history keeps everything.
-        CommandBus::dispatch(new ApprovePageRevisionCommand($pending->id, User::factory()->create()));
+        CommandBus::dispatch(new ApprovePageRevisionCommand($pending->id, User::factory()->create(), PageFixtures::hash($pending->id)));
         self::assertSame('Old title', $page->refresh()->title);
         self::assertSame(3, $page->revisions()->count());
     }

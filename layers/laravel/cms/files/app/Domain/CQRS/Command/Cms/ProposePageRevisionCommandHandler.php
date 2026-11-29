@@ -48,7 +48,7 @@ final readonly class ProposePageRevisionCommandHandler implements CommandHandler
             }
 
             $changes = $this->content->check($command->changes, $page);
-            $pending = $this->revisions->pending($page);
+            $pending = $this->revisions->pending($page, lock: true);
             // A later proposal continues from the pending one, the first from the live page.
             $proposed = [...($pending ?? $page)->only(PageRevisions::PROPOSABLE), ...$changes];
 

@@ -10,6 +10,7 @@ use App\Domain\Cms\RevisionStatus;
 use App\Infrastructure\Models\Page;
 use App\Infrastructure\Models\PageRevision;
 use App\Infrastructure\Models\User;
+use Illuminate\Database\Eloquent\Builder;
 
 /** Writes and finds the revisions of a page; shared by the commands that change a page, so a snapshot is defined in one place. */
 final readonly class PageRevisions
@@ -19,6 +20,12 @@ final readonly class PageRevisions
 
     /** The attributes a proposal of an assistant may change; the rest of the snapshot of a proposal is copied from the live page. */
     public const array PROPOSABLE = ['title', 'slug', 'description', 'blocks'];
+
+    /** Identifies the content of a proposal (title, slug, description, blocks), so that an acceptance names what the person saw. */
+    public static function contentHash(PageRevision $revision): string
+    {
+        return hash('sha256', (string) json_encode(self::canonical($revision->only(self::PROPOSABLE))));
+    }
 
     /** An applied revision: the content a page has after a write. */
     public function record(Page $page, RevisionSource $source, ?User $author, ?string $assistant = null): PageRevision
@@ -32,10 +39,18 @@ final readonly class PageRevisions
         ]);
     }
 
-    /** The proposal that waits for approval (at most one per page); call it with the page locked. */
-    public function pending(Page $page): ?PageRevision
+    /**
+     * The proposal that waits for approval (at most one per page). A command that changes it calls this with the page
+     * locked and `$lock` true, so the locks are always taken page first, revision second, and a decision that is
+     * being made at the same time is waited for and seen.
+     */
+    public function pending(Page $page, bool $lock = false): ?PageRevision
     {
-        return PageRevision::query()->where('page_id', $page->id)->where('status', RevisionStatus::Pending)->first();
+        return PageRevision::query()
+            ->where('page_id', $page->id)
+            ->where('status', RevisionStatus::Pending)
+            ->when($lock, static fn (Builder $revisions): Builder => $revisions->lockForUpdate())
+            ->first();
     }
 
     /** @throws PageRevisionNotRestorable */

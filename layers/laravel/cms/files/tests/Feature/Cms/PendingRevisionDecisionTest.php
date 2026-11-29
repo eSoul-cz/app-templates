@@ -40,7 +40,7 @@ final class PendingRevisionDecisionTest extends TestCase
         // The admin changes what a proposal cannot touch while it waits.
         $page->refresh()->update(['is_published' => true, 'noindex' => false]);
 
-        $saved = CommandBus::dispatch(new ApprovePageRevisionCommand($pending->revisionId ?? 0, $approver));
+        $saved = CommandBus::dispatch(new ApprovePageRevisionCommand($pending->revisionId ?? 0, $approver, PageFixtures::hash($pending->revisionId ?? 0)));
 
         $page->refresh();
         self::assertSame('New title', $page->title);
@@ -76,7 +76,7 @@ final class PendingRevisionDecisionTest extends TestCase
         $this->travelTo('2026-11-29 11:00:00');
         self::assertFalse(QueryBus::execute(new GetPublishOverviewQuery())->hasUnpublishedChanges, 'a proposal made before the publish and not accepted is no change');
 
-        CommandBus::dispatch(new ApprovePageRevisionCommand($pending->revisionId ?? 0, User::factory()->create()));
+        CommandBus::dispatch(new ApprovePageRevisionCommand($pending->revisionId ?? 0, User::factory()->create(), PageFixtures::hash($pending->revisionId ?? 0)));
 
         self::assertTrue(QueryBus::execute(new GetPublishOverviewQuery())->hasUnpublishedChanges);
         $changes = QueryBus::execute(new GetChangesSincePublishQuery());
@@ -114,7 +114,7 @@ final class PendingRevisionDecisionTest extends TestCase
         CommandBus::dispatch(new RejectPageRevisionCommand($pending->revisionId ?? 0, $admin));
 
         foreach ([$applied->id, $pending->revisionId ?? 0] as $id) {
-            foreach ([new ApprovePageRevisionCommand($id, $admin), new RejectPageRevisionCommand($id, $admin)] as $command) {
+            foreach ([new ApprovePageRevisionCommand($id, $admin, PageFixtures::hash($id)), new RejectPageRevisionCommand($id, $admin)] as $command) {
                 try {
                     CommandBus::dispatch($command);
                     self::fail('Expected PageRevisionNotRestorable.');
@@ -172,7 +172,7 @@ final class PendingRevisionDecisionTest extends TestCase
 
         foreach ([$goneProposal, $movedProposal] as $proposal) {
             try {
-                CommandBus::dispatch(new ApprovePageRevisionCommand($proposal->revisionId ?? 0, $user));
+                CommandBus::dispatch(new ApprovePageRevisionCommand($proposal->revisionId ?? 0, $user, PageFixtures::hash($proposal->revisionId ?? 0)));
                 self::fail('Expected PageRevisionNotRestorable.');
             } catch (PageRevisionNotRestorable) {
                 self::assertSame(RevisionStatus::Pending, PageRevision::query()->findOrFail($proposal->revisionId)->status);
@@ -191,7 +191,7 @@ final class PendingRevisionDecisionTest extends TestCase
         PageRevision::query()->whereKey($pending->revisionId)->update(['blocks' => json_encode([['type' => 'video', 'data' => []]])]);
 
         try {
-            CommandBus::dispatch(new ApprovePageRevisionCommand($pending->revisionId ?? 0, $user));
+            CommandBus::dispatch(new ApprovePageRevisionCommand($pending->revisionId ?? 0, $user, PageFixtures::hash($pending->revisionId ?? 0)));
             self::fail('Expected InvalidPageContent.');
         } catch (InvalidPageContent $invalid) {
             self::assertSame(['Block 1: unknown block type "video".'], $invalid->problems);
@@ -199,6 +199,60 @@ final class PendingRevisionDecisionTest extends TestCase
 
         self::assertSame('About', $page->refresh()->title);
         self::assertSame(RevisionStatus::Pending, PageRevision::query()->findOrFail($pending->revisionId)->status);
+    }
+
+    public function test_a_proposal_that_changed_after_it_was_shown_is_not_accepted(): void
+    {
+        $user = User::factory()->create();
+        $page = PageFixtures::page('about', 'About');
+        $first = CommandBus::dispatch(new ProposePageRevisionCommand($page->id, ['title' => 'Looked at'], $user, 'Claude'));
+        $seen = PageFixtures::hash($first->revisionId ?? 0);
+
+        // The assistant continues the same pending revision while the person has the old diff open.
+        CommandBus::dispatch(new ProposePageRevisionCommand($page->id, ['title' => 'Something else', 'blocks' => self::NEW_BLOCKS], $user, 'Claude'));
+
+        try {
+            CommandBus::dispatch(new ApprovePageRevisionCommand($first->revisionId ?? 0, $user, $seen));
+            self::fail('Expected PageRevisionNotRestorable.');
+        } catch (PageRevisionNotRestorable $blocked) {
+            self::assertStringContainsString('changed after you opened it', $blocked->getMessage());
+        }
+
+        self::assertSame('About', $page->refresh()->title);
+        self::assertSame(RevisionStatus::Pending, PageRevision::query()->findOrFail($first->revisionId)->status);
+
+        // Seeing the new content is accepting it.
+        CommandBus::dispatch(new ApprovePageRevisionCommand($first->revisionId ?? 0, $user, PageFixtures::hash($first->revisionId ?? 0)));
+        self::assertSame('Something else', $page->refresh()->title);
+    }
+
+    public function test_the_same_content_proposed_again_keeps_the_hash(): void
+    {
+        $user = User::factory()->create();
+        $page = PageFixtures::page('about', 'About');
+        $first = CommandBus::dispatch(new ProposePageRevisionCommand($page->id, ['title' => 'Proposed'], $user));
+        $hash = PageFixtures::hash($first->revisionId ?? 0);
+
+        CommandBus::dispatch(new ProposePageRevisionCommand($page->id, ['title' => 'Proposed'], $user));
+
+        self::assertSame($hash, PageFixtures::hash($first->revisionId ?? 0));
+        self::assertNotSame($hash, hash('sha256', 'other'));
+    }
+
+    public function test_a_draft_that_takes_the_home_flag_from_a_published_page_is_a_change_of_the_site(): void
+    {
+        $this->travelTo('2026-11-29 08:00:00');
+        PageFixtures::page('home', 'Home', home: true);
+        $this->travelTo('2026-11-29 09:00:00');
+        Publish::query()->create(['status' => PublishStatus::Success, 'started_at' => now(), 'finished_at' => now()]);
+        $this->travelTo('2026-11-29 10:00:00');
+        self::assertFalse(QueryBus::execute(new GetPublishOverviewQuery())->hasUnpublishedChanges);
+
+        // An admin saves a draft as the home page: the published home page loses its flag, the export changes.
+        PageFixtures::page('new-home', 'New home', published: false, home: true);
+
+        self::assertTrue(QueryBus::execute(new GetPublishOverviewQuery())->hasUnpublishedChanges);
+        self::assertFalse(Page::query()->where('slug', 'home')->firstOrFail()->is_home);
     }
 
     public function test_an_assistant_cannot_save_a_page_directly(): void
@@ -217,7 +271,7 @@ final class PendingRevisionDecisionTest extends TestCase
         // The admin made the same edit meanwhile.
         CommandBus::dispatch(new SavePageCommand($page->id, ['title' => 'Proposed'], RevisionSource::Admin, $user));
 
-        $saved = CommandBus::dispatch(new ApprovePageRevisionCommand($pending->revisionId ?? 0, $user));
+        $saved = CommandBus::dispatch(new ApprovePageRevisionCommand($pending->revisionId ?? 0, $user, PageFixtures::hash($pending->revisionId ?? 0)));
 
         self::assertSame(RevisionStatus::Applied, PageRevision::query()->findOrFail($saved->revisionId)->status);
         self::assertSame('Proposed', Page::query()->findOrFail($page->id)->title);

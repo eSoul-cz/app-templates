@@ -47,7 +47,7 @@ final class RevisionActions
     /** @param  bool  $toPage  open the edit form of the page afterwards, which still holds the content from before */
     public static function accept(bool $toPage): Action
     {
-        return Action::make('accept')
+        return AcceptRevisionAction::make('accept')
             ->label('Accept')
             ->icon(Heroicon::OutlinedCheck)
             ->color('success')
@@ -55,7 +55,7 @@ final class RevisionActions
             ->requiresConfirmation()
             ->modalHeading('Accept this proposal?')
             ->modalDescription('The page gets the proposed title, slug, description and content, replacing the current ones (they stay in the history). The live site changes after the next publish.')
-            ->action(static function (PageRevision $record, Component $livewire) use ($toPage): void {
+            ->action(static function (PageRevision $record, Component $livewire, array $arguments) use ($toPage): void {
                 $user = auth()->user();
 
                 if ( ! $user instanceof User) {
@@ -63,7 +63,7 @@ final class RevisionActions
                 }
 
                 try {
-                    CommandBus::dispatch(new ApprovePageRevisionCommand($record->id, $user));
+                    CommandBus::dispatch(new ApprovePageRevisionCommand($record->id, $user, is_string($arguments['contentHash'] ?? null) ? $arguments['contentHash'] : ''));
                 } catch (InvalidPageContent $invalid) {
                     Notification::make()->danger()->title('This proposal is not valid any more')->body(implode("\n", $invalid->problems))->persistent()->send();
 

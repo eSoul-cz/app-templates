@@ -38,13 +38,18 @@ final readonly class ApprovePageRevisionCommandHandler implements CommandHandler
         }
 
         return $this->db->transaction(function () use ($command): SavedPage {
+            // Locks are taken page first, revision second, as ProposePageRevision does, so the two cannot wait for each other.
+            $page = Page::withTrashed()->lockForUpdate()->findOrFail(PageRevision::query()->findOrFail($command->revisionId)->page_id);
             $revision = PageRevision::query()->lockForUpdate()->findOrFail($command->revisionId);
 
             if ($revision->status !== RevisionStatus::Pending) {
                 throw new PageRevisionNotRestorable('This revision does not wait for approval any more.');
             }
 
-            $page = Page::withTrashed()->lockForUpdate()->findOrFail($revision->page_id);
+            // The pending revision is replaced in place by a later proposal: only what the person saw is accepted.
+            if ( ! hash_equals(PageRevisions::contentHash($revision), $command->contentHash)) {
+                throw new PageRevisionNotRestorable('The proposal changed after you opened it. Look at it again before accepting.');
+            }
 
             if ($page->trashed()) {
                 throw new PageRevisionNotRestorable('The page of this revision is deleted.');

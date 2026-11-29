@@ -13,6 +13,7 @@ final readonly class PendingRevision
      * @param  list<array<string, mixed>>  $blocks
      * @param  string|null  $author  "<user> via <assistant>"
      * @param  list<string>  $changes  labels of the fields that differ from the live page (Title, Slug, Description, Content)
+     * @param  string  $contentHash  identifies this content; accepting it names the hash so that a later change of the proposal is not accepted unseen
      */
     public function __construct(
         public int $revisionId,
@@ -26,5 +27,6 @@ final readonly class PendingRevision
         public ?string $assistant,
         public array $changes,
         public ?CarbonInterface $proposedAt,
+        public string $contentHash,
     ) {}
 }

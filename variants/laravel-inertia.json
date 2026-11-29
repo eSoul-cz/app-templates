@@ -7,5 +7,6 @@
         {"layer": "laravel/skeleton"},
         {"layer": "laravel/base"},
         {"layer": "laravel/inertia-vue"}
-    ]
+    ],
+    "ci": {"kind": "laravel", "wayfinder": true, "js": "full"}
 }

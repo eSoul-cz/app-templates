@@ -9,6 +9,7 @@ use ESoul\AppTemplates\Command\BuildCommand;
 use ESoul\AppTemplates\Command\ListCommand;
 use ESoul\AppTemplates\Command\PublishCommand;
 use ESoul\AppTemplates\Command\SkeletonSyncCommand;
+use ESoul\AppTemplates\Command\VariantsCommand;
 use Symfony\Component\Console\Application;
 
 $autoload = __DIR__ . '/../vendor/autoload.php';
@@ -28,5 +29,6 @@ $application->addCommands([
     new SkeletonSyncCommand($root),
     new AddonApplyCommand($root),
     new AddonsCommand($root),
+    new VariantsCommand($root),
 ]);
 $application->run();

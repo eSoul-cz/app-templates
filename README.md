@@ -4,9 +4,9 @@ Layered source of the eSoul application templates. Instead of maintaining severa
 shared piece (editor config, Laravel base, Inertia/Vue, Filament, ...) lives once as a **layer**. A **variant** is an ordered list of
 layers; the builder overlays them into a ready-to-use project.
 
-Future home: GitHub repo `eSoul-cz/app-templates`. Inside `esoul-infrastructure` it is a local repo at `templates/source/`.
-The built variants are published as `eSoul-cz/template-<variant>` (Packagist `esoul-cz/template-<variant>`) and attached to the
-infrastructure repo as submodules at `templates/<variant>/`.
+The source is the GitHub repository `eSoul-cz/app-templates`; `esoul-infrastructure` attaches it as the submodule
+`projects/templates/source/`. The built variants are published as `eSoul-cz/template-<variant>` (Packagist
+`esoul-cz/template-<variant>`).
 
 | Variant | Layers | Published, checks (`kind`) |
 | --- | --- | --- |

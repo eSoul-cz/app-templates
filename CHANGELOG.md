@@ -26,6 +26,14 @@ Migration: what an existing project must do (or "none").
 
 ## Unreleased
 
+### 2026-11-29: Variants declare their checks; the CI checks come from the Jenkins libraries
+
+Affects: the builder (`bin/templates variants`, the `ci` key of every `variants/*.json`) and the `Jenkinsfile`; no layer, so no variant's content changes.
+
+What a variant's own CI checks is now data of the variant: the `ci` key of `variants/<name>.json` (`kind`, and `js`/`wayfinder` for `laravel`, `env`/`extra` for `astro`), with the values the `publishable` map of the `Jenkinsfile` held. `bin/templates variants [--json]` lists the variants that have the key; a variant without it is neither checked nor published. The `Jenkinsfile` no longer defines the checks: it reads that list and calls `templateVariantChecks` of the shared Jenkins libraries (`pipelines`), the step the CI of an external addon calls too (`templateAddonPipeline`), so a variant is checked the same way wherever it is built. The stages and the commands are the same as before; the variants are checked in the order of their names.
+
+Migration: none for projects. A new variant adds the `ci` key to its manifest instead of an entry in the `Jenkinsfile`. An external addon replaces its hand-written CI with `templateAddonPipeline(package: true, nightly: true)` (or without `package` when it is not a Composer package).
+
 ### 2026-11-29: Production start hands storage to www-data after the root commands
 
 Affects: every Laravel variant / `laravel/base` (`docker/production/start`).

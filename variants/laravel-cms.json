@@ -8,5 +8,6 @@
         {"layer": "laravel/base"},
         {"layer": "laravel/filament"},
         {"layer": "laravel/cms"}
-    ]
+    ],
+    "ci": {"kind": "laravel", "wayfinder": false, "js": "assets"}
 }

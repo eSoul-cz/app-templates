@@ -67,7 +67,7 @@ of a variant are resolved before anything is deleted; an unknown layer or varian
 CI is the `Jenkinsfile`: one call to `phpPackagePipeline` from the eSoul Jenkins libraries. It runs composer validate, PHPStan, the code
 style check, composer audit, the builder tests and `bin/templates build --all` on PHP 8.5, then the tests on 8.4 and 8.6 after Composer
 re-resolved the dependencies on that version. The builder supports PHP 8.4 and every later 8.x release (`^8.4`). On `main` the
-`Jenkinsfile` then publishes the variants listed in it (see "Publishing flow").
+`Jenkinsfile` then publishes the variants that declare `ci` (see "Publishing flow").
 
 ## Layout
 
@@ -106,6 +106,13 @@ Variant entry: `{"layer": "laravel/base", "into": "backend", "exclude": ["Jenkin
 subdirectory made of letters, digits, `.`, `_` and `-` (segments joined by `/`, no `..`), because the builder writes it unquoted into a
 composer script; `exclude` globs are relative to the layer's `files/`, `merge/` and `append/` directories and skip matching files
 (`delete.txt` is not affected).
+
+A variant that is checked and published has a `ci` key, which says what its own CI runs (`bin/templates variants --json` lists it, the `Jenkinsfile` and the CI of
+external addons read it, and the step `templateVariantChecks` of the Jenkins libraries turns it into commands). `kind` is required: `laravel` takes `js`
+(`full` or `assets`, required) and `wayfinder` (whether routes are generated before the JS build, default `false`), `astro` takes `env` (variables of the check
+container) and `extra` (further commands, run last), `lsr` and `root` take nothing else, and any other key is an error. Commands in `extra` must hold no double
+quote, dollar sign or backtick and `env` values no space or shell operator, because they are embedded in `sh -c "..."` and `docker run -e`:
+`{"kind": "astro", "env": {"CMS_SOURCE": "fixture"}, "extra": ["pnpm run fixture:check"]}`.
 
 After all layers, the builder **stamps the root `composer.json`** with the variant's `name` and `description` (the file is created
 with `type: project` if no layer ships one, which is the case for the variants without PHP, e.g. `astro-static`).
@@ -167,10 +174,12 @@ about `composer.json`, `package.json`, `.gitignore`, `.env.example`, ... goes th
 
 ## Adding a variant
 
-1. Add `variants/<name>.json` (`name` must equal the file name, `package` is `esoul-cz/template-<name>`, `description`, `layers`).
+1. Add `variants/<name>.json` (`name` must equal the file name, `package` is `esoul-cz/template-<name>`, `description`, `layers`, and `ci` to have it checked
+   and published: see "Layout").
 2. `bin/templates list` shows it; CI picks it up through `build --all` automatically.
 3. To publish it: create the empty target repo `eSoul-cz/template-<name>`, register it on Packagist and add the repository webhook (see
-   "Publishing flow"), and add the variant to `publishable` at the top of the `Jenkinsfile` with the `kind` of checks its own CI runs.
+   "Publishing flow"), and give the variant a `ci` key with the `kind` of checks its own CI runs (`bin/templates variants` lists the variants that have one;
+   a variant without it is neither checked nor published).
 
 ## Addons
 
@@ -353,7 +362,11 @@ of the same name. The file is written with 4 spaces and a trailing newline, like
 5. Add a changelog entry that names the addon in `Affects:` and the migration for projects that already took it.
 
 An external addon has the same shape in its own repository (`addon.json`, `layers/`, a `CHANGELOG.md` in the format above), and checks itself in its own CI
-against `app-templates` `main`. Combinations of several addons are not checked: CI builds each addon alone on each variant it declares, and two addons in
+against `app-templates` `main`: its `Jenkinsfile` is one call of `templateAddonPipeline` from the shared Jenkins libraries (`templateAddonPipeline(package: true, nightly: true)`
+when the repository is also a Composer package). It clones `main`, lists the variants with `bin/templates variants --json`, and for each variant
+`addon.json` declares runs `bin/templates build <variant> --addon=<addon checkout> --commit=<app-templates commit>` and the same checks as the publishing flow
+below (`templateVariantChecks`), on every push and, with `nightly: true`, every night. A variant of `addon.json` that has no `ci` key here fails the build.
+Combinations of several addons are not checked: CI builds each addon alone on each variant it declares, and two addons in
 one project are untested together.
 
 ## Publishing flow
@@ -365,19 +378,22 @@ There are no template version tags: **the `main` HEAD of a variant repository is
 2. A PR build runs the builder checks and `bin/templates build --all` (every variant must build); it runs no variant checks and
    publishes nothing.
 3. On `main` the `Jenkinsfile` has a second part after the builder checks (stages `Publish: checkout`, `Publish: prepare`, `Check <variant>`,
-   `Addons: list`, `Check <variant> + <addon>`, `Publish variants`): for each variant in `publishable` (the first lines of the `Jenkinsfile`: every variant) it
+   `Addons: list`, `Check <variant> + <addon>`, `Publish variants`): for each variant that declares `ci` in its manifest (`bin/templates variants --json`,
+   read in `Publish: prepare`, in the order of the variant names: every variant today) it
    builds the variant and runs the checks the variant's own CI runs. Then, for each addon of `addons/*.json` (`bin/templates addons --json`) and each variant
-   it declares that is in `publishable`, it builds the variant with the addon (`bin/templates build <variant> --addon=<addon>`) and runs the same checks of the
+   it declares that is in that list, it builds the variant with the addon (`bin/templates build <variant> --addon=<addon>`) and runs the same checks of the
    variant's `kind` (stage `Check <variant> + <addon>`); each addon alone, never combinations. Only when **every** check passed it runs
-   `bin/templates publish <variant>` for each variant; a failure of an addon stage blocks it like a failure of a variant. The
-   checks depend on the variant's `kind` (one function, `variantChecks`, in the `Jenkinsfile`; pnpm installs with `--no-frozen-lockfile`
+   `bin/templates publish <variant>` for each variant; a failure of an addon stage blocks it like a failure of a variant. The `Jenkinsfile` holds
+   no check of its own: the checks are the step `templateVariantChecks` of the shared Jenkins libraries (`pipelines`), which an external
+   addon's CI (`templateAddonPipeline`) runs on the variants it declares as well, so a variant is checked the same way wherever it is built. They
+   depend on the variant's `kind` (the `ci` key of `variants/<name>.json`, see "Layout"; pnpm installs with `--no-frozen-lockfile`
    because a template has no lock file):
 
    | `kind` | Variants | Checks |
    | --- | --- | --- |
-   | `laravel` | the `laravel-*` variants | PHP image: `composer install`, `.env` and app key, Wayfinder routes where the variant has them, PHPStan, code style, tests; Node image: `pnpm` install, audit and the JS checks the variant has (`full`: lint, format, typecheck, tests, build; `assets`: build) |
+   | `laravel` | the `laravel-*` variants | PHP image: `composer install`, `.env` and app key, Wayfinder routes where the variant has them (`wayfinder`), PHPStan, code style, tests; Node image: `pnpm` install, audit and the JS checks the variant has (`js`: `full`: lint, format, typecheck, tests, build; `assets`: build) |
    | `lsr` | `lsr-inertia` | PHP image: `composer install`, `composer phpstan:ci`, `composer cs`, `composer test`; Node image: `pnpm` install, `eslint`, `format:check`, `tsc`, `test`, `build` |
-   | `astro` | `astro-static`, `astro-cms-frontend`, `astro-ssr` | Node image: `pnpm` install, `eslint`, `format:check`, `check`, `test`, `build`, `verify`; `astro-cms-frontend` builds from the committed fixture (`CMS_SOURCE=fixture`) and also runs `pnpm run fixture:check` |
+   | `astro` | `astro-static`, `astro-cms-frontend`, `astro-ssr` | Node image: `pnpm` install, `eslint`, `format:check`, `check`, `test`, `build`, `verify`, then the variant's `extra` commands with its `env`; `astro-cms-frontend` builds from the committed fixture (`CMS_SOURCE=fixture`) and also runs `pnpm run fixture:check` |
    | `root` | `astro-cms` | PHP image, nothing is built: `bin/add-submodules` parses and prints its usage, and `docs/contract.md` exists and is linked from the README |
 
    `publish` builds a pristine copy (the recorded `commit` is the commit being built) and **syncs it into `main` of
@@ -490,7 +506,7 @@ project's; the skill resolves conflicts with them, it does not overwrite them.
   A change is traceable to the source commit through `.esoul/template.json` of the built variant.
 - Publishing: `bin/templates publish` builds a pristine copy of a variant and syncs it into its repository as one commit on top of the
   tip (history of the variant repository is the sequence of source commits that changed it); the `Jenkinsfile` runs it on `main` for the
-  variants in its `publishable` list after their checks passed. Tag-less by design (D-12).
+  variants that declare `ci` (`bin/templates variants --json`) after their checks passed. Tag-less by design (D-12).
 - Variants without PHP (the `astro-*` ones) still get the stamped root `composer.json` (name, MIT licence, the licence-handover
   `post-create-project-cmd` steps): it is what makes `composer create-project esoul-cz/template-<variant>` work.
 - `skeleton:sync` formats the synced skeleton with Pint using `layers/laravel/base/files/pint.json` (Pint is installed into a temp dir),

@@ -1,27 +1,8 @@
 @Library(['testing', 'dockerHelpers', 'pipelines']) _
 
-// The variants that are published to eSoul-cz/template-<variant> from `main`, in one place. `kind` says which checks the variant's own
-// CI runs (defined once in `variantChecks` below):
-//   laravel  composer install, artisan setup, PHPStan, code style, tests and the JS checks; `wayfinder` says whether the variant has
-//            Laravel Wayfinder (routes are generated before the JS build) and `js` which JS checks its own CI runs: `full` (audit,
-//            eslint, prettier, typecheck, tests, build) or `assets` (audit and the asset build only).
-//   lsr      the same for an LSR application (Composer and pnpm, no Laravel): PHPStan, code style, tests, then the JS checks.
-//   astro    pnpm only: eslint, prettier, `astro check`, tests, build and `pnpm verify`. `env` is added to the check container and
-//            `extra` is a list of further commands (the contract check of the CMS frontend).
-//   root     no build: the monorepo root of `astro-cms` ships a script and the contract document, so those are checked.
-def publishable = [
-    'laravel-inertia'         : [kind: 'laravel', wayfinder: true, js: 'full'],
-    'laravel-filament'        : [kind: 'laravel', wayfinder: false, js: 'assets'],
-    'laravel-inertia-filament': [kind: 'laravel', wayfinder: true, js: 'full'],
-    'laravel-lunar'           : [kind: 'laravel', wayfinder: true, js: 'full'],
-    'laravel-cms'             : [kind: 'laravel', wayfinder: false, js: 'assets'],
-    'lsr-inertia'             : [kind: 'lsr'],
-    'astro-static'            : [kind: 'astro'],
-    // Builds from the committed fixture (the pipeline's `checkEnv`), never from a backend.
-    'astro-cms-frontend'      : [kind: 'astro', env: [CMS_SOURCE: 'fixture'], extra: ['pnpm run fixture:check']],
-    'astro-ssr'               : [kind: 'astro'],
-    'astro-cms'               : [kind: 'root'],
-]
+// What is published to eSoul-cz/template-<variant> from `main`, and how it is checked, is declared by the variants themselves: the `ci` key
+// of `variants/<name>.json` (`kind` and what it needs; see the README, "Publishing flow"). The checks are the shared step
+// `templateVariantChecks` of the Jenkins libraries, which the CI of an external addon runs on the variants it declares as well.
 
 // The builder only: composer validation, PHPStan, code style, audit and tests, and `build --all` on every pull request.
 // A fixed --commit keeps that build independent of git inside the test container.
@@ -40,25 +21,29 @@ phpPackagePipeline(
 
 // Publishing runs only for `main` (never for a change request) and only after the builder checks above passed.
 if (env.CHANGE_ID == null && env.BRANCH_NAME == 'main') {
-    publishVariants(publishable)
+    publishVariants()
 }
 
 /**
- * Checks every publishable variant and then every in-repository addon on each published variant it declares (`Check <variant> + <addon>`),
+ * Checks every variant that has a `ci` key (`bin/templates variants --json`) and then every in-repository addon on each such variant it declares (`Check <variant> + <addon>`),
  * then syncs each variant into `main` of its repository (`bin/templates publish`). Nothing is published unless every check passed.
  * Publishing uses the Jenkins GitHub App credential `github-app-esoul`
  * (the one Composer uses): as username with password its password is an installation token, which must be allowed to push to
  * the template-* repositories (the App is installed there with Contents: write, and the credential's repository access is not
  * limited to this job's repository).
  */
-def publishVariants(Map publishable) {
+def publishVariants() {
     def registry = 'rg.fr-par.scw.cloud/testing-images'
     def phpImage = "${registry}/php:8.5"
     def nodeImage = "${registry}/node:26"
     def checks = 'build/checks'
 
-    // The container images of the checks, as the variants' own pipelines use them (`laravelPipeline`, `lsrPipeline`, `astroPipeline`).
-    def images = [php: phpImage, node: nodeImage]
+    // The checks of a variant (`templateVariantChecks`) run in these images, as the variants' own pipelines use them (`laravelPipeline`,
+    // `lsrPipeline`, `astroPipeline`): the names inside the registry.
+    Map checkImages = [testRegistry: registry, phpImage: 'php:8.5', nodeImage: 'node:26']
+
+    // Variant name -> its checks, filled in `Publish: prepare` (a variant without a `ci` key is neither checked nor published).
+    Map<String, Map> publishable = [:]
 
     // On the Quick node or a general one, like the checks above, so that a publish does not wait behind the long test
     // runs. On trial since 2026-11-23: Quick has one executor and is meant for builds of up to 15 minutes, and this step
@@ -82,6 +67,13 @@ def publishVariants(Map publishable) {
                     }
                     sh "docker pull ${phpImage} || true\ndocker pull ${nodeImage} || true"
                     composerInstall(image: phpImage)
+
+                    // The variants that are checked and published, from the `ci` key of variants/<name>.json: `kind` and what it needs,
+                    // as `templateVariantChecks` takes them.
+                    String variantListing = runCommandInTest(image: phpImage, command: 'php bin/templates variants --json', returnStdout: true)
+                    for (def entry : readJSON(text: variantListing)) {
+                        publishable[entry.name.toString()] = new LinkedHashMap(entry)
+                    }
                 }
 
                 // Variants are built into `build/checks` and checked there: the checks install dependencies into the
@@ -90,7 +82,7 @@ def publishVariants(Map publishable) {
                     Map variant = publishable[name]
                     stage("Check ${name}") {
                         runCommandInTest(image: phpImage, command: "php bin/templates build ${name} --out=${checks} --commit=${sourceCommit}".toString())
-                        runVariantChecks(variant, name, checks, images)
+                        templateVariantChecks(new LinkedHashMap(variant) + checkImages + [directory: "${checks}/${name}".toString()])
                     }
                 }
 
@@ -115,7 +107,7 @@ def publishVariants(Map publishable) {
                     Map variant = publishable[name]
                     stage("Check ${name} + ${addon}") {
                         runCommandInTest(image: phpImage, command: "php bin/templates build ${name} --addon=${addon} --out=${checks} --commit=${sourceCommit}".toString())
-                        runVariantChecks(variant, name, checks, images)
+                        templateVariantChecks(new LinkedHashMap(variant) + checkImages + [directory: "${checks}/${name}".toString()])
                     }
                 }
 
@@ -141,69 +133,5 @@ def publishVariants(Map publishable) {
             sh 'sudo /usr/local/sbin/jenkins-fix-workspace "$WORKSPACE" || true'
             cleanWs()
         }
-    }
-}
-
-/**
- * Runs the checks of `variantChecks` in the built directory `<checks>/<name>`, each in the container image of its step.
- */
-def runVariantChecks(Map variant, String name, String checks, Map images) {
-    for (Map check : variantChecks(variant)) {
-        runCommandInTest(
-            image: images[check.image],
-            workspace: "${env.WORKSPACE}/${checks}/${name}".toString(),
-            command: check.command,
-            env: check.env ?: [:],
-        )
-    }
-}
-
-/**
- * The checks of one publishable variant, run in order in its built directory: a list of [image: 'php' | 'node', command: ..., env: ...].
- * The commands are the ones the variant's own CI runs; a template has no lock file, so pnpm installs with `--no-frozen-lockfile`
- * (the audit stays unfiltered, as the dependencies guideline asks). A command is embedded in `docker run ... /bin/sh -c "<command>"`
- * by `runCommandInTest`: it must not hold a double quote, a dollar sign or a backtick.
- */
-def variantChecks(Map variant) {
-    def pnpmInstall = 'pnpm install --no-frozen-lockfile'
-    def composerInstall = 'composer install --no-interaction --no-progress --optimize-autoloader'
-
-    switch (variant.kind) {
-        case 'laravel':
-            // The JS checks of `laravelPipeline` (its defaults).
-            def jsCommands = [
-                full  : "${pnpmInstall} && pnpm audit && pnpm run eslint && pnpm run format:check && pnpm run tsc && pnpm run test --maxWorkers=1 --testTimeout=10000 && pnpm run build",
-                assets: "${pnpmInstall} && pnpm audit && pnpm run build",
-            ]
-            def prepare = 'cp .env.example .env && php artisan key:generate --ansi && php artisan config:clear'
-            if (variant.wayfinder) {
-                prepare += ' && php artisan wayfinder:generate'
-            }
-            return [
-                [image: 'php', command: "${composerInstall} && ${prepare} && composer run phpstan && composer run cs && composer run test".toString()],
-                [image: 'node', command: jsCommands[variant.js].toString(), env: [WAYFINDER_TYPES_PREGENERATED: 'true', CI: 'true']],
-            ]
-        case 'lsr':
-            // `lsrPipeline` defaults: Composer scripts phpstan:ci, cs, test; pnpm scripts eslint, format:check, tsc, test, build.
-            return [
-                [image: 'php', command: "${composerInstall} && composer phpstan:ci && composer cs && composer test".toString()],
-                [image: 'node', command: "${pnpmInstall} && pnpm eslint && pnpm format:check && pnpm tsc && pnpm test && pnpm build".toString(), env: [CI: 'true']],
-            ]
-        case 'astro':
-            // `astroPipeline` checks (every Astro variant has all of these scripts); the variant's `env` and `extra` commands come last.
-            def commands = [pnpmInstall, 'pnpm eslint', 'pnpm format:check', 'pnpm check', 'pnpm test', 'pnpm build', 'pnpm verify']
-            for (String extra : (variant.extra ?: [])) {
-                commands << extra
-            }
-            return [
-                [image: 'node', command: commands.join(' && '), env: [CI: 'true'] + (variant.env ?: [:])],
-            ]
-        case 'root':
-            // Nothing to build: the script prints its usage (and exits 2) without arguments, and the README names the contract file.
-            return [
-                [image: 'php', command: "sh -n bin/add-submodules && sh bin/add-submodules 2>&1 | grep -q 'Usage: sh bin/add-submodules' && test -s docs/contract.md && grep -q 'docs/contract.md' README.md"],
-            ]
-        default:
-            error("Unknown kind '${variant.kind}' of a publishable variant")
     }
 }

@@ -6,5 +6,6 @@
         {"layer": "common"},
         {"layer": "astro/static"},
         {"layer": "astro/cms-client"}
-    ]
+    ],
+    "ci": {"kind": "astro", "env": {"CMS_SOURCE": "fixture"}, "extra": ["pnpm run fixture:check"]}
 }

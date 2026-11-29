@@ -56,7 +56,7 @@ final readonly class Catalog
             $entries[] = $this->entry($raw, sprintf('%s: layers[%d]', $file, $index));
         }
 
-        return new Variant($variantName, $package, $description, $entries);
+        return new Variant($variantName, $package, $description, $entries, property_exists($data, 'ci') ? $this->checks($data->ci, $file) : null);
     }
 
     /** Absolute path of a layer directory; throws when the layer does not exist. */
@@ -79,6 +79,90 @@ final readonly class Catalog
         }
 
         return ! in_array('..', explode('/', $path), true) && ! in_array('.', explode('/', $path), true);
+    }
+
+    /**
+     * The `ci` key of a variant: what its own CI checks. The CI embeds the commands in `sh -c "..."` and the environment in `docker run -e KEY=value`,
+     * so a value that would need quoting is refused here, where the manifest is written, and not when a build fails.
+     */
+    private function checks(mixed $raw, string $file): VariantChecks {
+        $where = $file . ': "ci"';
+        if ( ! $raw instanceof stdClass) {
+            throw new TemplateException(sprintf('%s must be an object.', $where));
+        }
+
+        $kind = $raw->kind ?? null;
+        if ( ! is_string($kind) || ! in_array($kind, VariantChecks::KINDS, true)) {
+            throw new TemplateException(sprintf('%s.kind must be one of: %s.', $where, implode(', ', VariantChecks::KINDS)));
+        }
+
+        $allowed = match ($kind) {
+            VariantChecks::LARAVEL => ['kind', 'js', 'wayfinder'],
+            VariantChecks::ASTRO => ['kind', 'env', 'extra'],
+            default => ['kind'],
+        };
+        foreach (array_keys(get_object_vars($raw)) as $key) {
+            if ( ! in_array($key, $allowed, true)) {
+                throw new TemplateException(sprintf('%s has the key "%s", which a "%s" variant does not take (allowed: %s).', $where, $key, $kind, implode(', ', $allowed)));
+            }
+        }
+
+        if ($kind === VariantChecks::LARAVEL) {
+            $js = $raw->js ?? null;
+            if ( ! is_string($js) || ! in_array($js, VariantChecks::JS_CHECKS, true)) {
+                throw new TemplateException(sprintf('%s.js must be one of: %s.', $where, implode(', ', VariantChecks::JS_CHECKS)));
+            }
+            $wayfinder = $raw->wayfinder ?? false;
+            if ( ! is_bool($wayfinder)) {
+                throw new TemplateException(sprintf('%s.wayfinder must be true or false.', $where));
+            }
+
+            return new VariantChecks($kind, wayfinder: $wayfinder, js: $js);
+        }
+
+        if ($kind === VariantChecks::ASTRO) {
+            return new VariantChecks($kind, env: $this->environment($raw->env ?? new stdClass(), $where . '.env'), extra: $this->commands($raw->extra ?? [], $where . '.extra'));
+        }
+
+        return new VariantChecks($kind);
+    }
+
+    /** @return array<string, string> */
+    private function environment(mixed $raw, string $where): array {
+        if ( ! $raw instanceof stdClass) {
+            throw new TemplateException(sprintf('%s must be an object of variable names and values.', $where));
+        }
+
+        $env = [];
+        foreach (get_object_vars($raw) as $name => $value) {
+            $name = (string) $name;
+            if (preg_match('/^[A-Za-z_][A-Za-z0-9_]*$/', $name) !== 1) {
+                throw new TemplateException(sprintf('%s: "%s" is not a variable name.', $where, $name));
+            }
+            if ( ! is_string($value) || preg_match('/^[A-Za-z0-9_.:\/@=+,-]*$/', $value) !== 1) {
+                throw new TemplateException(sprintf('%s: the value of "%s" must be a string of letters, digits and "_.:/@=+,-" only.', $where, $name));
+            }
+            $env[$name] = $value;
+        }
+
+        return $env;
+    }
+
+    /** @return list<string> */
+    private function commands(mixed $raw, string $where): array {
+        if ( ! is_array($raw) || ! array_is_list($raw)) {
+            throw new TemplateException(sprintf('%s must be a list of commands.', $where));
+        }
+
+        $commands = [];
+        foreach ($raw as $index => $command) {
+            if ( ! is_string($command) || trim($command) === '' || preg_match('/["$`]/', $command) === 1) {
+                throw new TemplateException(sprintf('%s[%d] must be a non-empty command without a double quote, a dollar sign or a backtick.', $where, $index));
+            }
+            $commands[] = $command;
+        }
+
+        return $commands;
     }
 
     private function entry(mixed $raw, string $where): LayerEntry {

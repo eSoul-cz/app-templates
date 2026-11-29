@@ -8,5 +8,6 @@
         {"layer": "laravel/base"},
         {"layer": "laravel/inertia-vue"},
         {"layer": "laravel/lunar"}
-    ]
+    ],
+    "ci": {"kind": "laravel", "wayfinder": true, "js": "full"}
 }

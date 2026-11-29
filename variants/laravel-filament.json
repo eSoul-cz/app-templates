@@ -7,5 +7,6 @@
         {"layer": "laravel/skeleton"},
         {"layer": "laravel/base"},
         {"layer": "laravel/filament"}
-    ]
+    ],
+    "ci": {"kind": "laravel", "wayfinder": false, "js": "assets"}
 }

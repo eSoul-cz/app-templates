@@ -8,6 +8,7 @@ use App\Domain\Cms\Blocks\BlockCatalogue;
 use App\Domain\Cms\Blocks\BlockField;
 use App\Domain\Cms\Blocks\BlockFieldType;
 use App\Domain\Cms\Blocks\BlockType;
+use App\Domain\Cms\Blocks\BlockValidator;
 use PHPUnit\Framework\TestCase;
 
 final class BlockCatalogueTest extends TestCase
@@ -54,8 +55,8 @@ final class BlockCatalogueTest extends TestCase
         self::assertFalse($heading['additionalProperties']);
         self::assertFalse($heading['properties']['data']['additionalProperties']);
         self::assertSame(['level', 'text'], $heading['properties']['data']['required']);
-        self::assertSame(['type' => 'string', 'enum' => ['2', '3'], 'default' => '2'], $heading['properties']['data']['properties']['level']);
-        self::assertSame(['type' => 'string', 'maxLength' => 255, 'minLength' => 1], $heading['properties']['data']['properties']['text']);
+        self::assertSame(['enum' => ['2', 2, '3', 3], 'default' => '2'], $heading['properties']['data']['properties']['level'], 'the validator accepts 2 as well as "2"');
+        self::assertSame(['type' => 'string', 'maxLength' => 255, 'pattern' => BlockField::NOT_BLANK_PATTERN], $heading['properties']['data']['properties']['text']);
 
         $image = $schema['items']['oneOf'][2]['properties']['data'];
         self::assertSame(['image', 'alt'], $image['required']);
@@ -65,6 +66,30 @@ final class BlockCatalogueTest extends TestCase
             $image['properties']['caption'],
             'an optional field may be null',
         );
+    }
+
+    public function test_the_schema_and_the_validator_accept_the_same_choices_and_texts(): void
+    {
+        $catalogue = BlockCatalogue::standard();
+        $validator = new BlockValidator($catalogue);
+        $schema = $catalogue->blocksJsonSchema()['items']['oneOf'];
+
+        // Choice: every value the schema enumerates is valid, and a value it does not list is not.
+        foreach ($schema[0]['properties']['data']['properties']['level']['enum'] as $level) {
+            self::assertSame([], $validator->validate([['type' => 'heading', 'data' => ['level' => $level, 'text' => 'Title']]]), 'level ' . var_export($level, true));
+        }
+        self::assertNotSame([], $validator->validate([['type' => 'heading', 'data' => ['level' => 4, 'text' => 'Title']]]));
+
+        // Blank text: the validator refuses what the pattern does not match, the same set of characters trim() strips.
+        $pattern = '#' . BlockField::NOT_BLANK_PATTERN . '#';
+        foreach ([' ', "\n\t ", "\0", "\x0B", "\r\n"] as $blank) {
+            self::assertSame(0, preg_match($pattern, $blank));
+            self::assertNotSame([], $validator->validate([['type' => 'text', 'data' => ['body' => $blank]]]));
+        }
+        foreach (['a', ' a ', "\n.\n"] as $text) {
+            self::assertSame(1, preg_match($pattern, $text));
+            self::assertSame([], $validator->validate([['type' => 'text', 'data' => ['body' => $text]]]));
+        }
     }
 
     public function test_a_type_added_to_the_catalogue_is_in_its_description_and_schema(): void
@@ -77,7 +102,7 @@ final class BlockCatalogueTest extends TestCase
         self::assertSame('quote', $catalogue->describe()[3]['type']);
         self::assertSame(['const' => 'quote'], $catalogue->blocksJsonSchema()['items']['oneOf'][3]['properties']['type']);
         self::assertSame(
-            ['type' => 'string', 'maxLength' => 200, 'minLength' => 1, 'description' => 'The quotation.'],
+            ['type' => 'string', 'maxLength' => 200, 'pattern' => BlockField::NOT_BLANK_PATTERN, 'description' => 'The quotation.'],
             $catalogue->blocksJsonSchema()['items']['oneOf'][3]['properties']['data']['properties']['quote'],
         );
         self::assertSame($catalogue->find('quote'), $catalogue->types[3]);

@@ -7,6 +7,9 @@ namespace App\Domain\Cms\Blocks;
 /** One field of a block type: the admin form is built from it, the validator checks the stored data against it and the JSON schema of the tools describes it. */
 final readonly class BlockField
 {
+    /** A character that trim() keeps: a text with at least one of them is not blank. */
+    public const string NOT_BLANK_PATTERN = '[^ \t\n\r\x00\x0B]';
+
     /** What an image field holds: a file directly in `images/` of the media disk, never a path that leaves it. */
     public const string IMAGE_PATH_PATTERN = '^images/[A-Za-z0-9][A-Za-z0-9._-]{0,200}$';
 
@@ -81,7 +84,7 @@ final readonly class BlockField
     public function jsonSchema(): array
     {
         $schema = match ($this->type) {
-            BlockFieldType::Choice => ['type' => 'string', 'enum' => array_map(strval(...), array_keys($this->options))],
+            BlockFieldType::Choice => ['enum' => $this->choiceValues()],
             BlockFieldType::Image => ['type' => 'string', 'pattern' => self::IMAGE_PATH_PATTERN],
             BlockFieldType::Text, BlockFieldType::Textarea => ['type' => 'string'],
         };
@@ -90,8 +93,9 @@ final readonly class BlockField
             $schema['maxLength'] = $this->maxLength;
         }
 
-        if ($this->required && $this->type !== BlockFieldType::Choice) {
-            $schema['minLength'] = 1;
+        // problem() refuses a required text that is only whitespace as trim() sees it, so the schema does too (a bare minLength would let it through).
+        if ($this->required && in_array($this->type, [BlockFieldType::Text, BlockFieldType::Textarea], true)) {
+            $schema['pattern'] = self::NOT_BLANK_PATTERN;
         }
 
         if ($this->default !== null) {
@@ -107,6 +111,26 @@ final readonly class BlockField
         }
 
         return $schema;
+    }
+
+    /**
+     * The values choiceProblem() accepts: the stored strings and, for an option written as an integer ("2"), the integer too.
+     *
+     * @return list<string|int>
+     */
+    private function choiceValues(): array
+    {
+        $values = [];
+
+        foreach (array_keys($this->options) as $option) {
+            $values[] = (string) $option;
+
+            if (is_int($option) || (string) (int) $option === (string) $option) {
+                $values[] = (int) $option;
+            }
+        }
+
+        return $values;
     }
 
     private function choiceProblem(mixed $value): ?string

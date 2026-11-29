@@ -72,7 +72,8 @@ def publishVariants() {
                     // as `templateVariantChecks` takes them.
                     String variantListing = runCommandInTest(image: phpImage, command: 'php bin/templates variants --json', returnStdout: true)
                     for (def entry : readJSON(text: variantListing)) {
-                        publishable[entry.name.toString()] = new LinkedHashMap(entry)
+                        // `[:] + entry` copies the parsed object into a plain map; `new LinkedHashMap(...)` is rejected by the script sandbox.
+                        publishable[entry.name.toString()] = [:] + entry
                     }
                 }
 
@@ -82,7 +83,7 @@ def publishVariants() {
                     Map variant = publishable[name]
                     stage("Check ${name}") {
                         runCommandInTest(image: phpImage, command: "php bin/templates build ${name} --out=${checks} --commit=${sourceCommit}".toString())
-                        templateVariantChecks(new LinkedHashMap(variant) + checkImages + [directory: "${checks}/${name}".toString()])
+                        templateVariantChecks(variant + checkImages + [directory: "${checks}/${name}".toString()])
                     }
                 }
 
@@ -107,7 +108,7 @@ def publishVariants() {
                     Map variant = publishable[name]
                     stage("Check ${name} + ${addon}") {
                         runCommandInTest(image: phpImage, command: "php bin/templates build ${name} --addon=${addon} --out=${checks} --commit=${sourceCommit}".toString())
-                        templateVariantChecks(new LinkedHashMap(variant) + checkImages + [directory: "${checks}/${name}".toString()])
+                        templateVariantChecks(variant + checkImages + [directory: "${checks}/${name}".toString()])
                     }
                 }
 

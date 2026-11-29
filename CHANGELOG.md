@@ -26,6 +26,14 @@ Migration: what an existing project must do (or "none").
 
 ## Unreleased
 
+### 2026-11-29: Production start hands storage to www-data after the root commands
+
+Affects: every Laravel variant / `laravel/base` (`docker/production/start`).
+
+The entrypoint ran `chown -R www-data:www-data storage bootstrap/cache` before the `artisan` commands it runs as root. On a first deploy with `storage` mounted from the host (empty), the first of them created `storage/framework/cache/discovery` (the CQRS discovery cache) as root, php-fpm could not write to it, and every page answered `500` while `/up` stayed `200` (doglead, 2026-11-29). The `chown` now runs last, just before Supervisor starts. An image run without the mount did not show it: the directories of the image belong to `www-data`.
+
+Migration: move the `chown` line in `docker/production/start` below the migrations, as in the template. A stack that already shows the error is repaired on the server without a restart: `sudo chown 82:82 <run directory>/storage/framework/cache/discovery`.
+
 ### 2026-11-28: Render guidelines 0.8.0
 
 Affects: every variant / every layer that renders the guidelines; the layers that require the package (`laravel/base`, `lsr/base`, `astro-cms/root`) now require `^0.8`; every Laravel variant selects `package/mariadb` (`laravel/base`, `merge/esoul-guidelines.json`); the builder.

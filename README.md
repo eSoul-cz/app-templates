@@ -583,6 +583,11 @@ project's; the skill resolves conflicts with them, it does not overwrite them.
     `MarkPublishFailed`, `FinishPublish` under `App\Domain\CQRS`, called through the `QueryBus`/`CommandBus` facades by the controllers and the
     Filament page. Controllers, middleware and the prune command moved to `Infrastructure\Http\{Controllers,Middleware}` and
     `Infrastructure\Console\Commands`.
+  - Page content changes only through the Application commands (ADR-0004 Decision 9): `PageWriter` is the one writer of `pages` (`SavePage`, `ApprovePageRevision`, `RestorePageRevision`),
+    every write is checked by `PageContent` and the block catalogue and recorded in `page_revisions`; a client that must not publish (an assistant, through the `ai-connector` addon)
+    uses `CreateDraftPage` (unpublished) and `ProposePageRevision` (a pending revision that is never written to `pages` and never exported; a person accepts or rejects it under
+    "Pending changes"). The layer has no AI, `laravel/mcp` or Passport code; the addon's `cms` tools call these commands and the queries `ListPages`, `GetPage`, `ListPageRevisions`,
+    `GetPageRevision`, `ListBlockTypes`, `GetPendingRevisions` (see the layer README, "Headless CMS").
   - Admin uploads sit on a public-visibility `cms-media` disk (served at `/cms-media/` by nginx, images only, CSP sandbox) so Filament can preview them.
   - `pnpm-workspace.yaml` has `minimumReleaseAge: 1440` and `allowBuilds` (pnpm 12 ignores `onlyBuiltDependencies`).
   - ESLint (`eslint.config.js`, flat config: ESLint recommended + typescript-eslint + eslint-plugin-astro, `no-explicit-any` as error) ships in `astro/static`

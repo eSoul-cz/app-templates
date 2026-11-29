@@ -30,7 +30,7 @@ Jenkins job of the frontend, and the frontend build reads the content from `GET 
   command itself (never the home page, never `noindex`); `ProposePageRevisionCommand` stores a change of an existing page as a **pending revision** (`page_revisions.status`
   `pending`, one per page; only title, slug (not of a published page or the home page), description and blocks), which is never written to `pages` and never read by the
   export. **Pending changes** in the admin menu lists them with a diff and Accept (`ApprovePageRevisionCommand`: the pending row becomes the history entry, still attributed to
-  "user via assistant") or Reject (`RejectPageRevisionCommand`); the History tab offers the same. `RestorePageRevisionCommand` with the source `assistant` is a proposal too.
+  "user via assistant") or Reject (`RejectPageRevisionCommand`); accepting names the content hash that was shown (`PendingRevision::$contentHash`), so a proposal replaced since is refused; the History tab offers the same. `RestorePageRevisionCommand` with the source `assistant` is a proposal too.
   `SavePageCommand` refuses the source `assistant`. Reads for tools: `ListPagesQuery`, `GetPageQuery`, `ListPageRevisionsQuery`, `GetPageRevisionQuery`, `ListBlockTypesQuery`,
   `GetPendingRevisionsQuery`. The template has no assistant of its own: the AI connector addon calls these.
 - **Publish page:** it lists the changes accepted since the last successful publish with their source (`GetChangesSincePublishQuery`) and, apart, the pending changes. Pending

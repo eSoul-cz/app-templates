@@ -62,6 +62,40 @@ final class PageRevisionDiffTest extends TestCase
         self::assertSame([[DiffOp::Removed, 'a']], self::pairs(PageRevisionDiff::compare(['a'], [])));
     }
 
+    public function test_a_long_text_is_diffed_without_a_table_and_keeps_its_common_ends(): void
+    {
+        // 10000 one-character lines is what a text block of 20000 characters can hold; the table would have 100 million cells.
+        $before = array_fill(0, 10000, 'a');
+        $after = $before;
+        $before[5000] = 'old';
+        $after[5000] = 'new';
+        $after[5001] = 'also new';
+
+        $start = microtime(true);
+        $lines = PageRevisionDiff::compare($before, $after);
+
+        self::assertLessThan(2.0, microtime(true) - $start);
+        self::assertCount(10002, $lines);
+        self::assertSame([DiffOp::Same, 'a'], [$lines[0]->op, $lines[0]->text]);
+        self::assertSame(
+            [[DiffOp::Removed, 'old'], [DiffOp::Removed, 'a'], [DiffOp::Added, 'new'], [DiffOp::Added, 'also new']],
+            array_map(static fn (DiffLine $line): array => [$line->op, $line->text], array_slice($lines, 5000, 4)),
+        );
+        self::assertSame([DiffOp::Same, 'a'], [$lines[10001]->op, $lines[10001]->text]);
+    }
+
+    public function test_a_long_text_without_common_lines_is_all_removed_then_all_added(): void
+    {
+        $before = array_map(static fn (int $i): string => "old {$i}", range(1, 1000));
+        $after = array_map(static fn (int $i): string => "new {$i}", range(1, 1000));
+
+        $lines = PageRevisionDiff::compare($before, $after);
+
+        self::assertCount(2000, $lines);
+        self::assertSame(DiffOp::Removed, $lines[999]->op);
+        self::assertSame(DiffOp::Added, $lines[1000]->op);
+    }
+
     /**
      * @param  list<DiffLine>  $lines
      * @return list<array{0: DiffOp, 1: string}>

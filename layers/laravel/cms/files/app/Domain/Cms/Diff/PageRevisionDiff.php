@@ -15,6 +15,9 @@ final class PageRevisionDiff
         'blocks' => 'Content',
     ];
 
+    /** Most cells of the table the line diff may build (about 10 MB); above it the diff is coarser, see {@see self::compare()}. */
+    public const int MAX_CELLS = 250_000;
+
     /**
      * @param  array<string, mixed>  $live  `title`, `slug`, `description`, `blocks` of the page
      * @param  array<string, mixed>  $proposed  the same keys of the proposal
@@ -37,7 +40,9 @@ final class PageRevisionDiff
     }
 
     /**
-     * The line diff of two texts (longest common subsequence, so a moved block shows as removed and added).
+     * The line diff of two texts (longest common subsequence, so a moved block shows as removed and added). The work is
+     * bounded for any input: when the table would exceed {@see self::MAX_CELLS} the common first and last lines are kept
+     * as they are and what lies between them is shown as all removed, then all added, without a table.
      *
      * @param  list<string>  $before
      * @param  list<string>  $after
@@ -45,6 +50,10 @@ final class PageRevisionDiff
      */
     public static function compare(array $before, array $after): array
     {
+        if ((count($before) + 1) * (count($after) + 1) > self::MAX_CELLS) {
+            return self::coarse($before, $after);
+        }
+
         $rows = count($before);
         $columns = count($after);
         // $common[$i][$j]: length of the longest common subsequence of the tails from $i and $j.
@@ -80,6 +89,51 @@ final class PageRevisionDiff
 
         for (; $j < $columns; $j++) {
             $lines[] = new DiffLine(DiffOp::Added, $after[$j]);
+        }
+
+        return $lines;
+    }
+
+    /**
+     * The diff without a table: the lines both texts start and end with are the same, the rest is removed and added.
+     *
+     * @param  list<string>  $before
+     * @param  list<string>  $after
+     * @return list<DiffLine>
+     */
+    private static function coarse(array $before, array $after): array
+    {
+        $start = 0;
+        $limit = min(count($before), count($after));
+
+        while ($start < $limit && $before[$start] === $after[$start]) {
+            $start++;
+        }
+
+        $endBefore = count($before);
+        $endAfter = count($after);
+
+        while ($endBefore > $start && $endAfter > $start && $before[$endBefore - 1] === $after[$endAfter - 1]) {
+            $endBefore--;
+            $endAfter--;
+        }
+
+        $lines = [];
+
+        foreach (array_slice($before, 0, $start) as $line) {
+            $lines[] = new DiffLine(DiffOp::Same, $line);
+        }
+
+        foreach (array_slice($before, $start, $endBefore - $start) as $line) {
+            $lines[] = new DiffLine(DiffOp::Removed, $line);
+        }
+
+        foreach (array_slice($after, $start, $endAfter - $start) as $line) {
+            $lines[] = new DiffLine(DiffOp::Added, $line);
+        }
+
+        foreach (array_slice($before, $endBefore) as $line) {
+            $lines[] = new DiffLine(DiffOp::Same, $line);
         }
 
         return $lines;

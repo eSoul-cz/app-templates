@@ -12,6 +12,7 @@ use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Middleware\AddLinkHeadersForPreloadedAssets;
 use Illuminate\Http\Middleware\TrustProxies as FrameworkTrustProxies;
 use Illuminate\Http\Request;
+use Inertia\Middleware\EncryptHistory;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -33,6 +34,8 @@ return Application::configure(basePath: dirname(__DIR__))
             // Caps the preload `Link` headers of a page: a safety net against oversized FastCGI response headers, not a budget.
             AddLinkHeadersForPreloadedAssets::using(limit: 25),
             // The sign-in (laravel/auth-inertia): a user who must choose a password reaches nothing else, and the pages of a signed-in user are not cached.
+            // The browser history of every page is encrypted, so `Inertia::clearHistory()` at the sign-out makes it unreadable (it needs HTTPS or localhost).
+            EncryptHistory::class,
             EnsurePasswordIsChanged::class,
             PreventCachingForAuthenticatedPages::class,
         ]);

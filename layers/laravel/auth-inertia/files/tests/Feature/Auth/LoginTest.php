@@ -103,6 +103,34 @@ final class LoginTest extends TestCase
         $this->assertGuest();
     }
 
+    public function test_one_client_address_is_locked_after_many_wrong_attempts_on_different_accounts(): void
+    {
+        $user = User::factory()->create();
+
+        for ($attempt = 1; $attempt <= 30; $attempt++) {
+            $this->post(route('login'), ['email' => "account{$attempt}@example.com", 'password' => 'wrong'])
+                ->assertSessionHasErrors(['email' => __('sign-in.failed')]);
+        }
+
+        // The right password of a real account is refused from this address, and a success elsewhere would not have reset the count.
+        $this->flushSession();
+        $this->post(route('login'), ['email' => $user->email, 'password' => 'password'])->assertSessionHasErrors('email');
+        $this->assertGuest();
+        $this->assertStringContainsString('Too many sign-in attempts', session('errors')->first('email'));
+    }
+
+    public function test_an_email_that_is_not_a_string_is_a_validation_error(): void
+    {
+        $this->post(route('login'), ['email' => ['eva@example.com'], 'password' => 'secret'])->assertSessionHasErrors('email');
+    }
+
+    public function test_the_browser_history_of_the_pages_is_encrypted(): void
+    {
+        $response = $this->get(route('login'));
+
+        $this->assertTrue($response->viewData('page')['encryptHistory']);
+    }
+
     public function test_a_successful_sign_in_clears_the_failed_attempts(): void
     {
         $user = User::factory()->create();

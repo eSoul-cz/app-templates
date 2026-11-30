@@ -24,6 +24,14 @@ final class LoginRequest extends FormRequest
 
     private const int ACCOUNT_DECAY_SECONDS = 900;
 
+    /**
+     * Failed attempts per client address across all accounts within {@see self::IP_DECAY_SECONDS}: it stops one address from trying
+     * one password on every account. It is never cleared by a success, or signing in to an own account would reset it.
+     */
+    private const int IP_MAX_ATTEMPTS = 30;
+
+    private const int IP_DECAY_SECONDS = 600;
+
     public function authorize(): bool
     {
         return true;
@@ -55,6 +63,7 @@ final class LoginRequest extends FormRequest
         if ( ! Auth::attempt($this->only('email', 'password'), $this->boolean('remember'))) {
             RateLimiter::hit($this->clientThrottleKey(), self::CLIENT_DECAY_SECONDS);
             RateLimiter::hit($this->accountThrottleKey(), self::ACCOUNT_DECAY_SECONDS);
+            RateLimiter::hit($this->ipThrottleKey(), self::IP_DECAY_SECONDS);
 
             throw ValidationException::withMessages([
                 'email' => __('sign-in.failed'),
@@ -73,6 +82,7 @@ final class LoginRequest extends FormRequest
         $key = match (true) {
             RateLimiter::tooManyAttempts($this->accountThrottleKey(), self::ACCOUNT_MAX_ATTEMPTS) => $this->accountThrottleKey(),
             RateLimiter::tooManyAttempts($this->clientThrottleKey(), self::CLIENT_MAX_ATTEMPTS) => $this->clientThrottleKey(),
+            RateLimiter::tooManyAttempts($this->ipThrottleKey(), self::IP_MAX_ATTEMPTS) => $this->ipThrottleKey(),
             default => null,
         };
 
@@ -95,12 +105,22 @@ final class LoginRequest extends FormRequest
     protected function prepareForValidation(): void
     {
         // Accounts are stored in lower case (`user:create`), and the throttle keys must not differ by case.
-        $this->merge(['email' => $this->string('email')->trim()->lower()->toString()]);
+        $email = $this->input('email');
+
+        // A non-string value is left for the `string` rule to refuse.
+        if (is_string($email)) {
+            $this->merge(['email' => Str::lower(trim($email))]);
+        }
     }
 
     private function clientThrottleKey(): string
     {
         return 'sign-in|' . $this->normalizedEmail() . '|' . $this->ip();
+    }
+
+    private function ipThrottleKey(): string
+    {
+        return 'sign-in-ip|' . $this->ip();
     }
 
     private function accountThrottleKey(): string

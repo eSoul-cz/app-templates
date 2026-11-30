@@ -16,7 +16,7 @@ docker compose exec laravel php artisan user:create admin@example.com --name="Fi
 | `/login`, `/forgot-password`, `/reset-password/{token}`, `POST /logout` | `routes/auth.php`, `App\Infrastructure\Http\Controllers\Auth` |
 | `/settings/password` (also where `must_change_password` sends a user) | `routes/settings.php`, `App\Infrastructure\Http\Controllers\Settings` |
 | `/` (login for a guest, `dashboard` for a signed-in user) and `/dashboard` | `routes/web.php`, `resources/js/pages/Dashboard.vue` |
-| Throttles: 5 failed logins per minute per e-mail and client address, 20 per 15 minutes per account; 5 reset links per minute per client and 5 per hour per address | `LoginRequest`, `PasswordResetLinkRequest` |
+| Throttles: 5 failed logins per minute per e-mail and client address, 20 per 15 minutes per account, 30 per 10 minutes per client address across accounts; 5 reset links per minute per client and 5 per hour per address | `LoginRequest`, `PasswordResetLinkRequest` |
 | The password rule (12+ characters; the leaked-password check runs in production) | `SignInServiceProvider` (`Password::defaults()`) |
 | Pages, components and texts | `resources/js/pages/{auth,settings}`, `resources/js/components/sign-in`, `lang/{en,cs}/sign-in.php` |
 

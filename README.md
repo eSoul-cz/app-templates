@@ -543,7 +543,7 @@ project's; the skill resolves conflicts with them, it does not overwrite them.
     lifted from plemenna_kniha without its roles, e-mail verification, account provisioning and design system, and written against the security guideline
     (`security-and-data.md#sessions-and-accounts`). No Fortify and no Sanctum (a session guard needs neither; the `ai-connector` addon brings its own Passport guard), no
     registration route (accounts come from `php artisan user:create`) and no e-mail verification (an account is created by a person at eSoul, there is no sign-up to
-    verify). What it does: login throttled per e-mail and client address (5 per minute) and per account (20 per 15 minutes), a new session id on login, logout that
+    verify). What it does: login throttled per e-mail and client address (5 per minute) per account (20 per 15 minutes) and per client address across accounts (30 per 10 minutes), a new session id on login, logout that
     invalidates the session, regenerates the CSRF token and clears the encrypted Inertia history; forgot/reset password with one generic answer for every address (and for a
     bad token), throttled per address and per client; a settings page for the password (`current_password`, `different`, `Password::defaults()` = 12+ characters, plus the
     leaked-password check in production) that ends the account's other sessions (`AuthenticateSession` in `bootstrap/app.php`, `Auth::logoutOtherDevices`) and rotates the

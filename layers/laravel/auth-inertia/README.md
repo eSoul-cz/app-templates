@@ -8,7 +8,8 @@ The owner decided on 2026-11-30 that every application signs in, that the sign-i
 
 ## Differences from plemenna_kniha (on purpose)
 
-- A throttle **per account** (20 per 15 minutes) next to the per e-mail and address one (5 per minute); the guideline asks for both.
+- A throttle **per account** (20 per 15 minutes) and one **per client address across accounts** (30 per 10 minutes, never cleared by a success) next to the per e-mail and address one (5 per minute); the guideline asks for both account and address limits.
+- The browser history is encrypted by `Inertia\Middleware\EncryptHistory` in the `web` group (the template's `inertia.history.encrypt` default is off), so the key rotation of `Inertia::clearHistory()` at the sign-out has something to protect.
 - A password change **ends the other sessions** (`authenticateSessions()` + `Auth::logoutOtherDevices()`) and rotates the remember token; pk keeps them signed in.
 - The reset link request is throttled (per address and per client), and a reset with an unknown address says the same as one with a wrong token (pk shows the broker's "can't find a user").
 - "Keep me signed in" is off by default (pk: on, 400 days).

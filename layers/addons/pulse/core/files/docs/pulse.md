@@ -8,7 +8,7 @@ queries and outgoing requests, and exceptions. It was added by the `pulse` addon
 The dashboard is at `/pulse` (`PULSE_PATH` changes the path). In the Filament admin it has a navigation item, **Pulse**, which links to it. Not everyone may open it: the
 `viewPulse` gate of `App\Domain\Providers\PulseServiceProvider` allows
 
-- the administrators (users whose `is_admin` attribute is true; only variants with the Filament admin have that column), and
+- the administrators (users whose `is_admin` attribute is true; the variants with the Filament admin and `laravel-inertia` have that column), and
 - the users whose email is in `PULSE_VIEWERS` (comma separated, case does not matter).
 
 Everyone else, guests included, gets `403`. To change who may look, edit the gate in the provider; the rest of Pulse stays as it is.

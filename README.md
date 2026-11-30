@@ -10,7 +10,7 @@ The source is the GitHub repository `eSoul-cz/app-templates`; `esoul-infrastruct
 
 | Variant | Layers | Published, checks (`kind`) |
 | --- | --- | --- |
-| `laravel-inertia` | common, laravel/skeleton, laravel/base, laravel/inertia-vue | yes, `laravel` |
+| `laravel-inertia` | common, laravel/skeleton, laravel/base, laravel/inertia-vue, laravel/auth-inertia (the sign-in) | yes, `laravel` |
 | `laravel-filament` | common, laravel/skeleton, laravel/base, laravel/filament | yes, `laravel` |
 | `laravel-inertia-filament` | common, laravel/skeleton, laravel/base, laravel/inertia-vue, laravel/filament | yes, `laravel` |
 | `laravel-lunar` | common, laravel/skeleton, laravel/base, laravel/inertia-vue, laravel/lunar | yes, `laravel` |
@@ -25,7 +25,7 @@ The source is the GitHub repository `eSoul-cz/app-templates`; `esoul-infrastruct
 
 | The project is | Variant |
 | --- | --- |
-| A business web application with its own screens (Vue frontend) | `laravel-inertia` |
+| A business web application with its own screens (Vue frontend, with a sign-in) | `laravel-inertia` |
 | An application whose admin is mostly data tables and forms (no custom frontend) | `laravel-filament` |
 | Both: custom screens for users and a Filament admin | `laravel-inertia-filament` |
 | An e-shop (Lunar owns the admin panel) | `laravel-lunar` |
@@ -249,10 +249,10 @@ Slots are never placed in `laravel/skeleton` files, which `skeleton:sync` replac
 
 | Slot | File | Comment syntax | Owning layers (every copy of the file carries the line) |
 | --- | --- | --- | --- |
-| `providers` | `bootstrap/providers.php` (last line inside the returned array) | `// @esoul-slot providers` | `laravel/base`, `laravel/filament`, `laravel/cms`, `laravel/lunar` |
-| `routes` | `routes/web.php` (end of the file) | `// @esoul-slot routes` | `laravel/base` (takes the file over from the skeleton), `laravel/inertia-vue` |
-| `user-traits` | `app/Infrastructure/Models/User.php` (after `use HasFactory, ...;`) | `// @esoul-slot user-traits` | `laravel/base`, `laravel/filament`, `laravel/lunar` |
-| `user-interfaces` | `app/Infrastructure/Models/User.php` (first line of the multi-line `implements` list; its last entry is always present) | `// @esoul-slot user-interfaces` | `laravel/base`, `laravel/filament`, `laravel/lunar` |
+| `providers` | `bootstrap/providers.php` (last line inside the returned array) | `// @esoul-slot providers` | `laravel/base`, `laravel/auth-inertia`, `laravel/filament`, `laravel/cms`, `laravel/lunar` |
+| `routes` | `routes/web.php` (end of the file) | `// @esoul-slot routes` | `laravel/base` (takes the file over from the skeleton), `laravel/inertia-vue`, `laravel/auth-inertia` |
+| `user-traits` | `app/Infrastructure/Models/User.php` (after `use HasFactory, ...;`) | `// @esoul-slot user-traits` | `laravel/base`, `laravel/auth-inertia`, `laravel/filament`, `laravel/lunar` |
+| `user-interfaces` | `app/Infrastructure/Models/User.php` (first line of the multi-line `implements` list; its last entry is always present) | `// @esoul-slot user-interfaces` | `laravel/base`, `laravel/auth-inertia`, `laravel/filament`, `laravel/lunar` |
 | `pipeline-options` | `Jenkinsfile` (last line inside the pipeline call's argument list) | `// @esoul-slot pipeline-options` | `laravel/base`, `laravel/inertia-vue`, `lsr/base`, `astro/static`, `astro/ssr`, `astro/cms-client` |
 | `supervisor-programs` | `docker/production/Dockerfile` (after the Supervisor `COPY` lines) | `# @esoul-slot supervisor-programs` | `laravel/base` |
 | `php-locations` | `docker/nginx.example` (in the active server, the one of the backend, after the PHP `location`; **not** in the commented path layout) | `# @esoul-slot php-locations` | `astro-cms/root` |
@@ -520,7 +520,7 @@ project's; the skill resolves conflicts with them, it does not overwrite them.
     provider) in `App\Domain\Providers`. The skeleton's `app/Models`, `app/Http` and `app/Providers` are removed through `delete.txt`;
     `laravel/base` overrides `config/auth.php`, `UserFactory` and `DatabaseSeeder` (and the skeleton copies of these files, and of `.env.example`,
     were stripped as `skeleton:sync` does) and the model names its factory with `#[UseFactory]`. Console commands are registered from
-    `app/Infrastructure/Console/Commands` (`bootstrap/app.php`, owned by `laravel/base` and `laravel/inertia-vue`).
+    `app/Infrastructure/Console/Commands` (`bootstrap/app.php`, owned by `laravel/base`, `laravel/inertia-vue` and, in `laravel-inertia`, `laravel/auth-inertia`).
   - `App\Domain\Providers` is the one namespace of the domain that may use the container, facades and the framework.
     `tests/Unit/Architecture/LayerDependencyTest.php` (helpers in `tests/Support/Architecture`, plain PHPUnit, no app boot) reads every file in
     `app/` with the tokenizer: `App\Domain` outside `CQRS` and `Providers` must not use `Illuminate\Database`/`Http`/`Support\Facades`, the container,
@@ -538,6 +538,24 @@ project's; the skill resolves conflicts with them, it does not overwrite them.
   - `laravel/boost` is a dev dependency; `boost:update` runs after `composer update` but may fail without a `.env` (`|| true`).
   - Filament admin: `users.is_admin` boolean column (migration `0001_01_01_000003`), not mass assignable; `php artisan admin:promote <email>` is a
     small addition so the first admin can be created. Panel id/path `admin`, colour Amber (Filament default).
+  - Sign-in (`laravel/auth-inertia`, only in `laravel-inertia`): Laravel's own session guard with Breeze-shaped controllers (`App\Infrastructure\Http\Controllers\{Auth,Settings}`),
+    lifted from plemenna_kniha without its roles, e-mail verification, account provisioning and design system, and written against the security guideline
+    (`security-and-data.md#sessions-and-accounts`). No Fortify and no Sanctum (a session guard needs neither; the `ai-connector` addon brings its own Passport guard), no
+    registration route (accounts come from `php artisan user:create`) and no e-mail verification (an account is created by a person at eSoul, there is no sign-up to
+    verify). What it does: login throttled per e-mail and client address (5 per minute) and per account (20 per 15 minutes), a new session id on login, logout that
+    invalidates the session, regenerates the CSRF token and clears the encrypted Inertia history; forgot/reset password with one generic answer for every address (and for a
+    bad token), throttled per address and per client; a settings page for the password (`current_password`, `different`, `Password::defaults()` = 12+ characters, plus the
+    leaked-password check in production) that ends the account's other sessions (`AuthenticateSession` in `bootstrap/app.php`, `Auth::logoutOtherDevices`) and rotates the
+    remember token; `users.must_change_password` (a user who may only change the password and sign out, until they do; `user:create --must-change-password`);
+    `Cache-Control: no-store` for signed-in pages; `users.last_login_at`; `/` redirects to the login or to the `dashboard` page. `users.is_admin` is the same migration file
+    as `laravel/filament`'s (`0001_01_01_000003_add_is_admin_to_users_table.php`, byte for byte), so a variant that takes both layers gets one migration, and it is read by the
+    `pulse` and `ai-connector` addons; `must_change_password` and `last_login_at` are `0001_01_01_000004`. The Vue pages use plain Tailwind components in
+    `resources/js/components/sign-in` (the design system of `laravel/inertia-vue` stays empty), Wayfinder routes and actions, and the texts of `lang/<locale>/sign-in.php`
+    (server messages and the `ui` group, which reaches the pages as the shared prop `translations`; `en` and `cs` are shipped, the default locale stays `en`). The layer
+    replaces the Welcome page and `WelcomePageTest` (`/` is a redirect), overwrites `User.php`, `bootstrap/providers.php` (adds `SignInServiceProvider`), `bootstrap/app.php`,
+    `routes/web.php` and `HandleInertiaRequests` (each keeps its slots and the content of the layer below) and `tests/Feature/ExampleTest.php`. It is **not** in
+    `laravel-inertia-filament` (Filament signs in at `/admin/login` and `canAccessPanel` reads `is_admin`; the Vue pages there would be a second sign-in for one user
+    table, which needs its own decision) nor in `laravel-lunar` (Lunar has its own panel and staff model).
   - Lunar admin is moved to `/admin` (Lunar default is `/lunar`); Lunar config is not published; `lunar:install` is a manual step after `migrate`.
   - `laravel-filament` (no Inertia) keeps the skeleton's Vite/Tailwind `app.js`; its Jenkinsfile (from base) runs only the asset build as the JS check.
     Inertia variants overwrite the Jenkinsfile with the all-defaults `laravelPipeline` call. Both use the placeholder image `replace-with-app-name` and

@@ -253,6 +253,7 @@ Slots are never placed in `laravel/skeleton` files, which `skeleton:sync` replac
 | `routes` | `routes/web.php` (end of the file) | `// @esoul-slot routes` | `laravel/base` (takes the file over from the skeleton), `laravel/inertia-vue`, `laravel/auth-inertia` |
 | `user-traits` | `app/Infrastructure/Models/User.php` (after `use HasFactory, ...;`) | `// @esoul-slot user-traits` | `laravel/base`, `laravel/auth-inertia`, `laravel/filament`, `laravel/lunar` |
 | `user-interfaces` | `app/Infrastructure/Models/User.php` (first line of the multi-line `implements` list; its last entry is always present) | `// @esoul-slot user-interfaces` | `laravel/base`, `laravel/auth-inertia`, `laravel/filament`, `laravel/lunar` |
+| `user-menu` | `resources/js/components/sign-in/UserMenu.vue` (inside the account menu, before the sign-out button; an inserted line is a menu entry) | `<!-- @esoul-slot user-menu -->` | `laravel/auth-inertia` |
 | `pipeline-options` | `Jenkinsfile` (last line inside the pipeline call's argument list) | `// @esoul-slot pipeline-options` | `laravel/base`, `laravel/inertia-vue`, `lsr/base`, `astro/static`, `astro/ssr`, `astro/cms-client` |
 | `supervisor-programs` | `docker/production/Dockerfile` (after the Supervisor `COPY` lines) | `# @esoul-slot supervisor-programs` | `laravel/base` |
 | `php-locations` | `docker/nginx.example` (in the active server, the one of the backend, after the PHP `location`; **not** in the commented path layout) | `# @esoul-slot php-locations` | `astro-cms/root` |

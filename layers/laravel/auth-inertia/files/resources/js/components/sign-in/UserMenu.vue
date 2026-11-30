@@ -66,6 +66,7 @@ function signOut(): void {
             >
                 {{ t('sign-in.layout.change_password') }}
             </Link>
+            <!-- @esoul-slot user-menu -->
             <button
                 type="button"
                 class="block w-full rounded-sm px-2 py-1.5 text-left text-sm hover:bg-accent focus-visible:bg-accent focus-visible:outline-none"

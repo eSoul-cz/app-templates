@@ -6,7 +6,8 @@
         {"layer": "common"},
         {"layer": "laravel/skeleton"},
         {"layer": "laravel/base"},
-        {"layer": "laravel/inertia-vue"}
+        {"layer": "laravel/inertia-vue"},
+        {"layer": "laravel/auth-inertia"}
     ],
     "ci": {"kind": "laravel", "wayfinder": true, "js": "full"}
 }

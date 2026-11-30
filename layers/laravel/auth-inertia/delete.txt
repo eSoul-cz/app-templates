@@ -1,0 +1,4 @@
+# `/` is no longer a public page: it sends a guest to the login and a signed-in user to the dashboard.
+# Tests/Feature/Auth/HomeTest.php and Dashboard.vue take their place.
+resources/js/pages/Welcome.vue
+tests/Feature/WelcomePageTest.php

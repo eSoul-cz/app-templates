@@ -165,6 +165,19 @@ final class AddonApplyTest extends AddonTestCase
         );
     }
 
+    public function test_insert_into_a_vue_template_slot(): void {
+        $this->pulse();
+        $this->put(self::LAYER . '/insert/user-menu/menu.vue', "<Link href=\"/pulse\">Pulse</Link>\n");
+        $project = $this->project(['menu.vue' => "<template>\n    <div>\n        <!-- @esoul-slot user-menu -->\n        <button>Out</button>\n    </div>\n</template>\n"]);
+
+        $this->applyTo('pulse', $project);
+
+        self::assertSame(
+            "<template>\n    <div>\n        <!-- @esoul-addon pulse -->\n        <Link href=\"/pulse\">Pulse</Link>\n        <!-- @esoul-addon-end pulse -->\n        <!-- @esoul-slot user-menu -->\n        <button>Out</button>\n    </div>\n</template>\n",
+            $this->read($project, 'menu.vue'),
+        );
+    }
+
     public function test_two_slots_of_one_file_each_get_the_block_once(): void {
         $this->pulse();
         $this->put(self::LAYER . '/insert/first/app.php', "one();\n");

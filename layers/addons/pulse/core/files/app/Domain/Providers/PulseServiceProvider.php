@@ -11,7 +11,7 @@ use Illuminate\Support\ServiceProvider;
 
 /**
  * Who may open the Pulse dashboard (`/pulse`, see docs/pulse.md). Pulse only allows the local environment by default; this is the
- * `viewPulse` gate of the application: administrators (a true `is_admin` attribute, which the Filament variants have) and the
+ * `viewPulse` gate of the application: administrators (a true `is_admin` attribute, which the Filament variants and `laravel-inertia` have) and the
  * emails in `config('pulse.viewers')` (PULSE_VIEWERS, comma separated). Everyone else, guests included, gets 403.
  */
 final class PulseServiceProvider extends ServiceProvider

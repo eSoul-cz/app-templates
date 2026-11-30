@@ -43,7 +43,7 @@ function signOut(): void {
             type="button"
             :aria-expanded="open"
             :aria-controls="panelId"
-            :aria-label="t('sign-in.layout.user_menu')"
+            :aria-label="`${user.name} (${t('sign-in.layout.user_menu')})`"
             class="inline-flex h-10 items-center gap-2 rounded-md border border-border px-3 text-sm font-medium hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:outline-none"
             @click="open = !open"
         >

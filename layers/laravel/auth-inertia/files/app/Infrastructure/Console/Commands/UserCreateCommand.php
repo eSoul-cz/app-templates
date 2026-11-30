@@ -49,9 +49,16 @@ final class UserCreateCommand extends Command
         }
 
         $name = $this->option('name');
-        $name = is_string($name) && trim($name) !== ''
-            ? trim($name)
-            : text(label: 'Name', required: true, validate: fn (string $value): ?string => mb_strlen($value) > 255 ? 'The name may not be longer than 255 characters.' : null);
+        $name = is_string($name) && trim($name) !== '' ? trim($name) : text(label: 'Name', required: true);
+
+        // The same rule for the option and the prompt, before the password is asked for.
+        $nameErrors = Validator::make(['name' => $name], ['name' => ['required', 'string', 'max:255']])->errors();
+
+        if ($nameErrors->isNotEmpty()) {
+            $this->components->error($nameErrors->first());
+
+            return self::FAILURE;
+        }
 
         $password = password(
             label: 'Password',

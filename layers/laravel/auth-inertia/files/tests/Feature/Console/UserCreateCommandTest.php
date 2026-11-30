@@ -61,6 +61,13 @@ final class UserCreateCommandTest extends TestCase
         $this->assertSame(1, User::query()->count());
     }
 
+    public function test_it_refuses_a_name_longer_than_the_column_before_asking_for_the_password(): void
+    {
+        $this->artisan('user:create', ['email' => 'eva@example.com', '--name' => str_repeat('a', 256)])->assertFailed();
+
+        $this->assertSame(0, User::query()->count());
+    }
+
     public function test_it_refuses_an_invalid_address(): void
     {
         $this->artisan('user:create', ['email' => 'not-an-address', '--name' => 'Eva'])->assertFailed();

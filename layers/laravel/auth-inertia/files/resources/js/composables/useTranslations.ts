@@ -20,7 +20,7 @@ export function translate(translations: Record<string, unknown>, key: string, re
         return key;
     }
 
-    return Object.entries(replacements).reduce((text, [name, replacement]) => text.replaceAll(`:${name}`, String(replacement)), value);
+    return Object.entries(replacements).reduce((text, [name, replacement]) => text.replaceAll(`:${name}`, () => String(replacement)), value);
 }
 
 export function useTranslations() {

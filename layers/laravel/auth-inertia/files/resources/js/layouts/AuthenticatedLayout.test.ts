@@ -25,6 +25,7 @@ describe('AuthenticatedLayout', () => {
         const toggle = page.container.querySelector<HTMLButtonElement>('button[aria-controls]');
 
         expect(toggle?.textContent?.trim()).toBe('Eva Nováková');
+        expect(toggle?.getAttribute('aria-label')).toContain('Eva Nováková');
         expect(toggle?.getAttribute('aria-expanded')).toBe('false');
         expect(page.container.querySelector('[id="' + toggle?.getAttribute('aria-controls') + '"]')).toBeNull();
 

@@ -20,8 +20,11 @@ final class NewPasswordController extends Controller
 {
     public function create(Request $request): Response
     {
+        $email = $request->query('email');
+
         return Inertia::render('auth/ResetPassword', [
-            'email' => $request->string('email')->toString(),
+            // `?email[]=…` is no address: the form opens with an empty one and the reset then fails like any bad link.
+            'email' => is_string($email) ? $email : '',
             'token' => $request->route('token'),
         ]);
     }

@@ -65,6 +65,11 @@ final class PasswordResetLinkRequest extends FormRequest
 
     protected function prepareForValidation(): void
     {
-        $this->merge(['email' => $this->string('email')->trim()->lower()->toString()]);
+        $email = $this->input('email');
+
+        // A non-string value is left for the `string` rule to refuse.
+        if (is_string($email)) {
+            $this->merge(['email' => Str::lower(trim($email))]);
+        }
     }
 }

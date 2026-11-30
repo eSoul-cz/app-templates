@@ -41,6 +41,7 @@ final class PasswordResetTest extends TestCase
     public function test_the_link_request_needs_an_email_address(): void
     {
         $this->post(route('password.email'), ['email' => 'not an address'])->assertSessionHasErrors('email');
+        $this->post(route('password.email'), ['email' => ['eva@example.com']])->assertSessionHasErrors('email');
     }
 
     public function test_the_link_requests_of_one_address_are_throttled_whether_or_not_the_account_exists(): void
@@ -78,6 +79,13 @@ final class PasswordResetTest extends TestCase
         $this->get(route('password.reset', ['token' => 'abc', 'email' => 'eva@example.com']))
             ->assertOk()
             ->assertInertia(fn (AssertableInertia $page) => $page->component('auth/ResetPassword')->where('token', 'abc')->where('email', 'eva@example.com'));
+    }
+
+    public function test_the_reset_page_opens_with_an_empty_address_when_the_query_holds_no_string(): void
+    {
+        $this->get(route('password.reset', ['token' => 'abc', 'email' => ['eva@example.com']]))
+            ->assertOk()
+            ->assertInertia(fn (AssertableInertia $page) => $page->component('auth/ResetPassword')->where('email', ''));
     }
 
     public function test_a_valid_link_sets_the_password_clears_the_forced_change_and_does_not_sign_in(): void

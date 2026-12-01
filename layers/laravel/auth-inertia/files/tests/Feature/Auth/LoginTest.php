@@ -8,6 +8,7 @@ use App\Infrastructure\Models\User;
 use Illuminate\Auth\Events\Lockout;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia;
 use Tests\TestCase;
 
@@ -75,7 +76,8 @@ final class LoginTest extends TestCase
         $this->post(route('login'), ['email' => $user->email, 'password' => 'password'])
             ->assertSessionHasErrors('email');
         $this->assertGuest();
-        $this->assertStringContainsString('Too many sign-in attempts', session('errors')->first('email'));
+        // The lock message in the locale the request ran in (an application with a locale middleware, the `i18n` addon, answers in its own).
+        $this->assertStringStartsWith(Str::before(__('sign-in.throttle'), ':seconds'), session('errors')->first('email'));
         Event::assertDispatched(Lockout::class);
 
         // Another address is not locked by the attempts of this one.
@@ -116,7 +118,8 @@ final class LoginTest extends TestCase
         $this->flushSession();
         $this->post(route('login'), ['email' => $user->email, 'password' => 'password'])->assertSessionHasErrors('email');
         $this->assertGuest();
-        $this->assertStringContainsString('Too many sign-in attempts', session('errors')->first('email'));
+        // The lock message in the locale the request ran in (an application with a locale middleware, the `i18n` addon, answers in its own).
+        $this->assertStringStartsWith(Str::before(__('sign-in.throttle'), ':seconds'), session('errors')->first('email'));
     }
 
     public function test_an_email_that_is_not_a_string_is_a_validation_error(): void

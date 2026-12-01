@@ -1,0 +1,10 @@
+{
+    "dependencies": {
+        "dompurify": "^3.5.0",
+        "lsr-text-catalog": "^0.2.0",
+        "vue3-gettext": "^4.0.1"
+    },
+    "devDependencies": {
+        "jsdom": "^31.0.1"
+    }
+}

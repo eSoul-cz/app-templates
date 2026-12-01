@@ -1,0 +1,3 @@
+{
+    "description": "Internationalisation on the LSR text catalog, Vue side: lsr-text-catalog, vue3-gettext and dompurify; resources/js/i18n (the runtime and compiled facades, the typed locale map read from lang/locales.json, the DOMPurify sanitizer with the allow-list of the PHP one, the follower that keeps the catalog, <html lang> and the hreflang links on the locale the backend answers in), composables/useLocale.ts (switchLocale posts to /locale), the textCatalog Vite plugin (`vite-imports`, `vite-plugins` slots), the catalog bootstrap in the Inertia entry (`app-imports`, `app-bootstrap`, `vue-plugins` slots) and Vitest tests of the facade and the follower; the generated catalog is build output."
+}

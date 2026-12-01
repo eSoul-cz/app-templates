@@ -4,6 +4,7 @@ import vue from '@vitejs/plugin-vue';
 import path from 'path';
 import { defineConfig } from 'vite';
 import vueDevTools from 'vite-plugin-vue-devtools';
+// @esoul-slot vite-imports
 
 export default defineConfig({
     root: './',
@@ -23,6 +24,7 @@ export default defineConfig({
         }),
         tailwindcss(),
         vueDevTools(),
+        // @esoul-slot vite-plugins
         vue({
             template: {
                 transformAssetUrls: {

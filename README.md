@@ -256,6 +256,14 @@ Slots are never placed in `laravel/skeleton` files, which `skeleton:sync` replac
 | `user-menu` | `resources/js/components/sign-in/UserMenu.vue` (inside the account menu, before the sign-out button; an inserted line is a menu entry) | `<!-- @esoul-slot user-menu -->` | `laravel/auth-inertia` |
 | `pipeline-options` | `Jenkinsfile` (last line inside the pipeline call's argument list) | `// @esoul-slot pipeline-options` | `laravel/base`, `laravel/inertia-vue`, `lsr/base`, `astro/static`, `astro/ssr`, `astro/cms-client` |
 | `supervisor-programs` | `docker/production/Dockerfile` (after the Supervisor `COPY` lines) | `# @esoul-slot supervisor-programs` | `laravel/base` |
+| `vite-imports` | `vite.config.ts` (after the last import) | `// @esoul-slot vite-imports` | `laravel/inertia-vue`, `lsr/base` |
+| `vite-plugins` | `vite.config.ts` (inside the `plugins` array, before `vue(...)`: a plugin that transforms files for Vue goes first) | `// @esoul-slot vite-plugins` | `laravel/inertia-vue`, `lsr/base` |
+| `app-imports` | `resources/js/app.ts` (after the last import) | `// @esoul-slot app-imports` | `laravel/inertia-vue` |
+| `app-bootstrap` | `resources/js/app.ts` (top level, before `createInertiaApp(...)`; top-level `await` works, the Vite 8 build target allows it) | `// @esoul-slot app-bootstrap` | `laravel/inertia-vue` |
+| `vue-plugins` | `resources/js/app.ts` (inside `setup`, after `createApp(...).use(plugin)`, before the mount; statements that use `app`) | `// @esoul-slot vue-plugins` | `laravel/inertia-vue` |
+| `inertia-shared-props` | `app/Infrastructure/Http/Middleware/HandleInertiaRequests.php` (last line inside the array `share()` returns) | `// @esoul-slot inertia-shared-props` | `laravel/inertia-vue`, `laravel/auth-inertia` |
+| `web-middleware` | `bootstrap/app.php` (first entry of the `$middleware->web(append: [...])` list, before `HandleInertiaRequests::class`; in `laravel/base` the list holds only the slot) | `// @esoul-slot web-middleware` | `laravel/base`, `laravel/inertia-vue`, `laravel/auth-inertia` |
+| `php-build` | `docker/production/Dockerfile` (`php_builder` stage, after the `RUN` that generates the Wayfinder/Filament files and the Laravel caches; an addon inserts `RUN ...` lines) | `# @esoul-slot php-build` | `laravel/base` |
 | `php-locations` | `docker/nginx.example` (in the active server, the one of the backend, after the PHP `location`; **not** in the commented path layout) | `# @esoul-slot php-locations` | `astro-cms/root` |
 | `addons` | `README.md` (the `## Addons` section) | `<!-- @esoul-slot addons -->` | `laravel/base`, `lsr/base`, `astro/static`, `astro/ssr`, `astro/cms-client`, `astro-cms/root` (every layer that ships `files/README.md`) |
 
@@ -279,7 +287,8 @@ The marker lines take the slot line's text around the slot: its indentation and 
 scanning upward from the slot line to the previous slot line (or the file start) finds a line with `@esoul-addon <name>`; the report says "skipped, block
 exists". The scan walks through whole addon blocks, so a slot line the addon inserted (inside its markers) is not the previous slot.
 Inserted PHP uses fully qualified names (`\X\Y::class,`, `use \X\Trait;`), so no slot is needed for imports: the builder formats the PHP files an
-insert went into (see "Formatting inserted PHP"), and Pint moves the names into imports outside the markers.
+insert went into (see "Formatting inserted PHP"), and Pint moves the names into imports outside the markers. TypeScript has no such step, so `vite-imports`
+and `app-imports` are import slots: nothing turns a qualified name into an import there, and the builder does not format TypeScript.
 
 ### Applying
 
@@ -564,7 +573,7 @@ project's; the skill resolves conflicts with them, it does not overwrite them.
   - Inertia SSR is off (`INERTIA_SSR_ENABLED=false` in `.env.example` and `phpunit.xml`); there is no `ssr.ts`. Tests call `withoutVite()` (TestCase
     override) because PHP tests run before the asset build. Root view uses the `@inertia` / `@inertiaHead` directives (Inertia 3.7).
   - Production image: Supervisor runs php-fpm, queue worker and scheduler as in vono-iis (no `queue:work <connection>` argument, no seeders); the Node
-    stage does not need PHP (`WAYFINDER_TYPES_PREGENERATED=true`, generated files come from the PHP stage); `pnpm install --frozen-lockfile`
+    stage does not need PHP (`PHP_ARTIFACTS_PREGENERATED=true` says the PHP stage generated every file a Vite plugin would call PHP for, e.g. the Wayfinder files); `pnpm install --frozen-lockfile`
     requires a committed `pnpm-lock.yaml`. The image was built and smoke-tested (supervisor + php-fpm RUNNING, healthcheck OK) for `laravel-inertia`
     only, from a build dir that already had lock files; the dev compose stack was not started.
   - Dev compose runs MariaDB `12.3` and overrides `DB_*` for the `laravel` service only; the dev image runs php-fpm, queue, scheduler and Vite as the

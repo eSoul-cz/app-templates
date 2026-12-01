@@ -43,6 +43,7 @@ final class HandleInertiaRequests extends Middleware
             'translations' => [
                 'sign-in' => trans('sign-in.ui'),
             ],
+            // @esoul-slot inertia-shared-props
         ];
     }
 }

@@ -15,6 +15,8 @@ final readonly class Addon
      * @param string                      $layerRoot directory that holds the layers (`<repo>/layers` or `<addon>/layers`)
      * @param string|null                 $source    URL or path an external addon was loaded from; null for an addon of this repository
      * @param string|null                 $commit    commit of the external addon's repository when it is a git checkout
+     * @param list<string>                $prepareCommands `ci.extraPrepareCommands`: commands the CI runs in a project with the addon
+     *                                                     after its prepare commands (the compiles the addon adds to the Jenkinsfile)
      */
     public function __construct(
         public string $name,
@@ -24,6 +26,7 @@ final readonly class Addon
         public string $layerRoot,
         public ?string $source = null,
         public ?string $commit = null,
+        public array $prepareCommands = [],
     ) {
     }
 

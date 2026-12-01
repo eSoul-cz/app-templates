@@ -38,6 +38,18 @@ final class AddonsCommandTest extends AddonTestCase
         );
     }
 
+    public function test_json_carries_the_ci_of_an_addon_that_has_one(): void {
+        $this->put('layers/addons/pulse/core/files/a.txt', 'a');
+        $this->manifest('pulse', extra: ['ci' => ['extraPrepareCommands' => ['php artisan pulse:compile']]]);
+
+        $tester = $this->runCommand(['--json' => true]);
+
+        self::assertSame(
+            [['name' => 'pulse', 'description' => 'Demo addon.', 'variants' => ['demo'], 'ci' => ['extraPrepareCommands' => ['php artisan pulse:compile']]]],
+            json_decode($tester->getDisplay(), true, 512, JSON_THROW_ON_ERROR),
+        );
+    }
+
     public function test_json_is_an_empty_list_without_addons(): void {
         $tester = $this->runCommand(['--json' => true]);
 

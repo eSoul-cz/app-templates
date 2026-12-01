@@ -90,14 +90,16 @@ def publishVariants() {
                 // Each addon of this repository alone (combinations are not checked) on every variant it declares that is published
                 // (ADR-0005, Decision 8): the variant is built with the addon (`build --addon`) and gets the checks of its `kind`. A failure
                 // here blocks `Publish variants` exactly like a failing variant does. `bin/templates addons --json` lists the addons and
-                // their variants, so a new addon needs no change to this file.
+                // their variants, so a new addon needs no change to this file. The `ci` of an addon (`extraPrepareCommands`: the
+                // compiles it adds to the project's Jenkinsfile) goes to the checks of each of its variants.
                 List<Map> addonChecks = []
                 stage('Addons: list') {
                     String listing = runCommandInTest(image: phpImage, command: 'php bin/templates addons --json', returnStdout: true)
                     for (def addon : readJSON(text: listing)) {
                         for (def declared : addon.variants) {
                             if (publishable.containsKey(declared.toString())) {
-                                addonChecks << [addon: addon.name.toString(), variant: declared.toString()]
+                                List prepare = addon.ci == null ? [] : addon.ci.extraPrepareCommands.collect { it.toString() }
+                                addonChecks << [addon: addon.name.toString(), variant: declared.toString(), checks: prepare ? [extraPrepareCommands: prepare] : [:]]
                             }
                         }
                     }
@@ -108,7 +110,7 @@ def publishVariants() {
                     Map variant = publishable[name]
                     stage("Check ${name} + ${addon}") {
                         runCommandInTest(image: phpImage, command: "php bin/templates build ${name} --addon=${addon} --out=${checks} --commit=${sourceCommit}".toString())
-                        templateVariantChecks(variant + checkImages + [directory: "${checks}/${name}".toString()])
+                        templateVariantChecks(variant + checkImages + addonCheck.checks + [directory: "${checks}/${name}".toString()])
                     }
                 }
 

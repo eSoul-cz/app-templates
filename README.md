@@ -208,6 +208,10 @@ The addons of this repository: Laravel Pulse (`addons/pulse.json`, layers `layer
 - `variants` (required, non-empty): each supported variant (it must exist) mapped to a non-empty, ordered list of layers (it must exist under
   `layers/`; by convention `layers/addons/<name>/<part>`). A part that belongs to one variant only is a layer that only that variant's list names.
 - `steps` (optional): manual steps, printed after applying.
+- `ci` (optional): `{"extraPrepareCommands": [...]}`, commands the CI of this repository (and `templateAddonPipeline` for an external addon) runs
+  in a variant built with the addon after its prepare commands and before the PHP checks (`laravel` and `lsr` variants): what the addon adds to the
+  project's `extraPrepareCommands` in the Jenkinsfile, such as a compile whose output the tests and the JS build read. No double quote, dollar sign or
+  backtick.
 - `description` is a string; any other key is an error. Addons do not declare relations to other addons.
 
 An **external addon** (private or third-party) is a directory or git repository with `addon.json` (the same schema) and `layers/` at its root. Its

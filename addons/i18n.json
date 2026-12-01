@@ -13,5 +13,8 @@
         "Set TRANSLATIONS_DRIVER in the stack's environment only to switch to the php driver (threaded runtime, no ext-gettext); the default is native",
         "Rebuild the release image: the native driver needs the php-fpm-laravel base with ext-gettext",
         "Read docs/i18n.md"
-    ]
+    ],
+    "ci": {
+        "extraPrepareCommands": ["php artisan translations:compile", "php artisan texts:cache:compile"]
+    }
 }

@@ -27,7 +27,7 @@ final class AddonsCommand extends Command
             'json',
             null,
             InputOption::VALUE_NONE,
-            'Print a JSON list of {"name", "description", "variants": [variant, ...]} instead of a table (the CI reads it)',
+            'Print a JSON list of {"name", "description", "variants": [variant, ...], "ci"?: {"extraPrepareCommands": [...]}} instead of a table (the CI reads it)',
         );
     }
 
@@ -36,11 +36,15 @@ final class AddonsCommand extends Command
         $loader = new AddonLoader(new Catalog($this->root));
 
         try {
-            /** @var list<array{name: string, description: string, variants: list<string>}> $addons */
+            /** @var list<array{name: string, description: string, variants: list<string>, ci?: array{extraPrepareCommands: list<string>}}> $addons */
             $addons = [];
             foreach ($loader->names() as $name) {
                 $addon = $loader->inRepository($name);
-                $addons[] = ['name' => $addon->name, 'description' => $addon->description, 'variants' => array_keys($addon->variants)];
+                $entry = ['name' => $addon->name, 'description' => $addon->description, 'variants' => array_keys($addon->variants)];
+                if ($addon->prepareCommands !== []) {
+                    $entry['ci'] = ['extraPrepareCommands' => $addon->prepareCommands];
+                }
+                $addons[] = $entry;
             }
         } catch (TemplateException $exception) {
             $io->error($exception->getMessage());

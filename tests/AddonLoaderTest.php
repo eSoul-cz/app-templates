@@ -7,6 +7,7 @@ namespace ESoul\AppTemplates\Tests;
 use ESoul\AppTemplates\AddonLoader;
 use ESoul\AppTemplates\Catalog;
 use ESoul\AppTemplates\TemplateException;
+use PHPUnit\Framework\Attributes\DataProvider;
 
 final class AddonLoaderTest extends AddonTestCase
 {
@@ -33,6 +34,31 @@ final class AddonLoaderTest extends AddonTestCase
 
         $this->expectException(TemplateException::class);
         $this->expectExceptionMessageContaining('unknown key "requires"');
+        $this->load('pulse');
+    }
+
+    public function test_ci_holds_the_extra_prepare_commands(): void {
+        $this->manifest('pulse', extra: ['ci' => ['extraPrepareCommands' => ['php artisan pulse:compile']]]);
+        $this->put('layers/addons/pulse/core/files/a.txt', 'a');
+
+        self::assertSame(['php artisan pulse:compile'], new AddonLoader(new Catalog($this->root))->load('pulse')->prepareCommands);
+    }
+
+    /** @return iterable<string, array{mixed, string}> */
+    public static function invalidCi(): iterable {
+        yield 'other key' => [['extra' => ['ls']], '"ci" must be an object with only the key "extraPrepareCommands"'];
+        yield 'a list' => [['ls'], '"ci" must be an object with only the key "extraPrepareCommands"'];
+        yield 'not a list of strings' => [['extraPrepareCommands' => [3]], '"ci.extraPrepareCommands" must be a list of non-empty strings'];
+        yield 'a dollar sign' => [['extraPrepareCommands' => ['echo $HOME']], '"ci.extraPrepareCommands" must not hold a double quote, a dollar sign or a backtick'];
+    }
+
+    #[DataProvider('invalidCi')]
+    public function test_invalid_ci_is_an_error(mixed $ci, string $message): void {
+        $this->manifest('pulse', extra: ['ci' => $ci]);
+        $this->put('layers/addons/pulse/core/files/a.txt', 'a');
+
+        $this->expectException(TemplateException::class);
+        $this->expectExceptionMessageContaining($message);
         $this->load('pulse');
     }
 

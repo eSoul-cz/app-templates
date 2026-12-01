@@ -17,7 +17,7 @@ final class AddonLoader
 {
     public const string EXTERNAL_MANIFEST = 'addon.json';
 
-    private const array MANIFEST_KEYS = ['name', 'description', 'variants', 'steps'];
+    private const array MANIFEST_KEYS = ['name', 'description', 'variants', 'steps', 'ci'];
 
     /** @var list<string> */
     private array $temporary = [];
@@ -164,7 +164,7 @@ final class AddonLoader
             $steps[] = $step;
         }
 
-        $addon = new Addon($name, $description, $this->variants($data, $file, $layerRoot), $steps, $layerRoot, $source, $commit);
+        $addon = new Addon($name, $description, $this->variants($data, $file, $layerRoot), $steps, $layerRoot, $source, $commit, self::prepareCommands($data, $file));
         $this->validateLayers($addon);
 
         return $addon;
@@ -271,6 +271,31 @@ final class AddonLoader
         }
 
         return $value;
+    }
+
+    /**
+     * `ci`: an object with only `extraPrepareCommands`, the commands that `templateVariantChecks` runs after the prepare commands of a variant
+     * built with the addon. They end up in `/bin/sh -c "<command>"`, so no double quote, dollar sign or backtick.
+     *
+     * @return list<string>
+     */
+    private static function prepareCommands(stdClass $data, string $file): array {
+        if ( ! property_exists($data, 'ci')) {
+            return [];
+        }
+        $ci = $data->ci;
+        if ( ! $ci instanceof stdClass || array_keys(get_object_vars($ci)) !== ['extraPrepareCommands']) {
+            throw new TemplateException(sprintf('%s: "ci" must be an object with only the key "extraPrepareCommands".', $file));
+        }
+
+        $commands = self::list($ci->extraPrepareCommands, $file, 'ci.extraPrepareCommands');
+        foreach ($commands as $command) {
+            if (strpbrk($command, '"$`') !== false) {
+                throw new TemplateException(sprintf('%s: "ci.extraPrepareCommands" must not hold a double quote, a dollar sign or a backtick: %s', $file, $command));
+            }
+        }
+
+        return $commands;
     }
 
     /** @return list<string> */

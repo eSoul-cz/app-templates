@@ -1,0 +1,5 @@
+# vue3-gettext 4.0.1 asks for glob ^13, which carries GHSA-qxr8-q827-836c and, through minimatch, GHSA-g3hv-75wg-m249 and
+# GHSA-c859-jr93-m5j4. Only its extraction CLI uses glob, and the project never runs it (lsr/text-catalog writes the catalog),
+# so glob 14 replaces it. Remove once a vue3-gettext release depends on glob >=14.0.6. Review 2026-12-23.
+overrides:
+    'vue3-gettext>glob': ^14.0.7

@@ -186,7 +186,8 @@ about `composer.json`, `package.json`, `.gitignore`, `.env.example`, ... goes th
 An **addon** is an optional capability a project takes on top of its variant, when it is created or later (Laravel Pulse, a connector,
 Socialite, ...). A variant is a fixed list of layers; an addon is a list of layers per variant that **only add** to the project, so applying
 it to a project that has changed the template's files keeps the project's changes. Design: [ADR-0005](https://github.com/eSoul-cz/esoul-infrastructure/blob/main/docs/adr/0005-template-addons.md).
-The first addon is Laravel Pulse (`addons/pulse.json`, layers `layers/addons/pulse/{core,filament,nginx}`).
+The addons of this repository: Laravel Pulse (`addons/pulse.json`, layers `layers/addons/pulse/{core,filament,nginx}`) and internationalisation (`addons/i18n.json`, layers
+`layers/addons/i18n/{core,vue}`, for `laravel-inertia`, `laravel-inertia-filament` and `laravel-lunar`).
 
 ### Manifest
 
@@ -502,6 +503,17 @@ project's; the skill resolves conflicts with them, it does not overwrite them.
   Pulse's own path so that `PULSE_PATH=admin/pulse` does not collide) and its test. `nginx` (`astro-cms` only) adds the `/pulse` location to the backend server. The provider
   line is a fully qualified `::class` reference that Pint turns into an import (see "Formatting inserted PHP"). In the CMS path layout (`CMS_ADMIN_PATH_MODE=true`, the cookie only
   reaches `/admin`) the backend sets `PULSE_PATH=admin/pulse`.
+- i18n addon (`addons/i18n.json`, ADR-0007): `core` requires `lsr/text-catalog ^0.4`, `lsr/translations ^0.2` and `symfony/html-sanitizer`, ships `lang/locales.json` (the one locale list, Czech
+  for source and default) read by the published `config/text-catalog.php` and `config/lsr-translations.php` (driver `TRANSLATIONS_DRIVER`, the `laravel` gettext domain on) through the framework-free
+  `App\Domain\Localization\SupportedLocales`, the starter NEON copy, the Czech `laravel.po` (seeded from laravel-lang once, the package itself is not a dependency), the `Route::localized()` and
+  `URL::localizedRoute()` macros (`LocalizationServiceProvider`; the default locale unprefixed with the plain route names, every other locale under its segment with `<segment>.` names, the locale in the
+  `locale` route action; prefixed locales are registered first), the `SetLocale` middleware (`web-middleware` slot: the locale of the route, else the session choice, else the default; the only redirect
+  is the localized `/`; `Content-Language` on the answer), `LocaleController` (`routes` slot), the shared `locale` prop with hreflang alternates (`inertia-shared-props` slot), the HTML sanitizer, `docs/i18n.md`,
+  the feature tests with a fixture catalog compiled into a temporary directory (the rendering tests run both drivers), and the `texts:cache:compile` / `translations:compile` steps in the image (`php-build`)
+  and in `extraPrepareCommands` (`pipeline-options`). `merge/pint.json` excludes `lang/gettext` (the generated PHP catalogs). `vue` adds the packages (`jsdom` for the DOMPurify test), `resources/js/i18n`,
+  `useLocale()`, the `textCatalog` Vite plugin (`vite-imports`, `vite-plugins`; runtime mode for `--mode development`, compiled otherwise, because the `vite.config.ts` callback only destructures `mode`) and the
+  catalog bootstrap in `resources/js/app.ts` (`app-imports`, `app-bootstrap`, `vue-plugins`): the first page's locale is read from the `<script data-page="app">` Inertia embeds, and a wrapped HTTP client
+  switches the catalog on a page visit whose answer says another locale, before Inertia renders it. The root view has no slot, so the hreflang links are set by the client (docs/i18n.md has the Blade snippet).
 - A layer directory is valid even when empty or without `layer.json`; only a missing directory is an "unknown layer". No schema
   validation of `layer.json`.
 - Glob matching is a small own implementation (no braces, no negation). `delete.txt` globs apply to the target relative to `into`.

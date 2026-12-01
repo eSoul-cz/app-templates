@@ -1,0 +1,1 @@
+- [Internationalisation](docs/i18n.md): the text catalog (NEON copy, gettext PO translations), the locale in the URL and the language switch.

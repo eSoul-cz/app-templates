@@ -26,6 +26,34 @@ Migration: what an existing project must do (or "none").
 
 ## Unreleased
 
+### 2026-12-01: Render guidelines 0.9.0
+
+Affects: `laravel-inertia`, `laravel-inertia-filament`, `laravel-filament`, `laravel-cms`, `laravel-lunar`, `lsr-inertia`, `astro-cms` / layers `laravel/base`, `lsr/base`, `astro-cms/root`
+
+`esoul-cz/guidelines` is required at `^0.9` (it was `^0.8`) by the three layers that ship a framework `composer.json` and by the builder, and the repository's own `esoul-guidelines.lock` is rendered with it. 0.9.0 adds the
+guideline layer `package/i18n` (internationalisation), which the `i18n` addon selects, so the version is required before taking that addon. The variants themselves keep the same layers.
+
+Migration: raise `esoul-cz/guidelines` to `^0.9` and run `composer update esoul-cz/guidelines -W` (it re-renders `docs/project_guidelines/` through `esoul-guidelines sync`). Required before `addon:apply i18n`.
+
+### 2026-12-01: Add the `i18n` addon
+
+Affects: addon `i18n` / layers `addons/i18n/core`, `addons/i18n/vue`; `laravel-inertia` / layer `laravel/auth-inertia` (a test only)
+
+Internationalisation on the LSR text catalog (ADR-0007) for `laravel-inertia`, `laravel-inertia-filament` and `laravel-lunar`: NEON copy with typed keys, gettext PO translations, the same strings in Blade, PHP and Vue,
+and a build that fails on an incomplete translation. `core` adds `lsr/text-catalog ^0.4`, `lsr/translations ^0.2` and `symfony/html-sanitizer`; `lang/locales.json` (the one list of locales, Czech for source and default)
+read by the published `config/text-catalog.php` and `config/lsr-translations.php`; the `TRANSLATIONS_DRIVER` key (`native` or `php`); starter copy; the Czech PO of Laravel's own messages (`lsr-translations.laravel`);
+`Route::localized()` (the default locale unprefixed, every other locale under its URL segment, per-locale route names) and `URL::localizedRoute()`; the `SetLocale` middleware, `POST /locale`, the shared `locale` prop with
+`hreflang` alternates; the HTML sanitizer; `texts:cache:compile` and `translations:compile` in the production image and in the pipeline's prepare step; `docs/i18n.md`; feature tests (both drivers). `vue` adds
+`lsr-text-catalog`, `vue3-gettext` and `dompurify`, `resources/js/i18n`, `useLocale()`, the `textCatalog` Vite plugin and the catalog bootstrap in the Inertia entry. Needs the slots of the entry "eight new slots for the `i18n`
+addon" below, and `esoul-cz/guidelines` with the layer `package/i18n`.
+
+An application with the addon answers in the default locale (Czech), also on the routes it does not wrap in `Route::localized()`, so a test that asserts English text of the sign-in fails. The sign-in lock tests of
+`laravel/auth-inertia` compare with the message of the locale the request ran in now.
+
+Migration: none: only projects that take the addon, from an `app-templates` checkout: `bin/templates addon:apply i18n <project>`, then the steps it prints (compile the catalog and commit the PO files, wrap the routes in
+`Route::localized()`, rebuild the image). A project with the sign-in tests of an earlier template changes the two assertions of `tests/Feature/Auth/LoginTest.php` that match `Too many sign-in attempts` to
+`$this->assertStringStartsWith(Str::before(__('sign-in.throttle'), ':seconds'), session('errors')->first('email'))` before taking the addon.
+
 ### 2026-12-01: eight new slots for the `i18n` addon, and the flag `PHP_ARTIFACTS_PREGENERATED` replaces `WAYFINDER_TYPES_PREGENERATED`
 
 Affects: `laravel-inertia`, `laravel-inertia-filament`, `laravel-lunar` / layers `laravel/base`, `laravel/inertia-vue`, `laravel/auth-inertia`; `lsr-inertia` / layer `lsr/base`; `laravel-filament` and `laravel-cms` get the slots of `laravel/base` only. New slots (README, "Slots and markers"): slot `vite-imports` and slot `vite-plugins` (`vite.config.ts`; `laravel/inertia-vue`, `lsr/base`), slot `app-imports`, slot `app-bootstrap` and slot `vue-plugins` (`resources/js/app.ts`; `laravel/inertia-vue`), slot `inertia-shared-props` (`app/Infrastructure/Http/Middleware/HandleInertiaRequests.php`; `laravel/inertia-vue`, `laravel/auth-inertia`), slot `web-middleware` (`bootstrap/app.php`; `laravel/base`, `laravel/inertia-vue`, `laravel/auth-inertia`) and slot `php-build` (`docker/production/Dockerfile`; `laravel/base`). No slot is moved or removed. The flag is renamed in `laravel/inertia-vue` (`vite.config.ts`) and `laravel/base` (`docker/production/Dockerfile`, `Jenkinsfile`).

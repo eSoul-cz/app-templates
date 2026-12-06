@@ -14,6 +14,11 @@
         "laravel/pint": "^1.27",
         "phpunit/phpunit": "^13.2"
     },
+    "autoload": {
+        "files": [
+            "bootstrap/telemetry.php"
+        ]
+    },
     "scripts": {
         "setup": "@setup:steps",
         "setup:steps": [

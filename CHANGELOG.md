@@ -26,6 +26,14 @@ Migration: what an existing project must do (or "none").
 
 ## Unreleased
 
+### 2026-12-06: Delta metrics with a `service.instance.id` slot per PHP process
+
+Affects: every Laravel variant / `laravel/base` (`app/Infrastructure/Telemetry/ServiceInstanceSlot.php`, `bootstrap/telemetry.php`, `composer.json` `autoload.files`, `.env.example`, `README.md`, `tests/Unit/Infrastructure/Telemetry`)
+
+Metrics leave with delta temporality, and each PHP process (a php-fpm request, an artisan command, the scheduler, a queue worker) reports `service.instance.id=<instance>-<slot>`: the lowest slot no other process of the container holds, an `flock()` taken at Composer's autoload and held until the request or the process ends. Processes that shared the container's instance wrote one stream, and the collector's `deltatocumulative` dropped the points of two exports that arrived swapped. `.env.example` adds `OTEL_EXPORTER_OTLP_METRICS_TEMPORALITY_PREFERENCE=delta` and `OTEL_PHP_DETECTORS=env,host,sdk,composer`; nothing changes while `OTEL_PHP_AUTOLOAD_ENABLED` is false.
+
+Migration: copy `ServiceInstanceSlot.php`, `bootstrap/telemetry.php` and the test, add `"files": ["bootstrap/telemetry.php"]` to `autoload` in `composer.json` and run `composer dump-autoload`. A project that exports metrics sets the two variables in `.env.example` and in the stack's environment, keeps `OTEL_PHP_EXPERIMENTAL_AUTO_ROOT_SPAN` off, and sums its Prometheus queries over `instance` (each container now has one `instance` per slot, `<host>-0`, `<host>-1`, …). Update the README section "OpenTelemetry".
+
 ### 2026-12-01: Add the `i18n` addon
 
 Affects: addon `i18n` / layers `addons/i18n/core`, `addons/i18n/vue`; `laravel-inertia` / layer `laravel/auth-inertia` (a test only)

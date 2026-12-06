@@ -26,3 +26,15 @@ Design points:
 ## pnpm hardening
 
 `pnpm-workspace.yaml` has `minimumReleaseAge: 1440`, an empty `allowBuilds` (a clean install of every variant reports no ignored build script) and an empty `auditConfig.ignoreGhsas` (`pnpm audit` is clean; an entry needs a reason and a review date). `.npmrc` stays because the production Dockerfile copies it, but carries no settings: pnpm 12 reads only auth, registry, TLS, proxy and `local-address` from it.
+
+## OpenTelemetry instance slots
+
+Delta metrics need one writer per stream at a time: the collector's `deltatocumulative` (eSoul-cz/otel, `docs/delta-temporality.md`) drops a point that is not later than its stream's last one, and the php-fpm workers, the scheduler and its commands of one container used to share `service.instance.id` (the host name), so two exports a few milliseconds apart arrived swapped (slevomat-middleware, December 2026: about 0.15 % of the points dropped, counters 0.3 to 3.8 % under the database).
+
+`App\Infrastructure\Telemetry\ServiceInstanceSlot` gives each process `<instance>-<slot>`: the lowest slot whose lock file in `sys_get_temp_dir()` it can `flock()`. `bootstrap/telemetry.php` runs it from Composer's `autoload.files`, after the OpenTelemetry packages register (lazily) and before the SDK builds its resource and meter provider, whose creation is the start of the first delta. The lock lives in a static property, which php-fpm frees after the shutdown functions (the SDK's export) and the kernel frees when a process dies, killed or not; the file is opened close-on-exec, so a command the process starts takes a slot of its own. A started process inherits the attributes without the slot through `OTEL_RESOURCE_ATTRIBUTES_WITHOUT_SLOT`, so the slots do not nest.
+
+Rejected:
+
+- **The process id** (`<host>-<pid>`) or the SDK's `service_instance` detector (a UUID, regenerated with every php-fpm request): a new series for every process or request. Each scheduled command runs in a process of its own, and a series with one sample adds nothing to `increase()`; php-fpm's `pm = dynamic` churns children as well.
+- **Aggregating per container before `deltatocumulative`**: that processor is the aggregation, and nothing in the collector reorders points or sums cumulative streams of several processes into one.
+- **Serialising the exports of a container behind one lock**: every worker would wait for the slowest export, and a collector timeout would block the pool.

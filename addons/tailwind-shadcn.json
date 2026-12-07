@@ -8,6 +8,7 @@
         "laravel-inertia": [
             "addons/tailwind-shadcn/core",
             "addons/tailwind-shadcn/vue",
+            "addons/tailwind-shadcn/vue-vite",
             "addons/tailwind-shadcn/vue-auth"
         ],
         "laravel-inertia-filament": [
@@ -18,6 +19,7 @@
         "laravel-lunar": [
             "addons/tailwind-shadcn/core",
             "addons/tailwind-shadcn/vue",
+            "addons/tailwind-shadcn/vue-vite",
             "addons/tailwind-shadcn/vue-welcome"
         ],
         "lsr-inertia": [

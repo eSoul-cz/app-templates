@@ -4,10 +4,10 @@ import vue from '@vitejs/plugin-vue';
 import laravel from 'laravel-vite-plugin';
 import { globSync } from 'node:fs';
 import path from 'path';
-import { defineConfig, loadEnv } from 'vite';
+import { defineConfig, loadEnv, type PluginOption } from 'vite';
 // @esoul-slot vite-imports
 
-export default defineConfig(({ mode }) => {
+export default defineConfig(async ({ mode }) => {
     const env = loadEnv(mode, process.cwd(), '');
     const parsedVitePort = Number(env.VITE_PORT);
     const vitePort = Number.isFinite(parsedVitePort) && parsedVitePort > 0 ? parsedVitePort : 5173;
@@ -15,6 +15,11 @@ export default defineConfig(({ mode }) => {
     const phpArtifactsArePreGenerated = process.env.PHP_ARTIFACTS_PREGENERATED === 'true';
     // A Filament panel theme (`php artisan make:filament-theme`) is a Vite entry of its own; every one that exists is built.
     const filamentThemes = globSync('resources/css/filament/*/theme.css').sort();
+    // The theme of a Filament panel is a Tailwind build of its own: the application's CSS is not Tailwind, so the plugin is loaded only when a theme exists
+    // (the Filament layer installs the packages). The specifier is a variable because the package is not installed in a project without a panel.
+    const tailwindPlugin = '@tailwindcss/vite';
+    const filamentTailwind: PluginOption =
+        filamentThemes.length > 0 ? ((await import(tailwindPlugin)) as { default: () => PluginOption }).default() : null;
 
     return {
         server: {
@@ -37,6 +42,7 @@ export default defineConfig(({ mode }) => {
                 refresh: true,
             }),
             inertia(),
+            filamentTailwind,
             // @esoul-slot vite-plugins
             vue({
                 template: {

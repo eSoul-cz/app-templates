@@ -48,7 +48,8 @@
         --radius-surface: 0.75rem;
 
         /* Type */
-        --font-body: system-ui, sans-serif;
+        /* stylelint-disable-next-line no-unknown-custom-properties -- set by the Font component of astro:assets (fonts in astro.config.mjs) */
+        --font-body: var(--font-source-sans), system-ui, sans-serif;
         --font-heading: var(--font-body);
         --step--1: 0.8rem;
         --step-0: 1rem;

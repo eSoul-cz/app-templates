@@ -8,7 +8,7 @@ const config: StorybookConfig = {
     ],
     framework: {
         name: '@storybook/vue3-vite',
-        // Its own Vite config: the application's one starts Laravel, Wayfinder (PHP) and Tailwind, which Storybook neither needs nor can run.
+        // Its own Vite config: the application's one starts Laravel and Wayfinder (PHP), which Storybook neither needs nor can run.
         options: { builder: { viteConfigPath: '.storybook/vite.config.ts' } },
     },
     core: { disableTelemetry: true },

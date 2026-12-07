@@ -8,28 +8,31 @@ templates (`.esoul/template.json` lists it) wired it in. The rules are in the pr
   `@esoul-cz/ui/stylelint`, `@esoul-cz/ui/eslint/vue`, `@esoul-cz/ui/eslint/astro` and `@esoul-cz/ui/stories/*`. Nothing else of it is imported.
 - This project owns its tokens (`tokens.css`), its composites (components composed from kit components) and the stories of those.
 
-## What the addon did
+## What the addon gives a project
 
-An addon only adds ([ADR-0005](https://github.com/eSoul-cz/esoul-infrastructure/blob/master/docs/adr/0005-template-addons.md)), so the project still has what the template shipped before:
-Tailwind, the shadcn-vue primitives and the `cn()` helper. Removing them is the migration below.
+The template of a new project has this addon as its default: `.esoul/template.json` lists it, and nothing else styles the application (no Tailwind, no shadcn-vue). A project that began on the earlier
+Tailwind baseline has the addon `tailwind-shadcn` instead; the two exclude each other, and [Migration](#migration-from-tailwind-shadcn) moves a project from one to the other.
 
 | What | Laravel (Inertia, Vue) | LSR | Astro |
 | --- | --- | --- | --- |
 | Token file | `resources/css/tokens.css` | `assets/css/tokens.css` | `src/styles/tokens.css` |
-| CSS entry | `resources/css/app.css` | `assets/css/app.css` (today `tailwind.css`) | `src/styles/global.css` |
-| Design-system entry | `@/design-system` (`resources/js/design-system/index.ts`) | `@/design-system` (`assets/js/design-system/index.ts`) | `src/components/ui/index.ts` |
+| CSS entry | `resources/css/app.css` | `assets/css/app.css` | `src/styles/global.css` |
+| Design-system entry | `@/design-system` (`resources/js/design-system/index.ts`) | `@/design-system` (`assets/js/design-system/index.ts`) | `src/components/ui/index.ts` (and `vue.ts` for Vue islands) |
 | Project composites | `resources/js/design-system/` | `assets/js/design-system/` | `src/components/ui/` |
 | Stories | beside each composite (`*.stories.ts`) | the same | the same |
 
-Added by the addon:
+What it adds:
 
-- the dependency `@esoul-cz/ui` (`~0.1.0`: below 1.0 a minor version may break, so the range stays in one minor) and, as dev dependencies, Storybook, `stylelint` and `postcss-html` (stylelint reads `<style>` blocks of `.vue` and `.astro` files with it); the Astro variants also get `@astrojs/vue` and `vue`, because the kit's Vue components render as islands (`astro-static` registers the integration in `astro.config.mjs`);
+- the dependency `@esoul-cz/ui` (`~0.1.0`: below 1.0 a minor version may break, so the range stays in one minor) and, as dev dependencies, Storybook, `stylelint` and `postcss-html` (stylelint reads `<style>` blocks of `.vue` and `.astro` files with it); the Astro variants also get `@astrojs/vue` and `vue`, because the kit's Vue components (the form fields) render as islands (`astro-static` registers the integration in `astro.config.mjs`);
 - the scripts `stylelint`, `storybook` and `storybook:build`;
 - `.storybook/` (`main.ts`, `preview.ts`; the Laravel and LSR variants also have `vite.config.ts`, a Vite config of its own for Storybook), which loads the stories of the project and the kit's (`@esoul-cz/ui/stories`);
 - `stylelint.config.mjs` (the kit's preset; the kit's `contract.css` and the project's `tokens.css` are its reference files, so a `var(--x)` without a definition is an error);
-- the token file with the contract's neutral values: **placeholders until the design is read**;
+- the CSS entry (the kit's layers, the contract, then `tokens.css`; nothing else) and the token file with the contract's neutral values: **placeholders until the design is read**;
+- the sample files, composed only from kit components, layout primitives and semantic elements: the Welcome page and `AppLayout` (the Inertia variants without the sign-in), the sign-in pages, layouts and account menu of `laravel-inertia`, the Home page of LSR, the layout, the 404 page and the home page of the Astro sites and the header, blocks, mobile menu and page of the CMS frontend. A small composite, `AppSkipLink`, is the one place with a `<style>` block;
 - the kit's ESLint preset in `eslint.config.js` (the slots `eslint-imports` and `eslint-configs`);
 - the registry line in `.npmrc`, `minimumReleaseAgeExclude: ['@esoul-cz/*']` in `pnpm-workspace.yaml` (the kit's releases install at once; every other package still waits a day), `storybook-static/` in `.gitignore` and the guideline layer `package/design-system` in `esoul-guidelines.json` (run `esoul-guidelines sync`).
+
+A Filament panel is a separate UI with its own Tailwind build of its theme (`resources/css/filament/*/theme.css`): in `laravel-inertia-filament` the Vite config loads the Tailwind plugin only for it, and the application's CSS stays the kit's.
 
 ## Token
 
@@ -61,17 +64,18 @@ docker build --secret id=npmrc,src="$npmrc_file" -f docker/production/Dockerfile
 Without the secret the mount is skipped and the install runs as before. The dev container of the LSR variant runs `pnpm install` in `docker/startDev.sh`: install once on the host, or give the container the same
 user-level file (for example a read-only bind mount of `~/.npmrc`).
 
-## Migration
+## Migration from tailwind-shadcn
 
-Run it in one branch, with the person who reviews it, or let the `esoul-design-system` skill carry it out. A Filament panel keeps Tailwind: it is a separate UI with its own theme build
-(`resources/css/filament/*/theme.css`), so in `laravel-inertia-filament` and `laravel-lunar` keep `tailwindcss`, `@tailwindcss/vite` and the Vite plugin for it and remove Tailwind from the Inertia side only.
+A project that has the addon `tailwind-shadcn` (the earlier baseline: Tailwind 4, shadcn-vue, `components.json`, `cn()`) moves to the kit in one branch, with the person who reviews it, or lets the `esoul-design-system` skill
+carry it out. **`addon:apply design-system` refuses a project that records `tailwind-shadcn`**, so the order is: migrate, take `tailwind-shadcn` out of the record, then apply.
+The sources to copy from are the layers `layers/addons/design-system/*` of `eSoul-cz/app-templates` (the sample, sign-in and layout files written on the kit).
 
-1. **Install.** Set the token (above), then `pnpm install`. A Laravel project created before the addon also needs `esbuild: true` under `allowBuilds` in `pnpm-workspace.yaml` (Storybook bundles with it;
-   the template has it since the entry "Laravel variants allow the build script of esbuild" of the template changelog), or the install stops with `ERR_PNPM_IGNORED_BUILDS`. An Astro project needs `astro` 7.4.9 or later (7.3.9 or later on the 7.3 line) for the Vue integration: with an older one `pnpm run build` fails on `virtual:astro:app-entrypoint/@astrojs/vue`; `pnpm update astro` fixes it.
-2. **Remove what the kit replaces.**
-   - Packages: `tailwindcss`, `@tailwindcss/vite`, `tw-animate-css`, `tailwind-merge`, `clsx`, `class-variance-authority`, `prettier-plugin-tailwindcss`, `shadcn-vue`, and `reka-ui` (it stays private inside the kit; no project imports it).
-   - `components.json`, the `cn()` helper (`utils/classes.ts` and its test), the generated primitives `design-system/ui/` and the lines that mention them (the `design-system/ui/*` entries of `eslint.config.js` and `.prettierignore`, the `no-restricted-imports` block about `@/design-system/ui`).
-   - The Tailwind Vite plugin (`vite.config.ts`; in Astro `vite.plugins` of `astro.config.mjs`), and `tailwindStylesheet` and `tailwindFunctions` in the Prettier config.
+1. **Token.** Set the read token (above). A Laravel project created before the addon also needs `esbuild: true` under `allowBuilds` in `pnpm-workspace.yaml` (Storybook bundles with it), or the install stops with `ERR_PNPM_IGNORED_BUILDS`.
+   An Astro project needs `astro` 7.4.9 or later (7.3.9 or later on the 7.3 line) for the Vue integration: with an older one `pnpm run build` fails on `virtual:astro:app-entrypoint/@astrojs/vue`; `pnpm update astro` fixes it.
+2. **Remove what the kit replaces.** The lines of `tailwind-shadcn` are wrapped in `@esoul-addon tailwind-shadcn` markers; delete each block with its markers, and the slot line after it can stay.
+   - Packages: `tailwindcss`, `@tailwindcss/vite`, `tw-animate-css`, `tailwind-merge`, `clsx`, `class-variance-authority`, `prettier-plugin-tailwindcss`, `shadcn-vue`, `@lucide/vue` and `reka-ui` (it stays private inside the kit; no project imports it). Keep `tailwindcss` and `@tailwindcss/vite` in a project with a Filament panel: its theme build needs them.
+   - `components.json`, the `cn()` helper (`utils/classes.ts` and its test), the generated primitives `design-system/ui/` and the lines that mention them: the markers block in `.prettierignore` (the line `design-system/ui/*`), `eslint.config.js` (the `ignores` entry and the `no-restricted-imports` blocks about `@/design-system/ui` and about the design system's imports) and `.prettierrc` (`tailwindStylesheet`, `tailwindFunctions` and the plugin).
+   - The Tailwind Vite plugin: the blocks in `vite.config.ts` (in Astro the `vite.plugins` of `astro.config.mjs`); in LSR the `tailwind.css` blocks of `templates/@layout.latte` and of the `entry` list of `vite.config.ts`, and the `@tailwindcss/oxide` and shadcn-vue advisory entries of `pnpm-workspace.yaml`.
    - Utility classes in templates (`class="flex gap-4 ..."`), `@apply` and `@theme`: replace them with kit components, the layout primitives (`AppStack`, `AppCluster`, `AppGrid`, `AppSidebar`, `AppCenter`) and tokens. A page or layout has no `<style>` and no one-off CSS;
      what the kit cannot do becomes a variant or slot in the kit, or a project composite.
 3. **Rewrite the CSS entry** (the table above has its path) to the kit's layers, the contract, then the project's tokens. Nothing else is imported there except what the design needs (fonts):
@@ -82,13 +86,17 @@ Run it in one branch, with the person who reviews it, or let the `esoul-design-s
    @import './tokens.css';
    ```
 
-   In **LSR** rename `assets/css/tailwind.css` to `assets/css/app.css` and update its references: the Vite `entry` in `vite.config.ts`, `{asset 'assets/css/tailwind.css'}` in `templates/@layout.latte`, and `.storybook/preview.ts`.
-4. **Rewrite the design-system entry** so it re-exports the kit and the project's composites: `export * from '@esoul-cz/ui/vue';` then `export { default as X } from './X.vue';` for each composite (Astro: `src/components/ui/index.ts` re-exports the composites; kit
-   components are imported from `@esoul-cz/ui/astro/<Name>.astro`).
-5. **ESLint.** The kit's preset is in `eslint.config.js` already. If one of the project's own `no-restricted-imports` blocks covers the same files, merge the patterns into one block: in a flat config the last block for a rule replaces the earlier options.
-6. **Tokens and components from the design.** Read the Pencil design (through the Pencil MCP), then rewrite `tokens.css` and record the tokens in `tokens.md` and the components in `components.md`. The `esoul-design-system` skill does both. A person reviews it.
-7. **Check.** `pnpm run stylelint`, `pnpm run eslint`, `pnpm run format:check`, the type check (`tsc`, or `check` in Astro), `pnpm test`, `pnpm run build`, and `pnpm run storybook` to see every component with the project's tokens.
-   The project no longer needs the `shadcn-vue` skill; remove it from `skills-lock.json` and the agent skill directories.
+   In **LSR** the entry changes its name from `assets/css/tailwind.css` to `assets/css/app.css`: rename it and point `templates/@layout.latte` (`{asset 'assets/css/app.css'}`), the `entry` list of `vite.config.ts` and `.storybook/preview.ts` at it.
+4. **Rewrite the design-system entry** so it re-exports the kit and the project's composites: `export * from '@esoul-cz/ui/vue';` then `export { default as X } from './X.vue';` for each composite (Astro: `src/components/ui/index.ts` re-exports the kit's Astro components and the composites; Vue islands take the kit's Vue
+   components from `src/components/ui/vue.ts`).
+5. **ESLint.** Leave the kit's preset to step 8: `addon:apply` inserts it through the slots `eslint-imports` and `eslint-configs` (a project made before the slots exists adds the slot lines first; the changelog entry of the template names them). From then on `pnpm run eslint` enforces the kit's own rules,
+   `esoul-ui/no-kit-internals` (no `reka-ui`, no package the kit builds on, no kit-internal path), `esoul-ui/no-inline-style`, `esoul-ui/no-style-block` and `esoul-ui/no-style-binding` (the last two outside `design-system/` and `components/ui/`).
+   They are the kit's own rules, not `no-restricted-imports`, so the old `no-restricted-imports` blocks of the Tailwind setup (removed in step 2) have nothing to merge into; a block the project wrote for another purpose stays as it is.
+6. **Rewrite the pages, layouts and components** on the kit: copy the files of the addon's layers as the starting point and carry your own changes over. Pages import UI from `@/design-system` only.
+7. **Tokens and components from the design.** Read the Pencil design (through the Pencil MCP), then rewrite `tokens.css` and record the tokens in `tokens.md` and the components in `components.md`. The `esoul-design-system` skill does both. A person reviews it.
+8. **The record.** In `.esoul/template.json` remove the entry `tailwind-shadcn` from `addons`, in `esoul-guidelines.json` replace `package/tailwind-shadcn` with `package/design-system`, then run `bin/templates addon:apply design-system <project>` from an `app-templates` checkout
+   (it adds the dependency, Storybook, stylelint, the token file and what else is missing, and records the addon). The project no longer needs the `shadcn-vue` skill; remove it from `skills-lock.json` and the agent skill directories.
+9. **Check.** `pnpm run stylelint`, `pnpm run eslint`, `pnpm run format:check`, the type check (`tsc`, or `check` in Astro), `pnpm test`, `pnpm run build`, and `pnpm run storybook` to see every component with the project's tokens.
 
 ## Scripts
 

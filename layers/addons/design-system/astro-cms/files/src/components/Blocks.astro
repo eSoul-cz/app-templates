@@ -1,0 +1,47 @@
+---
+// Renders the content blocks of a page. Text is escaped by Astro (the contract never carries HTML).
+import type { CmsBlock } from '../lib/cms/schema';
+import { AppStack } from './ui';
+
+interface Props {
+    blocks: CmsBlock[];
+}
+
+const { blocks } = Astro.props;
+const paragraphs = (body: string) =>
+    body
+        .split(/\n{2,}/)
+        .map((paragraph) => paragraph.trim())
+        .filter(Boolean);
+---
+
+<AppStack gap="l">
+    {
+        blocks.map((block) => {
+            if (block.type === 'heading') {
+                return block.level === 2 ? <h2>{block.text}</h2> : <h3>{block.text}</h3>;
+            }
+            if (block.type === 'text') {
+                return (
+                    <AppStack>
+                        {paragraphs(block.body).map((paragraph) => (
+                            <p>{paragraph}</p>
+                        ))}
+                    </AppStack>
+                );
+            }
+            return (
+                <AppStack as="figure" gap="xs">
+                    <img
+                        src={block.image.url}
+                        alt={block.alt}
+                        width={block.image.width ?? undefined}
+                        height={block.image.height ?? undefined}
+                        loading="lazy"
+                    />
+                    {block.caption && <figcaption>{block.caption}</figcaption>}
+                </AppStack>
+            );
+        })
+    }
+</AppStack>

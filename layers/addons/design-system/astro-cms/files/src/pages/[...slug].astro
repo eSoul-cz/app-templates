@@ -1,0 +1,54 @@
+---
+// Every page of the export: the home page at `/`, the others at `/<slug>/`.
+import { getCollection, getEntry } from 'astro:content';
+
+import Blocks from '../components/Blocks.astro';
+import Header from '../components/Header.astro';
+import { AppCenter, AppLink, AppStack } from '../components/ui';
+import { markdownPath } from '../lib/cms/markdown';
+import BaseLayout from '../layouts/BaseLayout.astro';
+
+export async function getStaticPaths() {
+    const pages = await getCollection('pages');
+    return pages.map((entry) => ({
+        params: { slug: entry.data.isHome ? undefined : entry.data.slug },
+        props: { page: entry.data },
+    }));
+}
+
+const { page } = Astro.props;
+const settings = (await getEntry('settings', 'global'))!.data;
+const noindex = page.noindex ?? false;
+---
+
+<BaseLayout
+    title={page.title}
+    description={page.description ?? settings.description}
+    siteName={settings.siteName}
+    ogImage={(page.ogImage ?? settings.ogImage)?.url}
+    noindex={noindex}
+    markdownHref={noindex ? null : markdownPath(page)}
+>
+    <Header slot="header" siteName={settings.siteName} />
+    <AppCenter>
+        <AppStack as="article" gap="xl">
+            <h1>{page.title}</h1>
+            <Blocks blocks={page.blocks} />
+        </AppStack>
+    </AppCenter>
+    <footer slot="footer">
+        <AppCenter>
+            <AppStack gap="xs">
+                <p><strong>{settings.siteName}</strong></p>
+                {settings.footerText && <p>{settings.footerText}</p>}
+                {
+                    settings.contactEmail && (
+                        <p>
+                            <AppLink href={`mailto:${settings.contactEmail}`}>{settings.contactEmail}</AppLink>
+                        </p>
+                    )
+                }
+            </AppStack>
+        </AppCenter>
+    </footer>
+</BaseLayout>

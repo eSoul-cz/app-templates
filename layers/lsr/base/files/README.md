@@ -1,6 +1,6 @@
 # LSR app
 
-Application on the LSR framework with RoadRunner, Latte, Inertia 3 (Vue 3), Vite 8 and Tailwind 4. This file is the operations README: how to run it, which ports and paths it uses and how to check it. Rules and decisions are in `docs/project_guidelines/` and `CONTEXT.md`.
+Application on the LSR framework with RoadRunner, Latte, Inertia 3 (Vue 3), Vite 8. The styling comes from the design-system or tailwind-shadcn template addon. This file is the operations README: how to run it, which ports and paths it uses and how to check it. Rules and decisions are in `docs/project_guidelines/` and `CONTEXT.md`.
 
 ## Getting started
 

@@ -1,0 +1,13 @@
+---
+import { AppCenter, AppLink, AppStack } from '../components/ui';
+import BaseLayout from '../layouts/BaseLayout.astro';
+---
+
+<BaseLayout title="Page not found" noindex>
+    <AppCenter>
+        <AppStack gap="l">
+            <h1>Page not found</h1>
+            <p><AppLink href="/">Back to the home page</AppLink></p>
+        </AppStack>
+    </AppCenter>
+</BaseLayout>

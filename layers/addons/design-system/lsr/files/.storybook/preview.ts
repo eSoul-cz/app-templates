@@ -1,8 +1,7 @@
 import type { Preview } from '@storybook/vue3-vite';
 
-// The CSS entry of the application (docs/design-system/README.md): the kit's layers and contract, then tokens.css.
-// Until the migration renames assets/css/tailwind.css to app.css, this is the Tailwind entry; point it at app.css then.
-import '../assets/css/tailwind.css';
+// The CSS entry of the application: the kit's layers and contract, then tokens.css (docs/design-system/README.md).
+import '../assets/css/app.css';
 
 const preview: Preview = {
     parameters: {

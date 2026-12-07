@@ -10,6 +10,9 @@ use App\Domain\CQRS\Command\Cms\SavePageCommand;
 use App\Infrastructure\Models\Page;
 use App\Infrastructure\Models\User;
 use Esoul\LaravelCqrs\Facades\CommandBus;
+use Illuminate\Contracts\Console\Kernel;
+use Illuminate\Foundation\Application;
+use Illuminate\Foundation\Bootstrap\LoadConfiguration;
 use PHPUnit\Framework\Attributes\Test;
 use Tests\Support\PageFixtures;
 use Tests\Support\Sites;
@@ -17,24 +20,21 @@ use Tests\TestCase;
 
 /**
  * CMS_SITE_MODE=scoped: each site is a tenant of the admin, a page belongs to exactly one site, a member edits only the sites
- * they belong to. The mode is read when the panel is built, so it is set in the environment before the application boots.
+ * they belong to. The mode is read when the panel is built, so it is set on the configuration as soon as it is loaded: an
+ * environment variable would lose to CMS_SITE_MODE of `.env`, which Dotenv sets again for every application after the first.
  */
 final class ScopedSiteModeTest extends TestCase
 {
-    protected function setUp(): void
+    public function createApplication(): Application
     {
-        putenv('CMS_SITE_MODE=scoped');
-        $_ENV['CMS_SITE_MODE'] = $_SERVER['CMS_SITE_MODE'] = 'scoped';
+        $app = require Application::inferBasePath() . '/bootstrap/app.php';
+        $app->afterBootstrapping(LoadConfiguration::class, static function (Application $app): void {
+            $app->make('config')->set('cms.site_mode', 'scoped');
+        });
+        $this->traitsUsedByTest = class_uses_recursive(self::class);
+        $app->make(Kernel::class)->bootstrap();
 
-        parent::setUp();
-    }
-
-    protected function tearDown(): void
-    {
-        parent::tearDown();
-
-        putenv('CMS_SITE_MODE');
-        unset($_ENV['CMS_SITE_MODE'], $_SERVER['CMS_SITE_MODE']);
+        return $app;
     }
 
     #[Test]

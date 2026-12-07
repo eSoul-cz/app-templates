@@ -1,2 +1,0 @@
-# Releases of the company's own kit (`@esoul-cz/*`) install without waiting for the minimum age.
-minimumReleaseAgeExclude: ['@esoul-cz/*']

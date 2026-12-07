@@ -34,6 +34,9 @@ final class CreateSharedBlock extends CreateRecord
 
     protected static string $resource = SharedBlockResource::class;
 
+    /** Whether the save changed what a site shows: a new block is on no page yet, so usually it does not. */
+    private bool $publishes = false;
+
     protected function fillForm(): void
     {
         $this->callHook('beforeFill');
@@ -48,9 +51,6 @@ final class CreateSharedBlock extends CreateRecord
 
         $this->callHook('afterFill');
     }
-
-    /** Whether the save changed what a site shows: a new block is on no page yet, so usually it does not. */
-    private bool $publishes = false;
 
     protected function getCreatedNotificationTitle(): ?string
     {

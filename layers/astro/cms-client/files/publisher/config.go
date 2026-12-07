@@ -24,6 +24,11 @@ type config struct {
 	mediaRoot     string // CMS_PUBLIC_MEDIA, the CMS's public media, mounted read-only
 	timeout       time.Duration
 	buildOnStart  bool
+	// Incremental builds (PUBLISHER_INCREMENTAL=1) and their guards: a forced build every forceInterval, a comparison of the
+	// live release with a forced build every compareInterval.
+	incremental     bool
+	forceInterval   time.Duration
+	compareInterval time.Duration
 	cms           fcgiTarget
 }
 
@@ -58,6 +63,7 @@ func loadConfig(getenv func(string) string, workDir string) (config, error) {
 		sourceInfo:    filepath.Join(under(workDir, get("CMS_CACHE_DIR", "node_modules/.astro/cms")), "source.json"),
 		mediaRoot:     get("CMS_PUBLIC_MEDIA", "/cms-public"),
 		buildOnStart:  get("PUBLISHER_BUILD_ON_START", "1") == "1",
+		incremental:   getenv("PUBLISHER_INCREMENTAL") == "1",
 		cms: fcgiTarget{
 			addr:       get("CMS_FASTCGI", "cms:9000"),
 			scriptFile: get("CMS_SCRIPT_FILENAME", "/var/www/public/index.php"),
@@ -78,11 +84,16 @@ func loadConfig(getenv func(string) string, workDir string) (config, error) {
 		problems = append(problems, fmt.Errorf("PUBLISHER_COMMIT=%q is not a git commit (7 to 40 lowercase hex)", commit))
 	}
 
-	timeout, err := time.ParseDuration(get("PUBLISHER_BUILD_TIMEOUT", "10m"))
-	if err != nil || timeout <= 0 {
-		problems = append(problems, fmt.Errorf("PUBLISHER_BUILD_TIMEOUT=%q is not a positive duration (e.g. 10m)", getenv("PUBLISHER_BUILD_TIMEOUT")))
+	duration := func(key, fallback string) time.Duration {
+		value, err := time.ParseDuration(get(key, fallback))
+		if err != nil || value <= 0 {
+			problems = append(problems, fmt.Errorf("%s=%q is not a positive duration (e.g. %s)", key, getenv(key), fallback))
+		}
+		return value
 	}
-	cfg.timeout = timeout
+	cfg.timeout = duration("PUBLISHER_BUILD_TIMEOUT", "10m")
+	cfg.forceInterval = duration("PUBLISHER_FORCE_INTERVAL", "24h")
+	cfg.compareInterval = duration("PUBLISHER_COMPARE_INTERVAL", "168h")
 
 	if _, _, err := net.SplitHostPort(cfg.gatewayAddr); err != nil {
 		problems = append(problems, fmt.Errorf("GATEWAY_ADDR=%q is not host:port", cfg.gatewayAddr))

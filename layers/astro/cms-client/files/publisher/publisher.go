@@ -71,6 +71,20 @@ func (out outcome) messageFor(batch []int) string {
 	return message
 }
 
+// liveRelease is the release the last successful build installed.
+type liveRelease struct {
+	Release     string `json:"release"`
+	ContentHash string `json:"contentHash"`
+	// Built incrementally (not forced): the weekly comparison has something to compare.
+	Incremental bool `json:"incremental"`
+}
+
+// The exit codes of `publish-build.sh --compare` besides 0 (identical).
+const (
+	compareDiffers = 10
+	compareStale   = 11
+)
+
 type cmsClient interface {
 	do(ctx context.Context, method, uri string, header http.Header, body []byte) (*fcgiResponse, error)
 }
@@ -88,6 +102,11 @@ type publisher struct {
 	mu          sync.Mutex
 	publishes   map[int]*record
 	lastRelease string
+	// Incremental builds (cfg.incremental): the live release, and when the next forced build and comparison are due.
+	live        liveRelease
+	compared    string // the last release the comparison judged
+	nextForce   time.Time
+	nextCompare time.Time
 
 	reports  sync.WaitGroup
 	children children
@@ -118,6 +137,10 @@ func (p *publisher) restore() error {
 	var saved struct {
 		Publishes   map[int]*record `json:"publishes"`
 		LastRelease string          `json:"lastRelease"`
+		Live        liveRelease     `json:"live"`
+		NextForce   time.Time       `json:"nextForce"`
+		NextCompare time.Time       `json:"nextCompare"`
+		Compared    string          `json:"compared"`
 	}
 	if err := json.Unmarshal(data, &saved); err != nil {
 		return fmt.Errorf("%s: %w", p.cfg.stateFile, err)
@@ -125,6 +148,7 @@ func (p *publisher) restore() error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.lastRelease = saved.LastRelease
+	p.live, p.nextForce, p.nextCompare, p.compared = saved.Live, saved.NextForce, saved.NextCompare, saved.Compared
 	for id, r := range saved.Publishes {
 		if r == nil || id < 1 {
 			continue
@@ -139,7 +163,10 @@ func (p *publisher) restore() error {
 
 // save writes the state atomically and logs a failure. The caller holds p.mu.
 func (p *publisher) save() error {
-	data, err := json.Marshal(map[string]any{"publishes": p.publishes, "lastRelease": p.lastRelease})
+	data, err := json.Marshal(map[string]any{
+		"publishes": p.publishes, "lastRelease": p.lastRelease, "live": p.live, "nextForce": p.nextForce, "nextCompare": p.nextCompare,
+		"compared": p.compared,
+	})
 	if err == nil {
 		err = os.MkdirAll(filepath.Dir(p.cfg.stateFile), 0o700)
 	}
@@ -225,30 +252,44 @@ func (p *publisher) takeBatch() []int {
 	return batch
 }
 
-// run builds one batch at a time until ctx ends. Publishes that arrive during a build wait for the next one.
+// run builds one batch at a time until ctx ends. Publishes that arrive during a build wait for the next one. With
+// incremental builds the first build renders everything (a code deploy may change what every page renders), and when idle
+// the publisher runs the guards that are due (guard).
 func (p *publisher) run(ctx context.Context) {
 	start := p.cfg.buildOnStart
+	force := p.cfg.incremental
+	p.mu.Lock()
+	if p.nextCompare.IsZero() {
+		p.nextCompare = p.now().Add(p.cfg.compareInterval)
+	}
+	p.mu.Unlock()
 	for ctx.Err() == nil {
 		if batch := p.takeBatch(); len(batch) > 0 {
 			// Publishes cut off by a restart are built first; that build also serves as the build at start.
 			start = false
-			p.buildBatch(ctx, batch)
+			p.buildBatch(ctx, batch, force)
+			force = false
 			continue
 		}
 		if start {
 			start = false
-			p.buildAtStart(ctx)
+			p.buildAtStart(ctx, force)
+			force = false
+			continue
+		}
+		if p.guard(ctx) {
 			continue
 		}
 		select {
 		case <-ctx.Done():
 		case <-p.wake:
+		case <-p.guardTimer():
 		}
 	}
 }
 
-func (p *publisher) buildBatch(ctx context.Context, batch []int) {
-	out := p.build(ctx, batch, "publish")
+func (p *publisher) buildBatch(ctx context.Context, batch []int, force bool) {
+	out := p.build(ctx, batch, "publish", force)
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if out.interrupted {
@@ -283,8 +324,8 @@ func (p *publisher) buildBatch(ctx context.Context, batch []int) {
 
 // buildAtStart builds the current content when the publisher starts: this is how a code deploy reaches the site. The CMS
 // records it in its history (trigger `start`).
-func (p *publisher) buildAtStart(ctx context.Context) {
-	out := p.build(ctx, nil, "start")
+func (p *publisher) buildAtStart(ctx context.Context, force bool) {
+	out := p.build(ctx, nil, "start", force)
 	if out.interrupted {
 		return
 	}
@@ -372,18 +413,65 @@ func (p *publisher) nextRelease(ctx context.Context) string {
 	}
 }
 
-// build runs scripts/publish-build.sh in a process group of its own. A failed step leaves `current` as it is.
-func (p *publisher) build(ctx context.Context, batch []int, kind string) outcome {
+// build runs scripts/publish-build.sh for a new release. A failed step leaves `current` as it is.
+func (p *publisher) build(ctx context.Context, batch []int, kind string, force bool) outcome {
 	release := p.nextRelease(ctx)
 	if ctx.Err() != nil {
 		return outcome{interrupted: true}
 	}
+	env := []string{"PUBLISHER_RELEASE=" + release}
+	if force {
+		env = append(env, "PUBLISHER_FORCE=1")
+	}
+	p.log.Info("build started", "kind", kind, "release", release, "publishes", batch, "force", force)
+	result := p.runScript(ctx, []string{release}, env)
+
+	switch {
+	case result.interrupted:
+		p.log.Warn("build interrupted by shutdown; it runs again after the restart", "release", release, "publishes", batch)
+		return outcome{interrupted: true}
+	case result.err == nil:
+		hash, hashErr := readContentHash(p.cfg.sourceInfo)
+		if hashErr != nil {
+			p.log.Warn("the content hash of the build is unknown", "error", hashErr.Error())
+		}
+		p.log.Info("build finished", "kind", kind, "release", release, "publishes", batch, "ms", result.ms, "result", "success", "contentHash", hash)
+		p.mu.Lock()
+		p.live = liveRelease{Release: release, ContentHash: hash, Incremental: p.cfg.incremental && !force}
+		if force {
+			p.nextForce = p.now().Add(p.cfg.forceInterval)
+		}
+		p.save()
+		p.mu.Unlock()
+		return outcome{ok: true, release: release, message: "Release " + release + ".", contentHash: hash}
+	}
+
+	reason := fmt.Sprintf("The build failed (%v)", result.err)
+	if result.timedOut {
+		reason = fmt.Sprintf("The build took longer than %s and was stopped", p.cfg.timeout)
+	}
+	p.log.Error("build failed", "kind", kind, "release", release, "publishes", batch, "ms", result.ms, "reason", reason, "output", lastRunes(result.output, 8000))
+	return outcome{message: reason + ". The previous release stays live.", log: lastRunes(result.output, maxMessage)}
+}
+
+// scriptRun is the result of one run of scripts/publish-build.sh.
+type scriptRun struct {
+	err         error
+	exitCode    int
+	output      string
+	ms          int64
+	timedOut    bool
+	interrupted bool // the publisher is stopping
+}
+
+// runScript runs scripts/publish-build.sh in a process group of its own, which it kills as a whole at the build timeout.
+func (p *publisher) runScript(ctx context.Context, args, env []string) scriptRun {
 	buildCtx, cancel := context.WithTimeout(ctx, p.cfg.timeout)
 	defer cancel()
 
-	cmd := exec.CommandContext(buildCtx, "sh", p.cfg.buildScript, release)
+	cmd := exec.CommandContext(buildCtx, "sh", append([]string{p.cfg.buildScript}, args...)...)
 	cmd.Dir = p.cfg.workDir
-	cmd.Env = p.buildEnv(release)
+	cmd.Env = append(p.buildEnv(), env...)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
 	cmd.WaitDelay = 5 * time.Second
@@ -391,48 +479,121 @@ func (p *publisher) build(ctx context.Context, batch []int, kind string) outcome
 	cmd.Stdout, cmd.Stderr = output, output
 
 	started := p.now()
-	p.log.Info("build started", "kind", kind, "release", release, "publishes", batch)
 	p.children.buildStarted()
 	err := cmd.Run()
 	p.children.buildEnded()
-	took := p.now().Sub(started).Milliseconds()
+
+	result := scriptRun{err: err, output: output.String(), ms: p.now().Sub(started).Milliseconds(), interrupted: ctx.Err() != nil}
+	result.timedOut = !result.interrupted && errors.Is(buildCtx.Err(), context.DeadlineExceeded)
+	var exit *exec.ExitError
+	if errors.As(err, &exit) {
+		result.exitCode = exit.ExitCode()
+	}
+	return result
+}
+
+// guard runs the guard of incremental builds that is due, when the publisher is idle (ADR-0010, Decision 10): a forced build
+// every PUBLISHER_FORCE_INTERVAL (nightly), and at most every PUBLISHER_COMPARE_INTERVAL (weekly) a comparison of the live
+// release, when it was built incrementally and not compared yet, with a forced build of the same content. It reports whether
+// it ran one.
+func (p *publisher) guard(ctx context.Context) bool {
+	if !p.cfg.incremental {
+		return false
+	}
+	p.mu.Lock()
+	now := p.now()
+	forceDue := !now.Before(p.nextForce)
+	compareDue := p.comparable() && !now.Before(p.nextCompare)
+	live := p.live
+	p.mu.Unlock()
 
 	switch {
-	case ctx.Err() != nil:
-		p.log.Warn("build interrupted by shutdown; it runs again after the restart", "release", release, "publishes", batch)
-		return outcome{interrupted: true}
-	case err == nil:
-		hash, hashErr := readContentHash(p.cfg.sourceInfo)
-		if hashErr != nil {
-			p.log.Warn("the content hash of the build is unknown", "error", hashErr.Error())
+	case forceDue:
+		if out := p.build(ctx, nil, "nightly", true); !out.ok && !out.interrupted {
+			p.later(&p.nextForce, time.Hour)
 		}
-		p.log.Info("build finished", "kind", kind, "release", release, "publishes", batch, "ms", took, "result", "success", "contentHash", hash)
-		return outcome{ok: true, release: release, message: "Release " + release + ".", contentHash: hash}
+	case compareDue:
+		p.compare(ctx, live)
+	default:
+		return false
 	}
+	return true
+}
 
-	reason := fmt.Sprintf("The build failed (%v)", err)
-	if errors.Is(buildCtx.Err(), context.DeadlineExceeded) {
-		reason = fmt.Sprintf("The build took longer than %s and was stopped", p.cfg.timeout)
+// comparable reports whether the live release was built incrementally and not judged yet. The caller holds p.mu.
+func (p *publisher) comparable() bool {
+	return p.live.Incremental && p.live.Release != p.compared
+}
+
+// guardTimer fires when the next guard is due; nil without incremental builds.
+func (p *publisher) guardTimer() <-chan time.Time {
+	if !p.cfg.incremental {
+		return nil
 	}
-	log := output.String()
-	p.log.Error("build failed", "kind", kind, "release", release, "publishes", batch, "ms", took, "reason", reason, "output", lastRunes(log, 8000))
-	return outcome{message: reason + ". The previous release stays live.", log: lastRunes(log, maxMessage)}
+	p.mu.Lock()
+	next := p.nextForce
+	if p.comparable() && p.nextCompare.Before(next) {
+		next = p.nextCompare
+	}
+	wait := next.Sub(p.now())
+	p.mu.Unlock()
+	return time.After(max(wait, 0))
+}
+
+// compare builds the content of the live release in full and compares it with that release. A difference means a cache key
+// missed something: it is logged as an error (Grafana alerts on it) and the next build is forced, which repairs the site.
+func (p *publisher) compare(ctx context.Context, live liveRelease) {
+	result := p.runScript(ctx, []string{"--compare"}, []string{"PUBLISHER_COMPARE_HASH=" + live.ContentHash})
+	next := p.cfg.compareInterval
+	switch {
+	case result.interrupted:
+		return
+	case result.err == nil:
+		p.log.Info("the incremental release is identical to a forced build", "release", live.Release, "ms", result.ms)
+		p.judged(live.Release)
+	case result.exitCode == compareDiffers:
+		p.log.Error("the incremental release differs from a forced build", "release", live.Release, "output", lastRunes(result.output, 8000))
+		p.judged(live.Release)
+		p.later(&p.nextForce, 0)
+	case result.exitCode == compareStale:
+		p.log.Info("the content changed since the live release; the comparison runs again later", "release", live.Release)
+		next = time.Hour
+	default:
+		p.log.Warn("the comparison build failed; it runs again later", "release", live.Release, "error", result.err.Error(), "output", lastRunes(result.output, 8000))
+		next = time.Hour
+	}
+	p.later(&p.nextCompare, next)
+}
+
+func (p *publisher) judged(release string) {
+	p.mu.Lock()
+	p.compared = release
+	p.mu.Unlock()
+}
+
+// later sets a due time of a guard to now + after, and saves it.
+func (p *publisher) later(due *time.Time, after time.Duration) {
+	p.mu.Lock()
+	*due = p.now().Add(after)
+	p.save()
+	p.mu.Unlock()
 }
 
 // buildEnv is the publisher's environment without its own secrets: the build runs third-party code and needs only the
-// export token. CMS_API_URL points to the gateway.
-func (p *publisher) buildEnv(release string) []string {
+// export token. CMS_API_URL points to the gateway. The caller adds what the run needs (PUBLISHER_RELEASE, PUBLISHER_FORCE,
+// PUBLISHER_COMPARE_HASH).
+func (p *publisher) buildEnv() []string {
 	env := []string{}
 	for _, entry := range os.Environ() {
 		name, _, _ := strings.Cut(entry, "=")
 		switch name {
-		case "PUBLISHER_TOKEN", "CMS_CALLBACK_TOKEN", "CMS_API_URL", "CMS_SOURCE", "PUBLISHER_RELEASE", "NO_COLOR", "FORCE_COLOR":
+		case "PUBLISHER_TOKEN", "CMS_CALLBACK_TOKEN", "CMS_API_URL", "CMS_SOURCE", "PUBLISHER_RELEASE", "PUBLISHER_FORCE", "PUBLISHER_COMPARE_HASH", "NO_COLOR", "FORCE_COLOR":
 			continue
 		}
 		env = append(env, entry)
 	}
 	// No colours: the end of the log goes to the CMS as plain text.
-	return append(env, "CMS_SOURCE=api", "CMS_API_URL="+p.cfg.cmsAPIURL(), "PUBLISHER_RELEASE="+release, "NO_COLOR=1", "FORCE_COLOR=0")
+	return append(env, "CMS_SOURCE=api", "CMS_API_URL="+p.cfg.cmsAPIURL(), "NO_COLOR=1", "FORCE_COLOR=0")
 }
 
 // readContentHash reads export.contentHash of the export the build was made from.

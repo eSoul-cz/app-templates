@@ -7,10 +7,10 @@ import { loadSite } from '../lib/cms/site';
 // Markdown versions of the real, indexable pages (src/lib/cms/routes.ts): /index.md and /<slug>.md in the default language,
 // /<code>/index.md and /<code>/<slug>.md in the others. A `noindex` page and a page shown in place of a translation have none.
 export const getStaticPaths = (async () => {
-    const { routes } = await loadSite();
+    const { routes, markdownKey } = await loadSite();
     return routes.pages.flatMap((page) => {
         const path = routes.markdownPathOf(page);
-        return path ? [{ params: { slug: path.slice(1, -'.md'.length) }, props: { page } }] : [];
+        return path ? [{ params: { slug: path.slice(1, -'.md'.length) }, props: { page }, cacheKey: markdownKey(page) }] : [];
     });
 }) satisfies GetStaticPaths;
 

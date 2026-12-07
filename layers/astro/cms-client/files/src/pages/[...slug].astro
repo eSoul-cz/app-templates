@@ -8,8 +8,8 @@ import { loadSite } from '../lib/cms/site';
 import type { CmsPage } from '../lib/cms/schema';
 
 export async function getStaticPaths() {
-    const { routes } = await loadSite();
-    return routes.pages.map((page) => ({ params: { slug: routes.param(page) }, props: { page } }));
+    const { routes, pageKey } = await loadSite();
+    return routes.pages.map((page) => ({ params: { slug: routes.param(page) }, props: { page }, cacheKey: pageKey(page) }));
 }
 
 const { page } = Astro.props as { page: CmsPage };

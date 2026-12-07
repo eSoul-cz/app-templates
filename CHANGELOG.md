@@ -26,6 +26,21 @@ Migration: what an existing project must do (or "none").
 
 ## Unreleased
 
+### 2026-12-07: The CMS frontend deploys its publisher (astroPipeline publisher mode)
+
+Affects: `astro-cms-frontend` / `astro/cms-client` (`Jenkinsfile`, `Dockerfile` comment, `README.md`), `variants/astro-cms-frontend.json` (description)
+
+The `Jenkinsfile` calls `astroPipeline` with `mode: 'publisher'` (jenkins-libraries `4bbe547`): every build checks the fixture without credentials, and a deploy branch builds `publisher/Dockerfile` with the commit as `GIT_COMMIT`, pushes it and deploys the `static-publisher` stack, whose hook waits for the release of that commit. A publish of the CMS no longer reaches Jenkins. `mode: 'image'` in the same file stays the Jenkins fallback (`CMS_BUILD_TRIGGER=jenkins`, `static-image` stack, the root `Dockerfile`).
+
+Migration: change `mode: 'image'` to `mode: 'publisher'` in the `Jenkinsfile` only together with the move of the site to the publisher (its manifest to `static-publisher` and the backend to `CMS_BUILD_TRIGGER=publisher`, ADR-0010 Migration); until then keep `mode: 'image'`. Take the README's "Delivery" text.
+### 2026-12-07: Incremental publisher builds behind `PUBLISHER_INCREMENTAL`
+
+Affects: `astro-cms-frontend` / `astro/cms-client` (`astro.config.mjs`, `src/lib/cms/site.ts`, `src/pages/[...slug].astro`, `src/pages/[...slug].md.ts`, `scripts/publish-build.sh`, `publisher/`, `README.md`)
+
+With `PUBLISHER_INCREMENTAL=1` the publisher builds with Astro's `experimental.incrementalBuild` (ADR-0010, Decision 10): each page and Markdown version returns a cache key (the digest of its export entry and a hash of everything else it renders), so a publish renders only what changed. The build at start and one build every `PUBLISHER_FORCE_INTERVAL` (24 h) are forced, and when idle the publisher compares each new incremental release, at most every `PUBLISHER_COMPARE_INTERVAL` (7 days), with a forced build of the same content (`publish-build.sh --compare`); a difference is logged as an error and forces the next build. Off by default.
+
+Migration: none required (off by default). A project that took the publisher takes the files above; a site turns it on with `PUBLISHER_INCREMENTAL=1` in its manifest's `env`.
+
 ### 2026-12-07: The CMS frontend on contract v2: one site, its languages and fallback pages
 
 Affects: `astro-cms-frontend` / `astro/cms-client` (`src/lib/cms/schema.ts`, `routes.ts`, `site.ts`, `loader.ts`, `client.ts`, `env.ts`, `sitemap.ts`, `markdown.ts`, `integration.ts`, `src/content.config.ts`, `src/i18n/`, `src/pages/[...slug].astro`, `[...slug].md.ts`, `404.astro`, `[locale]/404.astro`, `llms.txt.ts`, `src/components/SiteFrame.astro`, `Header.astro`, `NotFound.astro`, `Blocks.astro`, `scripts/verify-extra.mjs`, `contract/`, `src/lib/cms/fixture.json`, `e2e/cms.spec.ts`, `astro.config.mjs`, `.env.example`, `README.md`); `astro-static` / `astro/static` (`src/layouts/BaseLayout.astro`, `src/lib/site-pages.ts`, `src/pages/index.astro`, `src/pages/404.astro`, `src/lib/seo/llms.ts`, `scripts/verify-dist.mjs`, `e2e/serve.mjs`); `astro-cms` / `astro-cms/root` (`docs/contract.md` v2, `README.md`)

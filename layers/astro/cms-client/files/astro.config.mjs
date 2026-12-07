@@ -17,6 +17,10 @@ const backend = env('DEV_BACKEND_URL') || 'http://127.0.0.1:8000';
 // https://astro.build/config
 export default defineConfig({
     site,
+    // Incremental builds of the publisher (ADR-0010, Decision 10), per site with PUBLISHER_INCREMENTAL=1: a page whose cache key
+    // (src/lib/cms/site.ts) and code are unchanged is copied from the previous build. Experimental in Astro, so off by default;
+    // the publisher forces a full build at start and every night, and compares the two every week.
+    experimental: { incrementalBuild: env('PUBLISHER_INCREMENTAL') === '1' },
     trailingSlash: 'ignore',
     build: { format: 'directory' },
     // No Markdown in the site: nothing to highlight (Shiki inline styles clash with the CSP).

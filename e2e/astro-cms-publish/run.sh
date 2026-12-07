@@ -89,7 +89,8 @@ docker run -d --name "$run-web" --network "$run" --network-alias web \
 docker run -d --name "$run-client" --network "$run" --entrypoint sleep "$CURL_IMAGE" infinity >/dev/null
 
 start_publisher() {
-    docker run -d --name "$run-publisher" --network "$run" --network-alias publisher-e2e --init --memory 1g --cpus 2 \
+    # No --init: the publisher is process 1 and reaps the build's orphans itself (publisher/process.go).
+    docker run -d --name "$run-publisher" --network "$run" --network-alias publisher-e2e --memory 1g --cpus 2 \
         -e PUBLISHER_TOKEN=$PUBLISHER_TOKEN -e CMS_API_TOKEN=e2e-export-token -e CMS_CALLBACK_TOKEN=e2e-callback-token \
         -e CMS_HOST=admin.e2e.test -e SITE_KEY=e2e -e SITE_URL=http://www.e2e.test -e PUBLIC_NOINDEX=false \
         -v "$run-site:/site" -v "$run-cache:/app/node_modules/.astro" \
@@ -131,6 +132,8 @@ wait_until() {
 }
 
 reported() { reports | grep -q "^$1 result=$2 "; }
+reported_any() { reports | grep -q "^$1 result="; }
+held() { [ -e "$state/export-waiting" ]; }
 report_of() { reports | grep "^$1 " | tail -n 1; }
 field() { sed -n "s/.* $1=\([^ ]*\).*/\1/p"; }
 state_is() {
@@ -142,8 +145,9 @@ about_says() { page /about/ | grep -q "$1"; }
 # --- 1. the build at start ------------------------------------------------------------------------------------------------
 
 log "1. The publisher builds the site at start and the CMS records it"
-wait_until 600 "the build at start" reported /cms-api/v1/publishes SUCCESS
+wait_until 600 "the build at start" reported_any /cms-api/v1/publishes
 start_report=$(report_of /cms-api/v1/publishes)
+[[ $start_report == *"result=SUCCESS"* ]] || fail "the build at start failed: $start_report"
 start_release=$(field release <<<"$start_report")
 [[ $start_release =~ ^r[0-9]{14}-0123456$ ]] || fail "release id $start_release does not name the commit"
 [[ $start_report == *"trigger=start"* ]] || fail "start record: $start_report"
@@ -158,6 +162,12 @@ TOKEN=wrong api POST /publishes '{"publishId":99}'
 TOKEN= api GET /healthz
 [ "$status" = 200 ] || fail "healthz: $status"
 [ "$(docker inspect -f '{{.State.Health.Status}}' "$run-publisher")" != unhealthy ] || fail "the image's health check fails"
+
+log "2b. The build's user cannot read the publisher's tokens"
+[ "$(docker exec "$run-publisher" cat /proc/1/comm)" = publisher ] || fail "the publisher is not process 1"
+if docker exec -u node "$run-publisher" cat /proc/1/environ 2>/dev/null | tr '\0' '\n' | grep -q '^PUBLISHER_TOKEN='; then
+    fail "a process of the build's user reads PUBLISHER_TOKEN in /proc/1/environ"
+fi
 
 # --- 3. a publish ---------------------------------------------------------------------------------------------------------
 
@@ -177,12 +187,15 @@ state_is 1 success || fail "GET /publishes/1: $body"
 # --- 4. coalescing --------------------------------------------------------------------------------------------------------
 
 log "4. Publishes that arrive during a build share the next build"
+# The export of build 2 waits until publishes 3 and 4 are in, so they cannot catch that build.
+touch "$state/export-hold"
 echo "About version three" >"$state/about-title"
 publish 2
-wait_until 60 "publish 2 to run" state_is 2 running
+wait_until 60 "build 2 to read the export" held
 echo "About version four" >"$state/about-title"
 publish 3
 publish 4
+rm "$state/export-hold"
 for id in 2 3 4; do
     wait_until 120 "publish $id" reported "/cms-api/v1/publishes/$id/status" SUCCESS
 done
@@ -209,10 +222,13 @@ rm "$state/export-fails"
 # --- 6. a restart during a build ------------------------------------------------------------------------------------------
 
 log "6. A publisher stopped during a build builds the publish again after its restart"
+# The export of build 6 waits until the publisher was restarted, so the restart always cuts the build off.
+touch "$state/export-hold"
 echo "About version six" >"$state/about-title"
 publish 6
-wait_until 60 "publish 6 to run" state_is 6 running
+wait_until 60 "build 6 to read the export" held
 docker restart -t 20 "$run-publisher" >/dev/null
+rm "$state/export-hold"
 wait_until 600 "publish 6 after the restart" reported /cms-api/v1/publishes/6/status SUCCESS
 ! reported /cms-api/v1/publishes/6/status FAILURE || fail "the interrupted build was reported as failed"
 [ "$(reports | grep -c '^/cms-api/v1/publishes ')" = 1 ] || fail "the restart built twice (an extra build at start)"

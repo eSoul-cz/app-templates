@@ -5,6 +5,7 @@
 // run.sh changes it between publishes through files in /e2e:
 //   about-title    the title of the page `about`
 //   export-fails   the export answers 500 while it exists
+//   export-hold    the export waits while it exists (and creates export-waiting meanwhile), so a test can hold a build
 // Every report is appended to /e2e/reports.log (one line, for run.sh) and /e2e/reports.jsonl (the whole body).
 
 declare(strict_types=1);
@@ -28,6 +29,13 @@ $authorization = $_SERVER['HTTP_AUTHORIZATION'] ?? '';
 if ($method === 'GET' && $path === '/cms-api/v1/export') {
     if (!hash_equals('Bearer ' . EXPORT_TOKEN, $authorization)) {
         respond(401, ['message' => 'Unauthenticated.']);
+    }
+    if (file_exists(STATE . '/export-hold')) {
+        touch(STATE . '/export-waiting');
+        for ($deadline = time() + 120; file_exists(STATE . '/export-hold') && time() < $deadline; clearstatcache()) {
+            usleep(50_000);
+        }
+        @unlink(STATE . '/export-waiting');
     }
     if (file_exists(STATE . '/export-fails')) {
         respond(500, ['message' => 'Server Error']);

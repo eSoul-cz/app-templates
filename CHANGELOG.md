@@ -26,13 +26,6 @@ Migration: what an existing project must do (or "none").
 
 ## Unreleased
 
-### 2026-12-07: The CMS frontend deploys its publisher (astroPipeline publisher mode)
-
-Affects: `astro-cms-frontend` / `astro/cms-client` (`Jenkinsfile`, `Dockerfile` comment, `README.md`), `variants/astro-cms-frontend.json` (description)
-
-The `Jenkinsfile` calls `astroPipeline` with `mode: 'publisher'` (jenkins-libraries `4bbe547`): every build checks the fixture without credentials, and a deploy branch builds `publisher/Dockerfile` with the commit as `GIT_COMMIT`, pushes it and deploys the `static-publisher` stack, whose hook waits for the release of that commit. A publish of the CMS no longer reaches Jenkins. `mode: 'image'` in the same file stays the Jenkins fallback (`CMS_BUILD_TRIGGER=jenkins`, `static-image` stack, the root `Dockerfile`).
-
-Migration: change `mode: 'image'` to `mode: 'publisher'` in the `Jenkinsfile` only together with the move of the site to the publisher (its manifest to `static-publisher` and the backend to `CMS_BUILD_TRIGGER=publisher`, ADR-0010 Migration); until then keep `mode: 'image'`. Take the README's "Delivery" text.
 ### 2026-12-07: Incremental publisher builds behind `PUBLISHER_INCREMENTAL`
 
 Affects: `astro-cms-frontend` / `astro/cms-client` (`astro.config.mjs`, `src/lib/cms/site.ts`, `src/pages/[...slug].astro`, `src/pages/[...slug].md.ts`, `scripts/publish-build.sh`, `publisher/`, `README.md`)

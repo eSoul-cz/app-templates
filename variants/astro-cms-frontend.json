@@ -1,7 +1,7 @@
 {
     "name": "astro-cms-frontend",
     "package": "esoul-cz/template-astro-cms-frontend",
-    "description": "eSoul static Astro 7 frontend that builds from a headless CMS export (the laravel-cms backend) and ships as a FROM scratch image.",
+    "description": "eSoul static Astro 7 frontend that builds from a headless CMS export (the laravel-cms backend) and ships as a publisher image that builds and installs the site on every publish.",
     "layers": [
         {"layer": "common"},
         {"layer": "astro/static"},

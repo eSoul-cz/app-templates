@@ -1,24 +1,23 @@
-// Frontend of a site WITH a CMS (archetype C-headless): one call of `astroPipeline` in image mode from the eSoul Jenkins libraries
-// (`pipelines/vars/astroPipeline.txt`). It runs the checks of the Astro guideline in disposable containers, builds ONCE and verifies
-// that build (`pnpm verify`, which compares dist/ with the export it was made from), runs the Playwright specs against it, and on the
-// deploy branches builds the `FROM scratch` image from that verified dist/ (see `Dockerfile`) and rolls it out with `deployKomodoStack`.
-// The stack's Komodo hook copies the image's `/dist` into `releases/<id>/` and switches `current` (framework/astro/deployment.md,
-// "Site with a CMS: image to Komodo"). A publish from the CMS backend starts this job with the parameter CMS_PUBLISH_ID and the
-// result goes back to the backend (`cms`), also after a failure.
-//
-// A pull request (and every branch that does not deploy) builds from the committed fixture and never sees a credential. A build that
-// deploys reads the real export of the backend with the export token; the token exists only in the check containers, never in the image.
+// Frontend of a site WITH a CMS (archetype C-headless): one call of `astroPipeline` in publisher mode from the eSoul Jenkins
+// libraries (`pipelines/vars/astroPipeline.txt`, "Mode `publisher`", ADR-0010 of esoul-infrastructure). Jenkins builds and deploys
+// the CODE only: every build runs the checks of the Astro guideline on the committed fixture, with no credential, and the Playwright
+// specs on that build. On the deploy branches it then builds the publisher image (`publisher/Dockerfile`, with the commit as
+// GIT_COMMIT), pushes it and deploys the Komodo stack (shape `static-publisher`); the new publisher builds the content of the CMS
+// at start and the stack's hook waits until that release is live. A publish in the CMS never reaches Jenkins: the publisher builds
+// it in seconds (README, "Publisher").
 // `esoul-guidelines check` runs by itself with the version recorded in `esoul-guidelines.lock` (stage `Guidelines check`; README, "Guidelines").
 //
-// Replace the example values. Credentials (Jenkins): `scaleway_secret_key`, `komodo_deploy_api_key`, `komodo_deploy_api_secret` and two
-// Secret Text credentials: the export token (= CMS_EXPORT_TOKEN of the backend) and the callback token (= CMS_JENKINS_CALLBACK_TOKEN of
-// the backend). The build agent fetches the export over the public URL, so its address has to be in CMS_API_ALLOWED_IPS of the backend
-// (README, "Publish flow").
+// Jenkins fallback: `mode: 'image'` with this same file is the old flow (the CMS with CMS_BUILD_TRIGGER=jenkins starts this job with
+// CMS_PUBLISH_ID, the build reads the export with the export token, the root `Dockerfile` (FROM scratch) carries the verified dist/
+// to a `static-image` stack). `releaseEnv`, `credentials` and `cms` serve only that mode; the publisher mode leaves them unused.
+//
+// Replace the example values. Credentials (Jenkins): `scaleway_secret_key`, `komodo_deploy_api_key`, `komodo_deploy_api_secret`; the
+// two Secret Text credentials of the CMS (export and callback token) only for the fallback.
 @Library(['dockerHelpers', 'testing', 'deploy', 'pipelines']) _
 
 astroPipeline(
-    mode: 'image',
-    // Release image of the site and the Komodo stack that unpacks it.
+    mode: 'publisher',
+    // The publisher image of the site and the Komodo stack that runs it.
     image: 'example-project-web',
     stack: 'example-project-web',
     nodeImage: 'node:26',
@@ -28,9 +27,9 @@ astroPipeline(
         // `true` while the site is a protected preview (noindex everywhere, no sitemap); the launch step sets it to `false`.
         PUBLIC_NOINDEX: 'true',
     ],
-    // Builds that do not deploy: the committed fixture, never the backend (CI accepts the fixture only when it is requested here).
+    // Every build checks the committed fixture, never the backend (CI accepts the fixture only when it is requested here).
     checkEnv: [CMS_SOURCE: 'fixture'],
-    // Builds that deploy: the real export of the backend (the content export of the backend, CMS_API_URL), read with the export token.
+    // Jenkins fallback (`mode: 'image'`) only: the builds that deploy read the real export of the backend with the export token.
     releaseEnv: [
         CMS_SOURCE: 'api',
         CMS_API_URL: 'https://admin.example-project.example.com/cms-api/v1',
@@ -47,6 +46,7 @@ astroPipeline(
         // The golden export and the committed fixture agree (no backend needed).
         [name: 'Contract', command: 'pnpm run fixture:check'],
     ],
+    // Jenkins fallback only: the result of a publish goes back to the backend.
     cms: [
         callbackUrl: 'https://admin.example-project.example.com/cms-api/v1/publishes/{publishId}/status',
         credentialsId: 'example-project-cms-callback-token',

@@ -26,6 +26,14 @@ Migration: what an existing project must do (or "none").
 
 ## Unreleased
 
+### 2026-12-07: Installed agent skills are not linted or formatted
+
+Affects: every variant with ESLint or Prettier / `astro/ssr`, `astro/static`, `astro/cms-client`, `laravel/inertia-vue`, `lsr/base` (`eslint.config.js`, `.prettierignore`)
+
+`.agents/` and `.claude/` (where `npx skills add` installs a project's agent skills) and `.codex/` are excluded from ESLint and Prettier, and `skills-lock.json` from Prettier, so `eslint .` and `prettier --check .` no longer read the skills. The templates ship no stylelint.
+
+Migration: add `.agents/`, `.claude/` and `.codex/` to the ignores of `eslint.config.js` and add `.agents`, `.claude`, `.codex` and `skills-lock.json` to `.prettierignore` (and to the ignores of stylelint, if the project added it).
+
 ### 2026-12-07: Instance slots survive Symfony Process and log a missing slot
 
 Affects: every Laravel variant / `laravel/base` (`app/Infrastructure/Telemetry/ServiceInstanceSlot.php`, `README.md`, `tests/Unit/Infrastructure/Telemetry`)

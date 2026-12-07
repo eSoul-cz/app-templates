@@ -19,3 +19,8 @@ docs
 esoul-guidelines.json
 esoul-guidelines.lock
 renovate.json5
+# Agent skills installed by the eSoul skills installer (and the lock file it writes)
+.agents
+.claude
+.codex
+skills-lock.json

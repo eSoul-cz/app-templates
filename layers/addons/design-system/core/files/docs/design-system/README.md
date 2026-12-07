@@ -1,7 +1,7 @@
 # Design system
 
 This project takes the eSoul design system: pages are composed only from components, and the components read only tokens. The `design-system` addon of the eSoul app
-templates (`.esoul/template.json` lists it) wired it in. The rules are in the project guidelines (`docs/project_guidelines/package/design-system/`); this file is the how-to.
+templates (`.esoul/template.json` lists it) wired it in. The rules are in the project guidelines (`docs/project_guidelines/`: `tools.md` › Design system, `frontend.md`, `testing.md`); this file is the how-to.
 
 - The kit is the private npm package `@esoul-cz/ui` (GitHub Packages): the components, the layout primitives, the CSS layer skeleton and the token contract, the polyfill loader and the lint presets.
   Its public entry points are `@esoul-cz/ui/vue`, `@esoul-cz/ui/astro/<Name>.astro`, `@esoul-cz/ui/css/layers.css`, `@esoul-cz/ui/css/contract.css`, `@esoul-cz/ui/polyfills`,
@@ -67,7 +67,7 @@ Run it in one branch, with the person who reviews it, or let the `esoul-design-s
 (`resources/css/filament/*/theme.css`), so in `laravel-inertia-filament` and `laravel-lunar` keep `tailwindcss`, `@tailwindcss/vite` and the Vite plugin for it and remove Tailwind from the Inertia side only.
 
 1. **Install.** Set the token (above), then `pnpm install`. A Laravel project created before the addon also needs `esbuild: true` under `allowBuilds` in `pnpm-workspace.yaml` (Storybook bundles with it;
-   the template has it since the entry "Laravel variants allow the build script of esbuild" of the template changelog), or the install stops with `ERR_PNPM_IGNORED_BUILDS`.
+   the template has it since the entry "Laravel variants allow the build script of esbuild" of the template changelog), or the install stops with `ERR_PNPM_IGNORED_BUILDS`. An Astro project needs `astro` 7.4.9 or later (7.3.9 or later on the 7.3 line) for the Vue integration: with an older one `pnpm run build` fails on `virtual:astro:app-entrypoint/@astrojs/vue`; `pnpm update astro` fixes it.
 2. **Remove what the kit replaces.**
    - Packages: `tailwindcss`, `@tailwindcss/vite`, `tw-animate-css`, `tailwind-merge`, `clsx`, `class-variance-authority`, `prettier-plugin-tailwindcss`, `shadcn-vue`, and `reka-ui` (it stays private inside the kit; no project imports it).
    - `components.json`, the `cn()` helper (`utils/classes.ts` and its test), the generated primitives `design-system/ui/` and the lines that mention them (the `design-system/ui/*` entries of `eslint.config.js` and `.prettierignore`, the `no-restricted-imports` block about `@/design-system/ui`).
@@ -96,7 +96,7 @@ Run it in one branch, with the person who reviews it, or let the `esoul-design-s
 | --- | --- |
 | `pnpm run stylelint` | the kit's stylelint preset over the CSS, `<style>` blocks of `.vue` (and `.astro`) files: strict values, no hex, no `!important`, no unknown custom properties |
 | `pnpm run storybook` | the catalogue at <http://localhost:6006>: the project's stories and the kit's, with the project's tokens |
-| `pnpm run storybook:build` | the static catalogue in `storybook-static/` (ignored by Git, Prettier and ESLint; `astro check` in the Astro variants reads it, so delete it afterwards) |
+| `pnpm run storybook:build` | the static catalogue in `storybook-static/` (ignored by Git, Prettier, ESLint and the type check) |
 
 ## Review material
 

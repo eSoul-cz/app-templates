@@ -11,6 +11,10 @@ enum TranslationState: string
     case Translated = 'translated';
     /** It has a version in the language, saved before the default language's version last was. */
     case Outdated = 'outdated';
+    /** It has a version in the language, which is not published: the site shows the default language's version there. */
+    case Draft = 'draft';
+    /** The page's version in the language is deleted; it still holds the language, so it is restored, not translated again. */
+    case Deleted = 'deleted';
     /** No version in the language: the site shows the default language's version there. */
     case FallsBack = 'falls_back';
     /** No version in the language, and the default language's page is not offered in the others. */
@@ -23,6 +27,8 @@ enum TranslationState: string
         return match ($this) {
             self::Translated => 'translated',
             self::Outdated => 'outdated',
+            self::Draft => 'draft',
+            self::Deleted => 'deleted',
             self::FallsBack => 'falls back',
             self::NotOffered => 'not offered',
             self::Missing => 'missing',
@@ -34,6 +40,8 @@ enum TranslationState: string
         return match ($this) {
             self::Translated => 'success',
             self::Outdated => 'warning',
+            self::Draft => 'warning',
+            self::Deleted => 'danger',
             self::FallsBack => 'info',
             self::NotOffered => 'gray',
             self::Missing => 'danger',
@@ -43,6 +51,6 @@ enum TranslationState: string
     /** Whether the language has a version of its own. */
     public function exists(): bool
     {
-        return $this === self::Translated || $this === self::Outdated;
+        return $this === self::Translated || $this === self::Outdated || $this === self::Draft;
     }
 }

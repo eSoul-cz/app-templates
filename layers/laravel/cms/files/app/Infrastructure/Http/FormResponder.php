@@ -7,6 +7,7 @@ namespace App\Infrastructure\Http;
 use App\Application\Contract\Cms\FormRecipients;
 use App\Domain\Cms\FormOutcome;
 use App\Infrastructure\Cms\FormOrigins;
+use App\Infrastructure\Http\Middleware\UseFormLocale;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -25,7 +26,7 @@ final readonly class FormResponder
     /** @param  array<string, array<string>>  $errors  validation errors by field, JSON answers only */
     public function respond(Request $request, FormOutcome $outcome, array $errors = []): Response
     {
-        $message = $this->message($outcome, $outcome->isSent() ? null : $this->recipients->contact($this->origins->siteIdFor($this->requestOrigin($request))));
+        $message = $this->message($outcome, $outcome->isSent() ? null : $this->recipients->contact($this->origins->siteIdFor($this->requestOrigin($request)), UseFormLocale::of($request)));
 
         if ($request->wantsJson()) {
             return response()->json([

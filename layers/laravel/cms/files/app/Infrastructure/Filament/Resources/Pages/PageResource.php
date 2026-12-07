@@ -189,7 +189,7 @@ final class PageResource extends Resource
     }
 
     /**
-     * The default-language pages that fall back or whose translation is outdated in `$locale`, on the sites that have it.
+     * The default-language pages that fall back (no published translation) or whose translation is outdated in `$locale`, on the sites that have it.
      *
      * @template TModel of Model
      *
@@ -216,7 +216,9 @@ final class PageResource extends Resource
                 ->whereColumn('source_locale.locale', 'pages.locale')
                 ->where('target_locale.locale', $locale))
             ->where(static fn (Builder $states): Builder => $states
-                ->where(static fn (Builder $fallsBack): Builder => $fallsBack->where('pages.offer_in_other_locales', true)->whereNotExists($translation))
+                ->where(static fn (Builder $fallsBack): Builder => $fallsBack->where('pages.offer_in_other_locales', true)
+                    // An unpublished translation is no translation: the site falls back to the default language there.
+                    ->whereNotExists(static fn (QueryBuilder $published): QueryBuilder => $translation($published)->where('translation.is_published', true)))
                 ->orWhereExists(static fn (QueryBuilder $outdated): QueryBuilder => $translation($outdated)->whereColumn('translation.updated_at', '<', 'pages.updated_at')));
     }
 

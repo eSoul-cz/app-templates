@@ -7,6 +7,7 @@ namespace App\Infrastructure\Cms;
 use App\Application\Contract\Cms\FormRecipients;
 use App\Infrastructure\Models\SiteLocale;
 use App\Infrastructure\Models\SiteSetting;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\QueryException;
 
 /**
@@ -29,9 +30,11 @@ final readonly class ConfiguredFormRecipients implements FormRecipients
         return $contact === null ? $this->configured() : [$contact];
     }
 
-    public function contact(?int $siteId): ?string
+    public function contact(?int $siteId, ?string $locale = null): ?string
     {
-        return $this->contactOf($this->settings($siteId)) ?? $this->configured()[0] ?? null;
+        $own = $locale === null ? null : $this->contactOf($this->settings($siteId, $locale));
+
+        return $own ?? $this->contactOf($this->settings($siteId)) ?? $this->configured()[0] ?? null;
     }
 
     /** @return list<string> */
@@ -56,10 +59,10 @@ final readonly class ConfiguredFormRecipients implements FormRecipients
     }
 
     /**
-     * The settings of the site's default language, which hold its contact and recipients. The form must keep working when
-     * the database is down, so a failed read is "no settings".
+     * The settings of the site's language `$locale`, the default language when null; the default language's hold the recipients.
+     * The form must keep working when the database is down, so a failed read is "no settings".
      */
-    private function settings(?int $siteId): ?SiteSetting
+    private function settings(?int $siteId, ?string $locale = null): ?SiteSetting
     {
         if ($siteId === null) {
             return null;
@@ -68,7 +71,11 @@ final readonly class ConfiguredFormRecipients implements FormRecipients
         try {
             return SiteSetting::query()
                 ->where('site_id', $siteId)
-                ->whereIn('locale', SiteLocale::query()->select('locale')->where('site_id', $siteId)->where('position', 0))
+                ->when(
+                    $locale === null,
+                    static fn (Builder $settings): Builder => $settings->whereIn('locale', SiteLocale::query()->select('locale')->where('site_id', $siteId)->where('position', 0)),
+                    static fn (Builder $settings): Builder => $settings->where('locale', $locale),
+                )
                 ->first();
         } catch (QueryException) {
             return null;

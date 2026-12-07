@@ -11,8 +11,8 @@ use Symfony\Component\HttpFoundation\Response;
 
 /**
  * The form endpoint answers in the language of the page the visitor posted from (ADR-0012 Decision 8): the frontend posts it
- * as `locale`. The translations are looked up by its language (`de-at` reads `lang/de`); a language without them, or no
- * `locale`, falls back to APP_FALLBACK_LOCALE. The template ships `lang/cs` and `lang/en`.
+ * as `locale`. The translations are looked up by its language (`de-at` reads `lang/de`); without `locale` the answer is in APP_LOCALE,
+ * and a language without translations falls back to APP_FALLBACK_LOCALE. The template ships `lang/cs` and `lang/en`.
  */
 final readonly class UseFormLocale
 {

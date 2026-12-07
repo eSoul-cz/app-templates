@@ -28,7 +28,12 @@ final readonly class Translations
         $sites = CmsAdmin::sites()->modelKeys();
         $siteIds = $record instanceof Page ? array_values(array_intersect($record->siteIds(), $sites)) : $sites;
         $locales = SiteLocale::query()->whereIn('site_id', $siteIds)->orderBy('position')->orderBy('site_id')->pluck('locale')->all();
-        $versions = $record->newQuery()->where('translation_key', $record->translation_key)->get();
+        // A deleted shared block variant is restored by saving it again (so it counts as missing); a deleted page's version
+        // still holds its language, so it is shown as deleted.
+        /** @var Collection<int, Page|SharedBlock> $versions */
+        $versions = $record instanceof Page
+            ? Page::withTrashed()->where('translation_key', $record->translation_key)->get()
+            : SharedBlock::query()->where('translation_key', $record->translation_key)->get();
 
         /** @var Collection<string, Page|SharedBlock> $byLocale */
         $byLocale = $versions->keyBy(static fn (Page|SharedBlock $version): string => $version->locale);
@@ -44,7 +49,9 @@ final readonly class Translations
     /** The default language's version, which the others translate. */
     public function source(): Page|SharedBlock|null
     {
-        return $this->versions->get($this->default());
+        $source = $this->versions->get($this->default());
+
+        return $source?->trashed() === true ? null : $source;
     }
 
     public function in(string $locale): Page|SharedBlock|null
@@ -64,6 +71,15 @@ final readonly class Translations
         $source = $this->source();
 
         if ($version !== null) {
+            if ($version->trashed()) {
+                return TranslationState::Deleted;
+            }
+
+            // The site falls back to the default language while a translation is not published.
+            if ($version instanceof Page && ! $version->is_published && $locale !== $this->default()) {
+                return TranslationState::Draft;
+            }
+
             $outdated = $locale !== $this->default() && $source?->updated_at !== null && $version->updated_at !== null && $source->updated_at->greaterThan($version->updated_at);
 
             return $outdated ? TranslationState::Outdated : TranslationState::Translated;

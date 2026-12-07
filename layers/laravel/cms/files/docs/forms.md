@@ -13,8 +13,8 @@ The form is a plain `<form method="post" action="https://admin.example.com/forms
 of the page the form is on (`cs`, `en`, `de-at`; ADR-0012).
 
 0. **Language** (middleware `UseFormLocale`): every answer, the validation errors and a refused origin included, is in the language of
-   `locale`, looked up by its language part (`de-at` reads `lang/de`); without translations for it, or without `locale`, in
-   `APP_FALLBACK_LOCALE`. The template ships `lang/en` and `lang/cs` (`forms.php`, and `validation.php` for the rules of the form); a project
+   `locale`, looked up by its language part (`de-at` reads `lang/de`); without `locale` in `APP_LOCALE`, and a language
+   without translations falls back to `APP_FALLBACK_LOCALE`. The template ships `lang/en` and `lang/cs` (`forms.php`, and `validation.php` for the rules of the form); a project
    adds `lang/<language>/forms.php` for each language of its sites. The submission records the language (`locale`; a value that is not a
    language code is not recorded).
 

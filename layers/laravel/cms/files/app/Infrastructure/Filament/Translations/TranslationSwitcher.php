@@ -6,6 +6,7 @@ namespace App\Infrastructure\Filament\Translations;
 
 use App\Domain\Cms\InvalidPageContent;
 use App\Domain\Cms\InvalidSharedBlock;
+use App\Domain\Cms\PageLimits;
 use App\Domain\Cms\RevisionSource;
 use App\Domain\CQRS\Command\Cms\SavePageCommand;
 use App\Domain\CQRS\Command\Cms\SaveSharedBlockCommand;
@@ -19,6 +20,7 @@ use Esoul\LaravelCqrs\Facades\CommandBus;
 use Filament\Actions\Action;
 use Filament\Notifications\Notification;
 use Filament\Support\Icons\Heroicon;
+use Illuminate\Database\Eloquent\Builder;
 use Livewire\Component;
 use Locale;
 
@@ -51,7 +53,12 @@ final class TranslationSwitcher
             if ($locale === $record->locale) {
                 $actions[] = Action::make($name)->label($language)->color('primary')->outlined()->disabled();
             } elseif ($version !== null) {
-                $suffix = $state === TranslationState::Outdated ? ' (outdated)' : '';
+                $suffix = match ($state) {
+                    TranslationState::Outdated => ' (outdated)',
+                    TranslationState::Draft => ' (draft)',
+                    TranslationState::Deleted => ' (deleted)',
+                    default => '',
+                };
                 $actions[] = Action::make($name)->label($language . $suffix)->color($state->color())->outlined()->url($editUrl($version));
             } else {
                 $actions[] = Action::make($name)
@@ -110,7 +117,7 @@ final class TranslationSwitcher
 
     /**
      * The page in `$locale` on those of the source's sites that have the language, in the same place, not published. Its slug
-     * is the source's, unless a page of that language on those sites has it.
+     * is the source's, unless a page of that language on those sites has it (see {@see self::freeSlug()}).
      *
      * @return array<string, mixed>
      */
@@ -124,15 +131,9 @@ final class TranslationSwitcher
             }
         }
 
-        $taken = Page::query()
-            ->where('locale', $locale)
-            ->where('slug', $source->slug)
-            ->whereHas('sites', static fn ($sites) => $sites->whereIn('sites.id', array_column($placements, 'site_id')))
-            ->exists();
-
         return [
             'title' => $source->title,
-            'slug' => $taken ? "{$source->slug}-{$locale}" : $source->slug,
+            'slug' => self::freeSlug($source->slug, $locale, array_column($placements, 'site_id')),
             'description' => $source->description,
             'noindex' => $source->noindex,
             'og_image' => $source->og_image,
@@ -143,5 +144,33 @@ final class TranslationSwitcher
             'translation_key' => $source->translation_key,
             'sites' => $placements,
         ];
+    }
+
+    /**
+     * `$slug`, else `$slug-$locale`, `$slug-$locale-2`, … : the first that no page of `$locale` on `$siteIds` has, deleted
+     * pages included (the rule of PageContent's slug check).
+     *
+     * @param  list<int>  $siteIds
+     */
+    private static function freeSlug(string $slug, string $locale, array $siteIds): string
+    {
+        $taken = static fn (string $candidate): bool => $siteIds !== [] && Page::withTrashed()
+            ->where('locale', $locale)
+            ->where('slug', $candidate)
+            ->whereHas('sites', static fn (Builder $sites): Builder => $sites->whereKey($siteIds))
+            ->exists();
+
+        if ( ! $taken($slug)) {
+            return $slug;
+        }
+
+        for ($attempt = 1; ; $attempt++) {
+            $suffix = "-{$locale}" . ($attempt > 1 ? "-{$attempt}" : '');
+            $candidate = rtrim(mb_substr($slug, 0, PageLimits::SLUG - mb_strlen($suffix)), '-') . $suffix;
+
+            if ( ! $taken($candidate)) {
+                return $candidate;
+            }
+        }
     }
 }

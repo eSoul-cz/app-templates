@@ -6,6 +6,7 @@ namespace Tests\Feature\Cms;
 
 use App\Domain\Cms\RevisionSource;
 use App\Domain\CQRS\Command\Cms\SavePageCommand;
+use App\Infrastructure\Filament\Resources\Pages\PageResource;
 use App\Infrastructure\Filament\Resources\Pages\Pages\EditPage;
 use App\Infrastructure\Filament\Resources\Pages\Pages\ListPages;
 use App\Infrastructure\Filament\Resources\SharedBlocks\Pages\EditSharedBlock;
@@ -71,6 +72,72 @@ final class TranslationAdminTest extends TestCase
         Livewire::test(EditPage::class, ['record' => $page->getRouteKey()])->callAction('language_cs');
 
         self::assertSame('about-cs', Page::query()->where('locale', 'cs')->where('translation_key', $page->translation_key)->sole()->slug);
+    }
+
+    public function test_the_suggested_slug_skips_deleted_pages_and_keeps_suffixing_until_it_is_free(): void
+    {
+        $site = Sites::create('main', ['en', 'cs']);
+        $page = PageFixtures::page('about', 'About', site: $site);
+        PageFixtures::page('about', 'Smazaná', site: $site, locale: 'cs')->delete();
+        PageFixtures::page('about-cs', 'O nás', site: $site, locale: 'cs');
+        PageFixtures::page('about-cs-2', 'Smazaná dvě', site: $site, locale: 'cs')->delete();
+
+        Livewire::test(EditPage::class, ['record' => $page->getRouteKey()])->callAction('language_cs');
+
+        $translation = Page::query()->where('locale', 'cs')->where('translation_key', $page->translation_key)->sole();
+        self::assertSame('about-cs-3', $translation->slug);
+        self::assertSame([$site->id], $translation->siteIds());
+    }
+
+    public function test_an_unpublished_translation_is_a_draft_that_still_needs_a_translation(): void
+    {
+        $site = Sites::create('main', ['en', 'cs']);
+        $source = PageFixtures::page('about', 'About', site: $site);
+        $draft = PageFixtures::page('about', 'O nás', published: false, site: $site, locale: 'cs');
+        $draft->forceFill(['translation_key' => $source->translation_key])->saveQuietly();
+        $published = PageFixtures::page('team', 'Team', site: $site);
+        $this->translation($published, 'cs', $site);
+
+        self::assertSame(TranslationState::Draft, Translations::of($source)->state('cs'));
+        self::assertSame(TranslationState::Translated, Translations::of($published)->state('cs'));
+
+        $this->get('/admin/pages')->assertOk()->assertSee('cs: draft');
+        Livewire::test(EditPage::class, ['record' => $source->getRouteKey()])->assertActionHasLabel('language_cs', 'Czech (draft)');
+        Livewire::test(ListPages::class)
+            ->filterTable('needs_translation', 'cs')
+            ->assertCanSeeTableRecords([$source])
+            ->assertCanNotSeeTableRecords([$published]);
+    }
+
+    public function test_a_deleted_page_version_is_opened_not_translated_again(): void
+    {
+        $site = Sites::create('main', ['en', 'cs']);
+        $source = PageFixtures::page('about', 'About', site: $site);
+        $czech = $this->translation($source, 'cs', $site);
+        $czech->delete();
+
+        self::assertSame(TranslationState::Deleted, Translations::of($source)->state('cs'));
+        Livewire::test(EditPage::class, ['record' => $source->getRouteKey()])
+            ->assertActionHasLabel('language_cs', 'Czech (deleted)')
+            ->assertActionHasUrl('language_cs', PageResource::getUrl('edit', ['record' => $czech]));
+        self::assertSame(1, Page::withTrashed()->where('locale', 'cs')->count());
+    }
+
+    public function test_a_deleted_shared_block_variant_is_translated_by_restoring_it(): void
+    {
+        Sites::create('main', ['en', 'cs']);
+        $block = SharedBlock::query()->create(['name' => 'Contact', 'locale' => 'en', 'blocks' => [['type' => 'text', 'data' => ['body' => 'Call us.']]]]);
+        $czech = SharedBlock::query()->create(['name' => 'Kontakt', 'locale' => 'cs', 'translation_key' => $block->translation_key, 'blocks' => []]);
+        $czech->delete();
+
+        Livewire::test(EditSharedBlock::class, ['record' => $block->getRouteKey()])
+            ->assertActionHasLabel('language_cs', 'Translate to Czech (falls back)')
+            ->callAction('language_cs')
+            ->assertRedirect();
+
+        self::assertSame(1, SharedBlock::withTrashed()->where('locale', 'cs')->count());
+        self::assertFalse($czech->refresh()->trashed());
+        self::assertSame($block->blocks, $czech->blocks);
     }
 
     public function test_the_states_of_a_page_in_the_languages_of_its_site(): void

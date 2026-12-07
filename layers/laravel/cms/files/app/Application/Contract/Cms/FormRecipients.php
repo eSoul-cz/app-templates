@@ -13,6 +13,10 @@ interface FormRecipients
      */
     public function all(?int $siteId): array;
 
-    /** Public contact address of the site, shown when the form cannot be used; null when unknown. */
-    public function contact(?int $siteId): ?string;
+    /**
+     * Public contact address of the site, shown when the form cannot be used; null when unknown.
+     *
+     * @param  string|null  $locale  the language of the page the visitor posted from: its contact address comes first, the default language's follows
+     */
+    public function contact(?int $siteId, ?string $locale = null): ?string;
 }

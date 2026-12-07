@@ -139,7 +139,8 @@ backend (laravel-fpm, alias cms) ── POST /publishes {publishId} ──▶ pu
 
 ## Notes
 
-- The content model is deliberately minimal (pages with heading / text / image blocks, one settings record). Extend the
+- The content model is deliberately minimal (one site with its languages, pages per language with heading / text / image blocks, settings
+  per language). Languages, fallback pages and their URLs are `docs/contract.md`, "Languages and fallback". Extend the
   exporter, the Zod schema, `Blocks.astro`, the Markdown renderer and `docs/contract.md` together, in a pull request in each repository.
 - A site without a CMS needs only the `astro-static` template; if it needs a form it starts its small backend from `laravel-cms`.
 - `esoul-guidelines.json` of this repository holds the layers for the shared documentation; each submodule has its own.

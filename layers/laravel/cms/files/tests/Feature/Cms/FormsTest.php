@@ -6,9 +6,9 @@ namespace Tests\Feature\Cms;
 
 use App\Infrastructure\Mail\ContactFormMail;
 use App\Infrastructure\Models\FormSubmission;
-use App\Infrastructure\Models\SiteSetting;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
+use Tests\Support\Sites;
 
 final class FormsTest extends FormsTestCase
 {
@@ -135,14 +135,85 @@ final class FormsTest extends FormsTestCase
         self::assertStringNotContainsString(self::CLIENT, json_encode($submission->getAttributes(), JSON_THROW_ON_ERROR));
     }
 
+    public function test_the_submission_is_recorded_on_the_site_of_its_origin(): void
+    {
+        $site = $this->siteOnOrigin();
+        Sites::create('second', ['en'], 'https://second.example.com');
+
+        $this->submit()->assertStatus(303);
+
+        self::assertSame($site->id, FormSubmission::query()->sole()->site_id);
+    }
+
+    public function test_the_origin_of_a_site_chooses_the_site_and_its_recipients(): void
+    {
+        $this->siteOnOrigin()->settingsFor('en')->update(['form_recipients' => 'main@example.com']);
+        $second = Sites::create('second', ['en'], 'https://second.example.com');
+        $second->settingsFor('en')->update(['form_recipients' => 'second@example.com, second-two@example.com']);
+        $this->fakeRecaptcha(['hostname' => 'second.example.com']);
+
+        $this->submit(headers: ['Origin' => 'https://second.example.com'])
+            ->assertRedirect('https://second.example.com/?form=sent#form-result');
+
+        self::assertSame($second->id, FormSubmission::query()->sole()->site_id);
+        Mail::assertSent(ContactFormMail::class, static fn (ContactFormMail $mail): bool => $mail->hasTo('second@example.com')
+            && $mail->hasTo('second-two@example.com')
+            && ! $mail->hasTo('main@example.com'));
+    }
+
+    public function test_an_extra_origin_of_a_site_belongs_to_that_site(): void
+    {
+        $this->siteOnOrigin();
+        $second = Sites::create('second', ['en'], 'https://second.example.com');
+        $second->update(['extra_origins' => ['https://www.second.example.com']]);
+        $this->fakeRecaptcha(['hostname' => 'www.second.example.com']);
+
+        $this->submit(headers: ['Origin' => 'https://www.second.example.com'])
+            ->assertRedirect('https://www.second.example.com/?form=sent#form-result');
+
+        self::assertSame($second->id, FormSubmission::query()->sole()->site_id);
+    }
+
+    public function test_a_configured_origin_without_a_site_belongs_to_the_first_site(): void
+    {
+        $first = Sites::main();
+        Sites::create('second', ['en'], 'https://second.example.com');
+
+        // self::SITE is only in cms.forms.allowed_origins here: the extra origins of the environment belong to the first site.
+        $this->submit()->assertStatus(303);
+
+        self::assertSame($first->id, FormSubmission::query()->sole()->site_id);
+    }
+
     public function test_the_recipient_falls_back_to_the_contact_email_of_the_site_settings(): void
     {
         config(['cms.forms.recipients' => []]);
-        SiteSetting::current()->update(['contact_email' => 'office@example.com']);
+        $this->siteOnOrigin()->settingsFor('en')->update(['contact_email' => 'office@example.com']);
 
         $this->submit()->assertStatus(303);
 
         Mail::assertSent(ContactFormMail::class, static fn (ContactFormMail $mail): bool => $mail->hasTo('office@example.com'));
+    }
+
+    public function test_the_form_recipients_of_the_site_come_before_its_contact_email_and_the_environment(): void
+    {
+        $settings = $this->siteOnOrigin()->settingsFor('en');
+        $settings->update(['contact_email' => 'office@example.com', 'form_recipients' => 'sales@example.com']);
+
+        $this->submit()->assertStatus(303);
+
+        Mail::assertSent(ContactFormMail::class, static fn (ContactFormMail $mail): bool => $mail->hasTo('sales@example.com')
+            && ! $mail->hasTo('office@example.com')
+            && ! $mail->hasTo('owner@example.com'));
+    }
+
+    public function test_the_recipient_falls_back_to_the_environment_when_the_site_has_none(): void
+    {
+        $this->siteOnOrigin();
+
+        $this->submit()->assertStatus(303);
+
+        Mail::assertSent(ContactFormMail::class, static fn (ContactFormMail $mail): bool => $mail->hasTo('owner@example.com'));
     }
 
     public function test_the_subject_cannot_carry_a_header_injection(): void

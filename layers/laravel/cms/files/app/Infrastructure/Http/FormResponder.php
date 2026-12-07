@@ -24,7 +24,7 @@ final readonly class FormResponder
     /** @param  array<string, array<string>>  $errors  validation errors by field, JSON answers only */
     public function respond(Request $request, FormOutcome $outcome, array $errors = []): Response
     {
-        $message = $outcome->message($outcome->isSent() ? null : $this->recipients->contact());
+        $message = $outcome->message($outcome->isSent() ? null : $this->recipients->contact($this->origins->siteIdFor($this->requestOrigin($request))));
 
         if ($request->wantsJson()) {
             return response()->json([

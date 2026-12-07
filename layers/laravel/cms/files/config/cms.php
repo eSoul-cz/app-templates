@@ -11,10 +11,43 @@ return [
     'admin_path_mode' => (bool) env('CMS_ADMIN_PATH_MODE', false),
 
     /*
-     * Bearer token of GET /cms-api/v1/export. Read by the frontend build (Jenkins, local development),
-     * read-only. An empty token disables the export (404).
+     * The site mode (App\Domain\Cms\SiteMode): `shared` (default) is one admin for every site, a page appears on one or more
+     * sites; `scoped` makes each site a tenant of the admin (/admin/<site>/…), a page belongs to exactly one site and the
+     * members of a site edit it. With one site both look the same. `php artisan cms:site-mode scoped` says whether a switch is possible.
      */
-    'export_token' => env('CMS_EXPORT_TOKEN'),
+    'site_mode' => env('CMS_SITE_MODE', 'shared'),
+
+    /*
+     * Key of the site the data migration creates for content that existed before the site model (default: the application
+     * name, slugged). A new installation creates its sites with `php artisan cms:site:create <key>`.
+     */
+    'site_key' => env('CMS_SITE_KEY'),
+
+    /*
+     * The default content language of a new site and of the content that existed before the site model (default:
+     * APP_LOCALE): cs, en, de-at. A site's languages are data (Sites in the admin), each one needs a dictionary in the frontend.
+     */
+    'content_locale' => env('CMS_CONTENT_LOCALE'),
+
+    /*
+     * The per-site secrets CMS_SITE_<KEY>_EXPORT_TOKEN, _CALLBACK_TOKEN, _PUBLISHER_TOKEN and _JENKINS_JOB_URL
+     * (App\Domain\Cms\SiteVariable), collected from the environment as [<KEY> => [<variable> => value]]. <KEY> is the site key
+     * in upper case with `-` replaced by `_`. A token chooses its site; a site without its export token cannot be exported (404).
+     */
+    'site_env' => (static function (): array {
+        $sites = [];
+
+        foreach ([getenv(), $_ENV, $_SERVER] as $source) {
+            foreach ($source as $name => $value) {
+                if (is_string($name) && is_string($value) && $value !== ''
+                    && preg_match('/^CMS_SITE_([A-Z0-9_]+)_(EXPORT_TOKEN|CALLBACK_TOKEN|PUBLISHER_TOKEN|JENKINS_JOB_URL)$/', $name, $match) === 1) {
+                    $sites[$match[1]][$match[2]] = $value;
+                }
+            }
+        }
+
+        return $sites;
+    })(),
 
     /*
      * Addresses (IP or CIDR, comma separated) that may call /cms-api: the build agent fetches the export and
@@ -31,14 +64,11 @@ return [
     'public_media_root' => env('CMS_PUBLIC_MEDIA_ROOT') ?: storage_path('app/cms-public'),
 
     /*
-     * The Publish button starts a Jenkins job that builds and deploys the static site.
+     * The Publish button starts the Jenkins job of the site (CMS_SITE_<KEY>_JENKINS_JOB_URL) that builds and deploys it.
      */
     'jenkins' => [
-        'job_url' => env('CMS_JENKINS_JOB_URL'),
         'user' => env('CMS_JENKINS_USER'),
         'api_token' => env('CMS_JENKINS_API_TOKEN'),
-        // Token with which Jenkins reports the result from its `post {}` block.
-        'callback_token' => env('CMS_JENKINS_CALLBACK_TOKEN'),
         // A publish without a result for longer than this many minutes is marked failed, so it cannot block
         // the next publish forever (the callback is best effort).
         'timeout_minutes' => env('CMS_PUBLISH_TIMEOUT', 30),
@@ -50,15 +80,17 @@ return [
      */
     'forms' => [
         /*
-         * Sites (origins, comma separated, e.g. https://example.com) whose browsers may post to the endpoint and
-         * that `return_to` may point at. The Origin header (or the origin of the Referer) must be listed.
-         * Empty = every post is rejected (403) in production; any origin is accepted in a local environment.
+         * Extra origins (comma separated, e.g. https://staging.example.com) whose browsers may post to the endpoint and
+         * that `return_to` may point at, besides the URL and the other origins of each site (App\Infrastructure\Cms\FormOrigins);
+         * a post from one of them belongs to the first site. They are also the origins that still work while the database
+         * is down. The Origin header (or the origin of the Referer) must be known. No origin at all = every post is rejected
+         * (403) in production; any origin is accepted in a local environment.
          */
         'allowed_origins' => array_values(array_filter(array_map(trim(...), explode(',', (string) env('CMS_FORMS_ALLOWED_ORIGINS', ''))))),
 
         /*
-         * E-mail recipients of a submission (comma separated). Empty = the contact e-mail of the site settings.
-         * SMTP itself is the normal MAIL_* configuration.
+         * E-mail recipients of a submission (comma separated) when the site's settings name none (its form recipients,
+         * else its contact e-mail), or the site is not known. SMTP itself is the normal MAIL_* configuration.
          */
         'recipients' => array_values(array_filter(array_map(trim(...), explode(',', (string) env('CMS_FORMS_RECIPIENTS', ''))))),
 

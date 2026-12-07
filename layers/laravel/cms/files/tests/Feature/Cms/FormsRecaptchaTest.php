@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Tests\Feature\Cms;
 
 use App\Infrastructure\Models\FormSubmission;
-use App\Infrastructure\Models\SiteSetting;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
@@ -28,7 +27,7 @@ final class FormsRecaptchaTest extends FormsTestCase
 
     public function test_a_post_without_a_token_is_rejected_with_the_contact_alternative(): void
     {
-        SiteSetting::current()->update(['contact_email' => 'office@example.com']);
+        $this->siteOnOrigin()->settingsFor('en')->update(['contact_email' => 'office@example.com']);
 
         $this->submit(['recaptcha_token' => ''], json: true)
             ->assertStatus(422)

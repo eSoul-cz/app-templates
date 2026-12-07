@@ -1,0 +1,89 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Feature\Cms;
+
+use App\Infrastructure\Models\Page;
+use App\Infrastructure\Models\Site;
+use App\Infrastructure\Models\SiteLocale;
+use Illuminate\Foundation\Testing\DatabaseMigrations;
+use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use PHPUnit\Framework\Attributes\Test;
+use Tests\TestCase;
+
+/**
+ * The migration that moves an installation from before the site model onto its site. It runs the real migrations: back to
+ * the schema of a single-site CMS, rows written as that CMS wrote them, then forward again.
+ */
+final class SiteDataMigrationTest extends TestCase
+{
+    use DatabaseMigrations;
+
+    #[Test]
+    public function the_content_of_a_single_site_cms_moves_onto_site_one(): void
+    {
+        config(['cms.site_key' => 'Shadow Garden', 'cms.content_locale' => 'cs', 'cms.forms.allowed_origins' => ['https://shadow-garden.test', 'https://www.shadow-garden.test']]);
+        Artisan::call('migrate:rollback', ['--step' => 2]);
+
+        $now = now();
+        $adminId = DB::table('users')->insertGetId(['name' => 'Alpha', 'email' => 'alpha@shadow-garden.test', 'password' => 'x', 'is_admin' => true, 'created_at' => $now, 'updated_at' => $now]);
+        DB::table('users')->insert(['name' => 'Delta', 'email' => 'delta@shadow-garden.test', 'password' => 'x', 'is_admin' => false, 'created_at' => $now, 'updated_at' => $now]);
+        DB::table('site_settings')->insert(['site_name' => 'Shadow Garden', 'contact_email' => 'alpha@shadow-garden.test', 'created_at' => $now, 'updated_at' => $now]);
+        $home = DB::table('pages')->insertGetId(['slug' => 'home', 'title' => 'Home', 'is_home' => true, 'is_published' => true, 'sort' => 1, 'blocks' => '[]', 'created_at' => $now, 'updated_at' => $now]);
+        $about = DB::table('pages')->insertGetId(['slug' => 'about', 'title' => 'About', 'is_home' => false, 'is_published' => true, 'sort' => 5, 'blocks' => '[]', 'created_at' => $now, 'updated_at' => $now]);
+        DB::table('publishes')->insert(['status' => 'success', 'started_at' => $now, 'created_at' => $now, 'updated_at' => $now]);
+        DB::table('form_submissions')->insert(['name' => 'Beta', 'email' => 'beta@shadow-garden.test', 'message' => 'Hi', 'client_hash' => str_repeat('a', 64), 'created_at' => $now, 'updated_at' => $now]);
+
+        Artisan::call('migrate');
+
+        $site = Site::query()->sole();
+        self::assertSame('shadow-garden', $site->key);
+        self::assertSame('Shadow Garden', $site->name);
+        self::assertSame('https://shadow-garden.test', $site->url);
+        self::assertSame(['https://www.shadow-garden.test'], $site->extra_origins);
+
+        $locale = SiteLocale::query()->sole();
+        self::assertSame(['cs', 0, $home], [$locale->locale, $locale->position, $locale->home_page_id]);
+
+        self::assertSame(['cs'], DB::table('site_settings')->where('site_id', $site->id)->pluck('locale')->all());
+        self::assertSame([1, 5], $site->pages()->orderBy('pages.id')->get()->map->placementSort()->all());
+        self::assertSame(['cs', 'cs'], Page::query()->orderBy('id')->pluck('locale')->all());
+        $keys = Page::query()->pluck('translation_key')->all();
+        self::assertCount(2, array_unique($keys));
+        self::assertTrue(Str::isUuid($keys[0]));
+        self::assertSame([$site->id], DB::table('publishes')->distinct()->pluck('site_id')->all());
+        self::assertSame([$site->id], DB::table('form_submissions')->distinct()->pluck('site_id')->all());
+        // Only administrators become members: a member may open the admin.
+        self::assertSame([$adminId], DB::table('site_user')->pluck('user_id')->all());
+        self::assertNotNull($about);
+    }
+
+    #[Test]
+    public function a_clean_database_gets_no_site(): void
+    {
+        Artisan::call('migrate:rollback', ['--step' => 2]);
+        Artisan::call('migrate');
+
+        self::assertSame(0, Site::query()->count());
+    }
+
+    #[Test]
+    public function rolling_back_restores_the_single_site_columns(): void
+    {
+        $site = Site::query()->create(['key' => 'main', 'name' => 'Main', 'url' => 'https://main.example.com']);
+        $site->addLocale('en');
+        $page = new Page(['locale' => 'en', 'slug' => 'home', 'title' => 'Home', 'blocks' => []]);
+        $page->save();
+        $page->sites()->attach($site->id, ['sort' => 3]);
+        $site->defaultLocale()->update(['home_page_id' => $page->id]);
+
+        Artisan::call('migrate:rollback', ['--step' => 2]);
+
+        $row = DB::table('pages')->where('id', $page->id)->first();
+        self::assertNotNull($row);
+        self::assertSame([3, 1], [(int) $row->sort, (int) $row->is_home]);
+    }
+}

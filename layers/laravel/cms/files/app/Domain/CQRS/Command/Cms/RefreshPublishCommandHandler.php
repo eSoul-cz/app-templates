@@ -27,7 +27,7 @@ final readonly class RefreshPublishCommandHandler implements CommandHandlerInter
         $publish = Publish::query()->findOrFail($command->publishId);
 
         if ( ! $publish->status->isFinished() && $publish->jenkins_queue_url !== null) {
-            $status = $this->builds->buildStatus($publish->jenkins_queue_url, $publish->jenkins_build_url);
+            $status = $this->builds->buildStatus($publish->site->key, $publish->jenkins_queue_url, $publish->jenkins_build_url);
             $state = PublishStatus::from($status['state']);
 
             $publish->update([

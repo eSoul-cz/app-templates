@@ -27,6 +27,17 @@ final class EditPage extends EditRecord
         return [DeleteAction::make()];
     }
 
+    /**
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    protected function mutateFormDataBeforeFill(array $data): array
+    {
+        $record = $this->getRecord();
+
+        return $record instanceof Page ? [...$data, ...PageResource::placementsForForm($record)] : $data;
+    }
+
     /** @param  array<string, mixed>  $data */
     protected function handleRecordUpdate(Model $record, array $data): Model
     {
@@ -44,7 +55,7 @@ final class EditPage extends EditRecord
         $user = auth()->user();
 
         try {
-            CommandBus::dispatch(new SavePageCommand($record->id, $data, RevisionSource::Admin, $user instanceof User ? $user : null));
+            CommandBus::dispatch(new SavePageCommand($record->id, PageResource::withPlacements($data), RevisionSource::Admin, $user instanceof User ? $user : null));
         } catch (InvalidPageContent $invalid) {
             Notification::make()->danger()->title('The page is not valid')->body(implode("\n", $invalid->problems))->persistent()->send();
 

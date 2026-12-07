@@ -57,7 +57,7 @@ final class SubmitContactFormRequest extends FormRequest
         ];
     }
 
-    public function toCommand(string $clientHash): SubmitFormCommand
+    public function toCommand(string $clientHash, ?int $siteId): SubmitFormCommand
     {
         return new SubmitFormCommand(
             form: self::FORM,
@@ -67,6 +67,7 @@ final class SubmitContactFormRequest extends FormRequest
             honeypot: $this->honeypotFilled() ? '1' : null,
             recaptchaToken: $this->filled('recaptcha_token') ? $this->string('recaptcha_token')->toString() : null,
             clientHash: $clientHash,
+            siteId: $siteId,
         );
     }
 

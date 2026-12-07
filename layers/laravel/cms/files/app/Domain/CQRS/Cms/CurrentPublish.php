@@ -8,34 +8,36 @@ use App\Domain\Cms\PublishStatus;
 use App\Infrastructure\Models\Publish;
 use LogicException;
 
-/** Which publish is in progress and which one last reached the site; shared by the publish queries and commands. */
+/** Which publish of a site is in progress and which one last reached it; shared by the publish queries and commands. */
 final readonly class CurrentPublish
 {
     /**
-     * The publish in progress. The Jenkins callback is best effort, so a publish without a result for longer
-     * than `cms.jenkins.timeout_minutes` is marked failed when read; otherwise the Publish button would stay
+     * The publish of the site in progress. The callback of the build is best effort, so a publish without a result for
+     * longer than `cms.jenkins.timeout_minutes` is marked failed when read; otherwise the Publish button would stay
      * blocked forever.
      */
-    public function get(): ?Publish
+    public function get(int $siteId): ?Publish
     {
         Publish::query()
+            ->where('site_id', $siteId)
             ->whereIn('status', [PublishStatus::Queued, PublishStatus::Running])
             ->where('started_at', '<', now()->subMinutes($this->timeoutMinutes()))
             ->update([
                 'status' => PublishStatus::Failed,
-                'message' => 'Timed out: Jenkins reported no result in time.',
+                'message' => 'Timed out: the build reported no result in time.',
                 'finished_at' => now(),
             ]);
 
         return Publish::query()
+            ->where('site_id', $siteId)
             ->whereIn('status', [PublishStatus::Queued, PublishStatus::Running])
             ->latest('id')
             ->first();
     }
 
-    public function lastSuccessful(): ?Publish
+    public function lastSuccessful(int $siteId): ?Publish
     {
-        return Publish::query()->where('status', PublishStatus::Success)->latest('started_at')->first();
+        return Publish::query()->where('site_id', $siteId)->where('status', PublishStatus::Success)->latest('started_at')->latest('id')->first();
     }
 
     /**

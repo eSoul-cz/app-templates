@@ -26,7 +26,7 @@ final class CreatePage extends CreateRecord
         $user = auth()->user();
 
         try {
-            $saved = CommandBus::dispatch(new SavePageCommand(null, $data, RevisionSource::Admin, $user instanceof User ? $user : null));
+            $saved = CommandBus::dispatch(new SavePageCommand(null, PageResource::withPlacements($data), RevisionSource::Admin, $user instanceof User ? $user : null));
         } catch (InvalidPageContent $invalid) {
             Notification::make()->danger()->title('The page is not valid')->body(implode("\n", $invalid->problems))->persistent()->send();
 

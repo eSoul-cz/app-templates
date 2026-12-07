@@ -16,7 +16,8 @@
 #
 # E2E_INCREMENTAL=1 runs the same steps with incremental builds (PUBLISHER_INCREMENTAL=1, ADR-0010 Decision 10): the
 # publisher compares each incremental release with a forced build of the same content, and the test requires every
-# comparison to find them identical, after a change of a page in the menu, of a page outside it and of the settings.
+# comparison to find them identical, after a change of a page in the menu, of a page outside it, of the settings and of a
+# shared block.
 set -euo pipefail
 
 here=$(cd "$(dirname "$0")" && pwd)
@@ -264,7 +265,7 @@ wait_until 600 "publish 6 after the restart" reported /cms-api/v1/publishes/6/st
 about_says "About version six" || fail "/about/ after the restart"
 
 if [ "${E2E_INCREMENTAL:-}" = 1 ]; then
-    log "7. Incremental builds stay identical to forced ones after a page outside the menu and the settings change"
+    log "7. Incremental builds stay identical to forced ones after a page outside the menu, the settings and a shared block change"
     echo "Terms of the site" >"$state/title-terms"
     publish 7
     wait_until 120 "publish 7" reported /cms-api/v1/publishes/7/status SUCCESS
@@ -276,6 +277,14 @@ if [ "${E2E_INCREMENTAL:-}" = 1 ]; then
     wait_until 120 "publish 8" reported /cms-api/v1/publishes/8/status SUCCESS
     page /about/ | grep -q "Example Site Renamed" || fail "/about/ does not show the new site name"
     settle "$(report_of /cms-api/v1/publishes/8/status | field release)"
+
+    # The shared block is inlined in `about` and, falling back to English, in `o-nas` with lang="en".
+    echo "Write to us at hello@example.com." >"$state/shared-text"
+    publish 9
+    wait_until 120 "publish 9" reported /cms-api/v1/publishes/9/status SUCCESS
+    page /about/ | grep -q "Write to us at hello@example.com." || fail "/about/ does not show the changed shared block"
+    page /cs/o-nas/ | grep -Eq 'lang="en"><p[^>]*>Write to us at hello@example.com.' || fail "/cs/o-nas/ does not show the shared block in English"
+    settle "$(report_of /cms-api/v1/publishes/9/status | field release)"
 fi
 
 log "Idle publisher"

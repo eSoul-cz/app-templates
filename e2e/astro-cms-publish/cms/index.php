@@ -5,6 +5,8 @@
 // run.sh changes it between publishes through files in /e2e:
 //   title-<slug>   the title of the English page <slug> (`about` is in the menu, `terms` is not)
 //   site-name      the name of the site in the English settings
+//   shared-text    the text of the shared block "Contact strip", inlined in `about` and, falling back to English, in `o-nas`;
+//                  like the CMS, it moves the updatedAt of both pages
 //   export-fails   the export answers 500 while it exists
 //   export-hold    the export waits while it exists (and creates export-waiting meanwhile), so a test can hold a build
 // Every report is appended to /e2e/reports.log (one line, for run.sh) and /e2e/reports.jsonl (the whole body).
@@ -49,6 +51,19 @@ if ($method === 'GET' && $path === '/cms-api/v1/export') {
         }
     }
     unset($page);
+    $sharedText = @file_get_contents(STATE . '/shared-text');
+    if ($sharedText !== false) {
+        foreach ($export['pages'] as &$page) {
+            foreach ($page['blocks'] as &$block) {
+                if (($block['body'] ?? null) === 'Write to hello@example.com, we answer within a day.') {
+                    $block['body'] = trim($sharedText);
+                    $page['updatedAt'] = '2026-12-01T09:00:00+00:00';
+                }
+            }
+            unset($block);
+        }
+        unset($page);
+    }
     $siteName = @file_get_contents(STATE . '/site-name');
     if ($siteName !== false) {
         $export['locales'][0]['settings']['siteName'] = trim($siteName);

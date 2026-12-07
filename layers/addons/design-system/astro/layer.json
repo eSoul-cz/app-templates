@@ -1,0 +1,3 @@
+{
+    "description": "Design system on the kit @esoul-cz/ui, Astro variants: the kit dependency, @astrojs/vue and vue (the kit's Vue components render as islands), Storybook (@storybook-astro/framework with the Vue integration) and stylelint, the scripts stylelint, storybook and storybook:build, .storybook/, stylelint.config.mjs, src/styles/tokens.css with the contract's neutral values, storybook-static out of Prettier, and the kit's ESLint preset through the eslint-imports and eslint-configs slots."
+}

@@ -1,0 +1,3 @@
+{
+    "description": "Design system on the kit @esoul-cz/ui, every variant: the @esoul-cz scope registry in .npmrc, the pnpm minimum-age exemption for @esoul-cz/*, storybook-static in .gitignore, the guideline layer package/design-system and docs/design-system/ (the how-to with the migration steps, the token inventory and the component map as skeletons the esoul-design-system skill fills)."
+}

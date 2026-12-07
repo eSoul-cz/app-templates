@@ -1,0 +1,16 @@
+{
+    "scripts": {
+        "stylelint": "stylelint \"assets/**/*.{css,vue}\"",
+        "storybook": "storybook dev --port 6006",
+        "storybook:build": "storybook build"
+    },
+    "dependencies": {
+        "@esoul-cz/ui": "~0.1.0"
+    },
+    "devDependencies": {
+        "@storybook/vue3-vite": "^11.0.0",
+        "postcss-html": "^2.0.1",
+        "storybook": "^11.0.0",
+        "stylelint": "^18.2.0"
+    }
+}

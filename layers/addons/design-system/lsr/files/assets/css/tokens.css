@@ -1,0 +1,65 @@
+/*
+ * The project's design tokens: primitives (palette, scales) and a value for each semantic token of the kit's contract
+ * (@esoul-cz/ui/css/contract.css). The values below are the contract's neutral defaults, placed here so the file shows the shape.
+ * REWRITE THEM FROM THE DESIGN (the esoul-design-system skill reads the Pencil file) and record each one in docs/design-system/tokens.md.
+ * Components read semantic tokens only: never a primitive, never a literal colour.
+ */
+@layer tokens {
+    :root {
+        color-scheme: light dark;
+
+        /* Primitives */
+        --color-neutral-0: oklch(1 0 0);
+        --color-neutral-50: oklch(0.98 0 0);
+        --color-neutral-200: oklch(0.92 0 0);
+        --color-neutral-500: oklch(0.6 0 0);
+        --color-neutral-700: oklch(0.37 0 0);
+        --color-neutral-900: oklch(0.22 0 0);
+        --color-neutral-950: oklch(0.15 0 0);
+        --color-accent-500: oklch(0.55 0.2 260);
+        --color-accent-300: oklch(0.75 0.14 260);
+        --color-danger-600: oklch(0.55 0.22 27);
+        --color-danger-400: oklch(0.7 0.19 27);
+
+        /* Semantic tokens: surfaces and text */
+        --surface: light-dark(var(--color-neutral-0), var(--color-neutral-950));
+        --surface-raised: light-dark(var(--color-neutral-50), var(--color-neutral-900));
+        --text: light-dark(var(--color-neutral-900), var(--color-neutral-50));
+        --text-muted: light-dark(var(--color-neutral-700), var(--color-neutral-500));
+
+        /* Accent, borders, focus and danger */
+        --accent: light-dark(var(--color-accent-500), var(--color-accent-300));
+        --accent-contrast: light-dark(var(--color-neutral-0), var(--color-neutral-950));
+        --border: light-dark(var(--color-neutral-200), var(--color-neutral-700));
+        --focus-ring: var(--accent);
+        --danger: light-dark(var(--color-danger-600), var(--color-danger-400));
+
+        /* Space and radii */
+        --space-3xs: 0.125rem;
+        --space-2xs: 0.25rem;
+        --space-xs: 0.5rem;
+        --space-s: 0.75rem;
+        --space-m: 1rem;
+        --space-l: 1.5rem;
+        --space-xl: 2rem;
+        --space-2xl: 3rem;
+        --space-3xl: 4.5rem;
+        --radius-control: 0.375rem;
+        --radius-surface: 0.75rem;
+
+        /* Type */
+        --font-body: system-ui, sans-serif;
+        --font-heading: var(--font-body);
+        --step--1: 0.8rem;
+        --step-0: 1rem;
+        --step-1: 1.25rem;
+        --step-2: 1.563rem;
+        --step-3: 1.953rem;
+        --step-4: 2.441rem;
+        --step-5: 3.052rem;
+
+        /* Elevation and layering */
+        --shadow-raised: 0 1px 3px oklch(0 0 0 / 0.15);
+        --z-overlay: 100;
+    }
+}

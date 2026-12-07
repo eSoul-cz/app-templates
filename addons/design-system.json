@@ -1,0 +1,20 @@
+{
+    "name": "design-system",
+    "description": "Design system on the kit @esoul-cz/ui: the kit dependency from GitHub Packages, the CSS token file with the contract's neutral values, Storybook, stylelint and the kit's ESLint preset, docs/design-system/ and the guideline layer package/design-system. It only adds: removing Tailwind and shadcn-vue is a manual migration.",
+    "variants": {
+        "laravel-inertia": ["addons/design-system/core", "addons/design-system/vue"],
+        "laravel-inertia-filament": ["addons/design-system/core", "addons/design-system/vue"],
+        "laravel-lunar": ["addons/design-system/core", "addons/design-system/vue"],
+        "lsr-inertia": ["addons/design-system/core", "addons/design-system/lsr"],
+        "astro-static": ["addons/design-system/core", "addons/design-system/astro", "addons/design-system/astro-vue"],
+        "astro-cms-frontend": ["addons/design-system/core", "addons/design-system/astro"]
+    },
+    "steps": [
+        "Give pnpm a read token for GitHub Packages before the first install: a classic personal access token with read:packages, in ~/.npmrc as //npm.pkg.github.com/:_authToken=${NODE_AUTH_TOKEN} (with NODE_AUTH_TOKEN exported) or stored with pnpm config set //npm.pkg.github.com/:_authToken \"$NODE_AUTH_TOKEN\"; the project .npmrc holds the registry line only, because pnpm 12 ignores credentials with environment variables there (docs/design-system/README.md, \"Token\")",
+        "Run pnpm install",
+        "Carry out the migration in docs/design-system/README.md (or run the esoul-design-system skill): remove Tailwind, shadcn-vue, components.json and the cn() helper, rewrite the CSS entry to the kit's layers, contract and tokens.css, and point the project's ESLint blocks at the kit's preset",
+        "Rewrite the token file (resources/css/tokens.css, assets/css/tokens.css or src/styles/tokens.css) from the design: it holds the contract's neutral values until then; record the tokens in docs/design-system/tokens.md and the components in components.md",
+        "Run pnpm run storybook to see the kit's components with the project's tokens, and pnpm run stylelint after the migration",
+        "CI and image builds need the read token as well: the Jenkins stages (slice J1 of the plan) and the BuildKit secret npmrc, a user-level .npmrc with //npm.pkg.github.com/:_authToken=<token> (docker build --secret id=npmrc,src=<file>); without them pnpm install cannot fetch @esoul-cz/ui"
+    ]
+}

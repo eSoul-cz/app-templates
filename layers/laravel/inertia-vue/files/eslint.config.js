@@ -2,6 +2,7 @@ import prettier from 'eslint-config-prettier';
 import vue from 'eslint-plugin-vue';
 
 import { defineConfigWithVueTs, vueTsConfigs } from '@vue/eslint-config-typescript';
+// @esoul-slot eslint-imports
 
 export default defineConfigWithVueTs(
     vue.configs['flat/essential'],
@@ -73,5 +74,6 @@ export default defineConfigWithVueTs(
             ],
         },
     },
+    // @esoul-slot eslint-configs
     prettier,
 );

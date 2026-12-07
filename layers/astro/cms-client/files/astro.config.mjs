@@ -7,6 +7,7 @@ import tailwindcss from '@tailwindcss/vite';
 import cms from './src/lib/cms/integration';
 import { readEnv as env } from './src/lib/cms/env';
 import { sitemapFilter, sitemapSerialize } from './src/lib/cms/sitemap';
+// @esoul-slot astro-imports
 
 // Process env wins over `.env`, so Jenkins / Docker build args need no file.
 const site = env('SITE_URL') || 'http://localhost:4321';
@@ -45,7 +46,12 @@ export default defineConfig({
     // A staging site (PUBLIC_NOINDEX=true) must not advertise its pages: no sitemap.
     // Only real, indexable pages are in the sitemap, `lastmod` is the `updatedAt` of the page in the export (a rebuild does not
     // touch the dates of unchanged pages) and translations are listed as alternates (src/lib/cms/sitemap.ts).
-    integrations: [cms(), vue(), ...(noindex ? [] : [sitemap({ filter: sitemapFilter, serialize: sitemapSerialize })])],
+    integrations: [
+        cms(),
+        vue(),
+        // @esoul-slot astro-integrations
+        ...(noindex ? [] : [sitemap({ filter: sitemapFilter, serialize: sitemapSerialize })]),
+    ],
 
     // Local fonts keep the build hermetic (no Google Fonts). Files live in src/assets/fonts/, not in public/,
     // otherwise they would be copied to the output twice. Source Sans 3 is SIL OFL (see OFL.txt): replace it

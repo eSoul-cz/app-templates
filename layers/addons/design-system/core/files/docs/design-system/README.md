@@ -4,7 +4,7 @@ This project takes the eSoul design system: pages are composed only from compone
 templates (`.esoul/template.json` lists it) wired it in. The rules are in the project guidelines (`docs/project_guidelines/`: `tools.md` › Design system, `frontend.md`, `testing.md`); this file is the how-to.
 
 - The kit is the private npm package `@esoul-cz/ui` (GitHub Packages): the components, the layout primitives, the CSS layer skeleton and the token contract, the polyfill loader and the lint presets.
-  Its public entry points are `@esoul-cz/ui/vue`, `@esoul-cz/ui/astro/<Name>.astro`, `@esoul-cz/ui/css/layers.css`, `@esoul-cz/ui/css/contract.css`, `@esoul-cz/ui/polyfills`,
+  Its public entry points are `@esoul-cz/ui/vue/<Name>` (one component with its CSS and types; the barrel `@esoul-cz/ui/vue` is not imported by projects), `@esoul-cz/ui/astro/<Name>.astro`, `@esoul-cz/ui/css/layers.css`, `@esoul-cz/ui/css/contract.css`, `@esoul-cz/ui/polyfills`,
   `@esoul-cz/ui/stylelint`, `@esoul-cz/ui/eslint/vue`, `@esoul-cz/ui/eslint/astro` and `@esoul-cz/ui/stories/*`. Nothing else of it is imported.
 - This project owns its tokens (`tokens.css`), its components (composites made of kit components, and components of its own, see [Components of the project](#components-of-the-project)) and the stories of those.
 
@@ -36,7 +36,7 @@ A Filament panel is a separate UI with its own Tailwind build of its theme (`res
 
 ## Components of the project
 
-A project may define any component the design needs, up to a fully interactive one with its own keyboard control, focus management and ARIA. The order of choice is the guideline's (`frontend.md` › Design system):
+A project may define any component the design needs, up to a fully interactive one with its own keyboard control, focus management and ARIA. The order of choice is the guideline's (`frontend.md` › Design system; the rules for an interactive component are in `frontend.md` › Project interactive components):
 a native element first, then kit components composed (a composite), and only when neither fits a component of its own that follows the WAI-ARIA Authoring Practices pattern of its widget: the keyboard map, focus management and its return,
 roles, states and properties, the accessible name, a visible focus, disabled and invalid states, reduced motion and no state told by colour alone. `reka-ui` stays private to the kit: a project component does not import it
 (`esoul-ui/no-kit-internals` fails the lint); what a widget needs and the kit lacks becomes a component or a variant in the kit.
@@ -44,8 +44,8 @@ roles, states and properties, the accessible name, a visible focus, disabled and
 Variants are as in the kit: the class names the component (`.app-button`), and `data-*` attributes name its variants and states (`data-variant="primary"`, `data-state="open"`).
 
 **Tests** (`testing.md` › Design-system tests). The kit's own suite tests the kit's widgets, so a project writes no keyboard or axe test for a component that only composes kit components or native elements.
-A project component with its own interactive behaviour gets a keyboard test of its APG pattern and an axe scan, like any code that does something. Stories are the catalogue, not tests, and the 390 and 1440 px screenshots of
-[Review material](#review-material) are material for the review, not tests.
+A project component with its own interactive behaviour gets a Playwright keyboard test of its APG pattern and an axe scan, like any code that does something. These tests run **locally, never in CI**: run them before the pull request is opened
+and write the result into the PR notes. Stories are the catalogue, not tests, and the 390 and 1440 px screenshots of [Review material](#review-material) are a local step and material for the review, not tests.
 
 ## CSS
 
@@ -55,7 +55,7 @@ Two kinds of CSS, loaded in different ways:
   the kit's `contract.css`, then this project's `tokens.css`. The first `@layer` statement fixes the order for every chunk that comes after it, so the entry is loaded before any component CSS. Nothing else belongs in it except what the design needs (fonts).
 - **Component CSS** is not in the entry. The kit ships each component's CSS beside the component and the component imports it, so the bundler (Vite in Laravel and LSR, Astro per page) loads a component's CSS only on the pages where the component is used; Inertia's lazy pages load it with the page.
   A composite's `<style>` block is split by the bundler the same way. Import nothing of it yourself, and write no `@import` of a component's CSS into the entry. Markup written by hand with a kit class (`class="app-button"`) without the component gets no style: use the component.
-  Every kit stylesheet also imports the layer order itself, so the order holds whichever chunk the bundler loads first. A known limit in Astro: a page with a Vue island that imports the kit's Vue barrel also gets the CSS of the kit components that other pages of the site use.
+  Every kit stylesheet also imports the layer order itself, so the order holds whichever chunk the bundler loads first. In Astro a page with a Vue island loads only the CSS of the kit components the island uses, because the design-system entry re-exports each kit Vue component from its own entry (`@esoul-cz/ui/vue/<Name>`), not from the barrel.
 
 A section with its own page shell (an area with a login-only or admin layout) **may** have an entry of its own. It starts with the same three imports, so the layer order and the tokens are the same, then adds only what the section needs:
 
@@ -148,8 +148,8 @@ The sources to copy from are the layers `layers/addons/design-system/*` of `eSou
    ```
 
    In **LSR** the entry changes its name from `assets/css/tailwind.css` to `assets/css/app.css`: rename it and point `templates/@layout.latte` (`{asset 'assets/css/app.css'}`), the `entry` list of `vite.config.ts` and `.storybook/preview.ts` at it.
-4. **Rewrite the design-system entry** so it re-exports the kit and the project's composites: `export * from '@esoul-cz/ui/vue';` then `export { default as X } from './X.vue';` for each composite (Astro: `src/components/ui/index.ts` re-exports the kit's Astro components and the composites; Vue islands take the kit's Vue
-   components from `src/components/ui/vue.ts`).
+4. **Rewrite the design-system entry** so it re-exports the kit's Vue components, each from its own entry, and the project's composites: `export { AppDialog } from '@esoul-cz/ui/vue/AppDialog';` for each kit component the project uses (the types come from the same entry: `export type { Space } from '@esoul-cz/ui/vue/AppStack';`, `export type { AppMenuItem } from '@esoul-cz/ui/vue/AppMenu';`), then `export { default as X } from './X.vue';` for each composite. Not the barrel `@esoul-cz/ui/vue`: it would pull the CSS of every kit component into a page that uses one (Astro: `src/components/ui/index.ts` re-exports the kit's Astro components and the composites; Vue islands take the kit's Vue
+   components from `src/components/ui/vue.ts`, which re-exports them from the per-component entries too).
 5. **ESLint.** Leave the kit's preset to step 8: `addon:apply` inserts it through the slots `eslint-imports` and `eslint-configs` (a project made before the slots exists adds the slot lines first; the changelog entry of the template names them). From then on `pnpm run eslint` enforces the kit's own rules,
    `esoul-ui/no-kit-internals` (no `reka-ui`, no package the kit builds on, no kit-internal path), `esoul-ui/no-inline-style`, `esoul-ui/no-style-block` and `esoul-ui/no-style-binding` (the last two outside `design-system/` and `components/ui/`).
    They are the kit's own rules, not `no-restricted-imports`, so the old `no-restricted-imports` blocks of the Tailwind setup (removed in step 2) have nothing to merge into; a block the project wrote for another purpose stays as it is.

@@ -8,17 +8,21 @@ use App\Application\Cms\ContentChanges;
 use App\Application\Contract\Cms\PublicMediaStore;
 use App\Domain\Cms\InvalidPageContent;
 use App\Domain\Cms\InvalidSharedBlock;
+use App\Domain\Cms\PublishStatus;
 use App\Domain\Cms\RevisionSource;
 use App\Domain\CQRS\Command\Cms\DeleteSharedBlockCommand;
 use App\Domain\CQRS\Command\Cms\SavePageCommand;
 use App\Domain\CQRS\Command\Cms\SaveSharedBlockCommand;
 use App\Domain\CQRS\Query\Cms\ExportContentQuery;
+use App\Domain\CQRS\Query\Cms\GetPublishOverviewQuery;
 use App\Infrastructure\Filament\Resources\SharedBlocks\Pages\CreateSharedBlock;
 use App\Infrastructure\Filament\Resources\SharedBlocks\Pages\EditSharedBlock;
+use App\Infrastructure\Models\Publish;
 use App\Infrastructure\Models\SharedBlock;
 use App\Infrastructure\Models\User;
 use Esoul\LaravelCqrs\Facades\CommandBus;
 use Esoul\LaravelCqrs\Facades\QueryBus;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
 use Tests\Support\PageFixtures;
@@ -79,6 +83,23 @@ final class SharedBlockTest extends TestCase
         ], RevisionSource::Admin, null));
     }
 
+    public function test_a_page_includes_a_shared_block_only_with_a_variant_it_can_show(): void
+    {
+        $site = Sites::create('main', ['en', 'cs']);
+        $english = CommandBus::dispatch(new SaveSharedBlockCommand(null, ['name' => 'Contact', 'locale' => 'en', 'blocks' => self::BLOCKS], null));
+        $czechOnly = CommandBus::dispatch(new SaveSharedBlockCommand(null, ['name' => 'Akce', 'locale' => 'cs', 'blocks' => self::BLOCKS], null));
+        $englishKey = SharedBlock::query()->findOrFail($english)->translation_key;
+        $czechKey = SharedBlock::query()->findOrFail($czechOnly)->translation_key;
+
+        // A Czech page shows the default-language variant.
+        PageFixtures::page('kontakt', 'Kontakt', blocks: [['type' => 'shared', 'data' => ['shared_block' => $englishKey]]], site: $site, locale: 'cs');
+
+        $this->expectException(InvalidPageContent::class);
+        $this->expectExceptionMessage("The shared block {$czechKey} has no variant in en or in the default language of the page's sites.");
+
+        PageFixtures::page('offer', 'Offer', blocks: [['type' => 'shared', 'data' => ['shared_block' => $czechKey]]], site: $site);
+    }
+
     public function test_a_shared_block_a_page_needs_is_not_deleted(): void
     {
         $id = CommandBus::dispatch(new SaveSharedBlockCommand(null, ['name' => 'Contact', 'locale' => 'en', 'blocks' => self::BLOCKS], null));
@@ -106,6 +127,14 @@ final class SharedBlockTest extends TestCase
         CommandBus::dispatch(new DeleteSharedBlockCommand($czech));
 
         self::assertTrue(SharedBlock::withTrashed()->findOrFail($czech)->trashed());
+
+        // Creating the language again brings the deleted variant back with the new content.
+        $again = CommandBus::dispatch(new SaveSharedBlockCommand(null, ['name' => 'Kontakt znovu', 'locale' => 'cs', 'translation_key' => $key, 'blocks' => self::BLOCKS], null));
+
+        self::assertSame($czech, $again);
+        $restored = SharedBlock::query()->findOrFail($czech);
+        self::assertSame('Kontakt znovu', $restored->name);
+        self::assertSame(2, $restored->revisions()->count());
     }
 
     public function test_changing_a_shared_block_changes_the_sites_whose_pages_use_it(): void
@@ -123,6 +152,14 @@ final class SharedBlockTest extends TestCase
 
         self::assertTrue(ContentChanges::cachedAt($alpha->id)?->greaterThan($before[0]));
         self::assertEquals($before[1], ContentChanges::cachedAt($beta->id));
+
+        // Without the cache, the change of the shared block still counts after the last publish.
+        Publish::query()->create(['site_id' => $alpha->id, 'status' => PublishStatus::Success, 'started_at' => now(), 'finished_at' => now()]);
+        $this->travel(1)->hours();
+        CommandBus::dispatch(new SaveSharedBlockCommand($id, ['blocks' => [['type' => 'text', 'data' => ['body' => 'Another number.']]]], null));
+        Cache::flush();
+
+        self::assertTrue(QueryBus::execute(new GetPublishOverviewQuery($alpha->id))->hasUnpublishedChanges);
     }
 
     public function test_the_export_reports_a_shared_block_missing_in_the_language_and_the_default(): void

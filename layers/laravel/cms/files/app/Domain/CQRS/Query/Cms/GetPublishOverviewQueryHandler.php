@@ -11,6 +11,7 @@ use App\Application\Dto\Cms\PublishOverview;
 use App\Domain\CQRS\Cms\CurrentPublish;
 use App\Domain\CQRS\Command\Cms\StartPublishCommandHandler;
 use App\Infrastructure\Models\Page;
+use App\Infrastructure\Models\SharedBlock;
 use App\Infrastructure\Models\Site;
 use App\Infrastructure\Models\SiteSetting;
 use Carbon\CarbonImmutable;
@@ -81,9 +82,15 @@ final readonly class GetPublishOverviewQueryHandler implements QueryHandlerInter
             return $cached;
         }
 
+        // The shared blocks the site's pages include change the site too (deleting one sets its `updated_at` as well).
+        $sharedKeys = Page::query()->onSite($site->id)->pluck('blocks')
+            ->flatMap(static fn (mixed $blocks): array => SharedBlock::keysIn(is_array($blocks) ? $blocks : null))
+            ->unique()->values()->all();
+
         $latest = collect([
             Page::withTrashed()->onSite($site->id)->affectingTheSite()->max('updated_at'),
             SiteSetting::query()->where('site_id', $site->id)->max('updated_at'),
+            $sharedKeys === [] ? null : SharedBlock::withTrashed()->whereIn('translation_key', $sharedKeys)->max('updated_at'),
             $site->updated_at?->toDateTimeString(),
         ])
             ->filter(static fn (mixed $value): bool => is_string($value))

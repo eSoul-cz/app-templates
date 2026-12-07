@@ -33,7 +33,15 @@ final readonly class SaveSharedBlockCommandHandler implements CommandHandlerInte
         }
 
         return $this->db->transaction(function () use ($command): int {
-            $block = $command->sharedBlockId === null ? new SharedBlock() : SharedBlock::query()->lockForUpdate()->findOrFail($command->sharedBlockId);
+            $block = $command->sharedBlockId === null
+                ? $this->deletedVariant($command->attributes) ?? new SharedBlock()
+                : SharedBlock::query()->lockForUpdate()->findOrFail($command->sharedBlockId);
+
+            // A variant deleted before comes back with the new content, so the language is never blocked for the block.
+            if ($block->trashed()) {
+                $block->restore();
+            }
+
             $attributes = $this->check($block, $command->attributes);
             $block->fill($attributes);
 
@@ -46,6 +54,15 @@ final readonly class SaveSharedBlockCommandHandler implements CommandHandlerInte
 
             return $block->id;
         });
+    }
+
+    /** @param  array<string, mixed>  $attributes */
+    private function deletedVariant(array $attributes): ?SharedBlock
+    {
+        $key = $attributes['translation_key'] ?? null;
+        $locale = $attributes['locale'] ?? null;
+
+        return is_string($key) && is_string($locale) ? SharedBlock::onlyTrashed()->variantOf($key, $locale)->lockForUpdate()->first() : null;
     }
 
     /**

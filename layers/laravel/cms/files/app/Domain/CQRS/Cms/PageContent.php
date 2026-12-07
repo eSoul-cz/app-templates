@@ -14,7 +14,9 @@ use App\Domain\Cms\SiteMode;
 use App\Infrastructure\Models\Page;
 use App\Infrastructure\Models\SharedBlock;
 use App\Infrastructure\Models\Site;
+use App\Infrastructure\Models\SiteLocale;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Str;
 
 /**
@@ -90,7 +92,7 @@ final readonly class PageContent
 
         if (array_key_exists('blocks', $attributes)) {
             $problems = [...$problems, ...$this->blocks->validate($attributes['blocks'])];
-            $problems = [...$problems, ...$this->sharedBlocks($attributes['blocks'])];
+            $problems = [...$problems, ...$this->sharedBlocks($attributes['blocks'], $locale, $siteIds)];
 
             // The Builder state is keyed by item uuids; a stored list is the plain shape.
             $attributes['blocks'] = is_array($attributes['blocks']) ? array_values($attributes['blocks']) : null;
@@ -168,19 +170,39 @@ final readonly class PageContent
     }
 
     /**
-     * The `shared` blocks must name shared blocks that exist (in some language; the export picks the variant).
+     * The `shared` blocks must name shared blocks the page can show: a variant in the page's language, or in the default
+     * language of each of its sites (the export's fallback), as `DeleteSharedBlockCommand` keeps it. The variants are read
+     * with a shared lock, so a variant being deleted at the same time is waited for.
      *
+     * @param  list<int>  $siteIds
      * @return list<string>
      */
-    private function sharedBlocks(mixed $blocks): array
+    private function sharedBlocks(mixed $blocks, ?string $locale, array $siteIds): array
     {
         $keys = SharedBlock::keysIn(is_array($blocks) ? $blocks : null);
-        $known = $keys === [] ? [] : SharedBlock::query()->whereIn('translation_key', $keys)->get()->map(static fn (SharedBlock $block): string => $block->translation_key)->all();
 
-        return array_values(array_map(
-            static fn (string $key): string => "The shared block {$key} does not exist.",
-            array_diff($keys, $known),
-        ));
+        if ($keys === []) {
+            return [];
+        }
+
+        $variants = SharedBlock::query()->whereIn('translation_key', $keys)->sharedLock()->get(['translation_key', 'locale'])
+            ->groupBy('translation_key')
+            ->map(static fn (Collection $blocks): array => $blocks->map(static fn (SharedBlock $block): string => $block->locale)->all());
+        $defaults = $siteIds === [] ? [] : SiteLocale::query()->whereIn('site_id', $siteIds)->where('position', 0)->get(['locale'])
+            ->map(static fn (SiteLocale $default): string => $default->locale)->unique()->values()->all();
+        $problems = [];
+
+        foreach ($keys as $key) {
+            $locales = $variants->get($key, []);
+
+            if ($locales === []) {
+                $problems[] = "The shared block {$key} does not exist.";
+            } elseif ($locale !== null && ! in_array($locale, $locales, true) && array_diff($defaults, $locales) !== []) {
+                $problems[] = "The shared block {$key} has no variant in {$locale} or in the default language of the page's sites.";
+            }
+        }
+
+        return $problems;
     }
 
     /**

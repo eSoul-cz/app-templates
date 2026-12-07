@@ -64,6 +64,23 @@ describe('eslint rules of the design system', () => {
         expect(await lint('src/design-system/ui/AppButton/AppButton.vue', `<script setup>\n${deep}\n</script>\n`)).toEqual([]);
     });
 
+    it('lets a design-system component import the components it is composed of, in any nesting', async () => {
+        const sibling = [
+            "import AppButton from '../AppButton/AppButton.vue';",
+            "import { items } from '../AppMenu/items';",
+            "import AppStack from '../AppStack/AppStack.vue';",
+            "import AppCard from '../AppCard/AppCard.astro';",
+            "import AppButtonIsland from '../vue/AppButton/AppButton.vue';",
+            "import AppCarouselSlide from './AppCarouselSlide.vue';",
+            "import AppButtonAlias from '@/design-system/ui/AppButton/AppButton.vue';",
+        ].join('\n');
+        const code = `<script setup>\n${sibling}\n</script>\n`;
+        expect(await lint('src/design-system/ui/AppScratch/AppScratch.vue', code)).toEqual([]);
+        expect(await lint('src/design-system/ui/AppScratch/parts/AppScratchItem.vue', code)).toEqual([]);
+        expect(await lint('src/components/ui/AppScratch/AppScratch.vue', code)).toEqual([]);
+        expect(await lint('src/components/ui/vue/AppScratch/AppScratch.vue', code)).toEqual([]);
+    });
+
     it('stays in force when the project blocks other imports with its own no-restricted-imports', async () => {
         const project: Linter.Config = {
             files: ['**/*.ts'],

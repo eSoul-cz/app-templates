@@ -8,6 +8,7 @@ templates (`.esoul/template.json` lists it) wired it in. The rules are in the pr
 - **Later fixes and new components** arrive as entries of the template's changelog; the `esoul-project-update` skill applies them with a three-way merge against the commit in `.esoul/template.json`, so a component the project changed keeps its change.
   A project may decline an entry with a reason. A general improvement of a component goes back to `app-templates` as a pull request (see [Changing a component](#changing-a-component)).
 - This project owns its tokens (`tokens.css`), the copied components, its own components and the stories of those.
+- **The copied files are formatted like any other file.** The project's Prettier (its `prettier.config.mjs` or `.prettierrc`, the scripts `format` and `format:check`) covers them: no ignore entry and no override exists for them. Run `pnpm run format` after an edit; the formatting of the project is the project's concern.
 
 ## What the addon gives a project
 
@@ -49,6 +50,10 @@ A project may define any component the design needs, up to a fully interactive o
 a native element first, then the template's components composed, and only when neither fits a component of its own that follows the WAI-ARIA Authoring Practices pattern of its widget: the keyboard map, focus management and its return,
 roles, states and properties, the accessible name, a visible focus, disabled and invalid states, reduced motion and no state told by colour alone. An own component lives in the design-system folder and may be built on `reka-ui`; nothing outside that folder imports `reka-ui`,
 `@floating-ui/*` or a polyfill package (`design-system/no-engine-imports` fails the lint), and a page imports the entry point only, not a component's file (`design-system/no-deep-imports`).
+
+**Widgets of the project.** A widget the design needs and the template does not have (a carousel, a mega menu, a cookie banner, ...) is an own component inside the design system, in the component folder of the table above (`ui/<Name>/` next to the entry point; Astro: `src/components/ui/<Name>/`, or `ui/vue/<Name>/` for a Vue island), with its CSS and stories and, when it is interactive, its a11y spec (as the template's components have); list it in the entry point.
+**Nesting is allowed and encouraged:** a design-system component composes other design-system components, the template's and the project's own (an `AppCarousel` renders `AppButton` for its controls and `AppCard` for its slides). It imports a sibling component from the sibling's folder (`../AppButton/AppButton.vue`),
+and the two lint rules above apply to files outside the design-system folder only, so they never stand in the way.
 
 Variants are as in the template's components: the class names the component (`.app-button`), and `data-*` attributes name its variants and states (`data-variant="primary"`, `data-state="open"`).
 

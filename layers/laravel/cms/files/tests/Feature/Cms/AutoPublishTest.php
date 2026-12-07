@@ -46,6 +46,8 @@ final class AutoPublishTest extends TestCase
     {
         parent::setUp();
 
+        // The burst is measured in seconds: the clock moves only when a test travels.
+        $this->freezeTime();
         Storage::fake(PublicMediaStore::MEDIA_DISK);
         config(['cms.deploy_scheme' => 'auto', 'cms.auto_publish.debounce_seconds' => 3, 'cms.auto_publish.max_wait_seconds' => 30]);
         $this->site = SampleContent::create();

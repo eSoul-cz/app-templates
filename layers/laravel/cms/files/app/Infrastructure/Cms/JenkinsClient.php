@@ -4,19 +4,21 @@ declare(strict_types=1);
 
 namespace App\Infrastructure\Cms;
 
+use App\Application\Cms\SiteSecrets;
 use App\Application\Contract\Cms\BuildTrigger;
+use App\Domain\Cms\SiteVariable;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Support\Facades\Http;
 use RuntimeException;
 
 /**
- * Starts and watches the Jenkins job that builds and deploys the static site (frontend/ of the monorepo).
- * Authenticates with a user API token, which needs no CSRF crumb.
+ * Starts and watches the Jenkins job that builds and deploys a site: `CMS_SITE_<KEY>_JENKINS_JOB_URL`, with the user and
+ * API token of `cms.jenkins`, which need no CSRF crumb.
  *
  * Jenkins answers are validated: an unexpected shape (login page of a proxy, `null`, a list) is a protocol error,
- * not "queued" or "failed". Credentials go only to the origin of `cms.jenkins.job_url`.
+ * not "queued" or "failed". Credentials go only to the origin of the site's job.
  */
-final class JenkinsClient implements BuildTrigger
+final readonly class JenkinsClient implements BuildTrigger
 {
     /**
      * Build results after which the site is deployed. `UNSTABLE` = deployed with a warning (e.g. a dependency
@@ -24,22 +26,27 @@ final class JenkinsClient implements BuildTrigger
      */
     public const array DEPLOYED_RESULTS = ['SUCCESS', 'UNSTABLE'];
 
-    public function isConfigured(): bool
+    public function __construct(private SiteSecrets $secrets) {}
+
+    public function missingConfiguration(string $siteKey): array
     {
-        return filled(config('cms.jenkins.job_url'))
-            && filled(config('cms.jenkins.user'))
-            && filled(config('cms.jenkins.api_token'));
+        return [
+            ...$this->secrets->missing($siteKey, [SiteVariable::JenkinsJobUrl]),
+            ...(filled(config('cms.jenkins.user')) ? [] : ['CMS_JENKINS_USER']),
+            ...(filled(config('cms.jenkins.api_token')) ? [] : ['CMS_JENKINS_API_TOKEN']),
+        ];
     }
 
     /**
      * @param  array<string, string>  $parameters
      * @return string URL of the Jenkins queue item
      */
-    public function triggerBuild(array $parameters): string
+    public function triggerBuild(string $siteKey, array $parameters): string
     {
+        $jobUrl = $this->jobUrl($siteKey);
         $response = $this->request()
             ->asForm()
-            ->post(rtrim($this->jobUrl(), '/') . '/buildWithParameters', $parameters);
+            ->post(rtrim($jobUrl, '/') . '/buildWithParameters', $parameters);
 
         if ( ! $response->successful()) {
             throw new RuntimeException("Jenkins responded with HTTP {$response->status()}.");
@@ -51,7 +58,7 @@ final class JenkinsClient implements BuildTrigger
             throw new RuntimeException('Jenkins did not return a queue item location.');
         }
 
-        return $this->queueItemUrl($location);
+        return $this->queueItemUrl($jobUrl, $location);
     }
 
     /**
@@ -61,10 +68,12 @@ final class JenkinsClient implements BuildTrigger
      *
      * @throws RuntimeException Jenkins answered differently from what its API describes
      */
-    public function buildStatus(string $queueUrl, ?string $buildUrl): array
+    public function buildStatus(string $siteKey, string $queueUrl, ?string $buildUrl): array
     {
+        $jobUrl = $this->jobUrl($siteKey);
+
         if ($buildUrl === null) {
-            $queue = $this->fetch($queueUrl, 'queue item');
+            $queue = $this->fetch($jobUrl, $queueUrl, 'queue item');
             $cancelled = array_key_exists('cancelled', $queue) ? $queue['cancelled'] : false;
 
             if ( ! is_bool($cancelled)) {
@@ -88,7 +97,7 @@ final class JenkinsClient implements BuildTrigger
             }
         }
 
-        $build = $this->fetch(rtrim($buildUrl, '/'), 'build');
+        $build = $this->fetch($jobUrl, rtrim($buildUrl, '/'), 'build');
         $building = $build['building'] ?? null;
         $result = $build['result'] ?? null;
 
@@ -108,13 +117,15 @@ final class JenkinsClient implements BuildTrigger
     }
 
     /**
-     * `{url}/api/json` as a JSON object; nothing is sent to an origin other than `job_url`.
+     * `{url}/api/json` as a JSON object; nothing is sent to an origin other than the job's.
      *
      * @return array<array-key, mixed>
      */
-    private function fetch(string $url, string $what): array
+    private function fetch(string $jobUrl, string $url, string $what): array
     {
-        if ( ! $this->isJenkinsUrl($url)) {
+        $jenkins = $this->origin($jobUrl);
+
+        if ($jenkins === null || $this->origin($url) !== $jenkins) {
             throw $this->unexpected("{$what} on another host");
         }
 
@@ -127,19 +138,10 @@ final class JenkinsClient implements BuildTrigger
         return $body;
     }
 
-    private function jobUrl(): string
+    private function jobUrl(string $siteKey): string
     {
-        $url = config('cms.jenkins.job_url');
-
-        return is_string($url) ? $url : '';
-    }
-
-    /** Same scheme, host and port as `cms.jenkins.job_url`. */
-    private function isJenkinsUrl(string $url): bool
-    {
-        $jenkins = $this->origin($this->jobUrl());
-
-        return $jenkins !== null && $this->origin($url) === $jenkins;
+        return $this->secrets->value($siteKey, SiteVariable::JenkinsJobUrl)
+            ?? throw new RuntimeException(SiteVariable::JenkinsJobUrl->envName($siteKey) . ' is not set.');
     }
 
     private function origin(string $url): ?string
@@ -158,14 +160,14 @@ final class JenkinsClient implements BuildTrigger
     }
 
     /**
-     * Address of the queue item on the origin of `cms.jenkins.job_url`. Only the path of `Location` is used:
-     * behind a proxy Jenkins builds scheme, host and port from the request as it sees it (relative, `http://…`,
-     * an internal address), and credentials go only to the origin of the job. The path must be a queue item.
+     * Address of the queue item on the origin of the job. Only the path of `Location` is used: behind a proxy Jenkins builds
+     * scheme, host and port from the request as it sees it (relative, `http://…`, an internal address), and credentials go
+     * only to the origin of the job. The path must be a queue item.
      */
-    private function queueItemUrl(string $location): string
+    private function queueItemUrl(string $jobUrl, string $location): string
     {
         $path = parse_url($location, PHP_URL_PATH);
-        $job = parse_url($this->jobUrl());
+        $job = parse_url($jobUrl);
 
         if ( ! is_string($path) || preg_match('#^(/[^?\#]*)?/queue/item/\d+/?$#', $path) !== 1 || ! isset($job['scheme'], $job['host'])) {
             throw $this->unexpected('queue item location');

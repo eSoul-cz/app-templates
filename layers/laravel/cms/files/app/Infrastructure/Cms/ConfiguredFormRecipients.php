@@ -5,28 +5,33 @@ declare(strict_types=1);
 namespace App\Infrastructure\Cms;
 
 use App\Application\Contract\Cms\FormRecipients;
+use App\Infrastructure\Models\SiteLocale;
 use App\Infrastructure\Models\SiteSetting;
 use Illuminate\Database\QueryException;
 
-/** Recipients from `cms.forms.recipients`, the contact e-mail of the site settings when none is configured. */
+/**
+ * Recipients of a site's submissions: the site's form recipients, else its contact e-mail, else `cms.forms.recipients`
+ * (CMS_FORMS_RECIPIENTS), the fallback for a post whose site is not known.
+ */
 final readonly class ConfiguredFormRecipients implements FormRecipients
 {
-    public function all(): array
+    public function all(?int $siteId): array
     {
-        $recipients = $this->configured();
+        $settings = $this->settings($siteId);
+        $recipients = $settings?->formRecipients() ?? [];
 
         if ($recipients !== []) {
             return $recipients;
         }
 
-        $contact = $this->siteContact();
+        $contact = $this->contactOf($settings);
 
-        return $contact === null ? [] : [$contact];
+        return $contact === null ? $this->configured() : [$contact];
     }
 
-    public function contact(): ?string
+    public function contact(?int $siteId): ?string
     {
-        return $this->siteContact() ?? $this->configured()[0] ?? null;
+        return $this->contactOf($this->settings($siteId)) ?? $this->configured()[0] ?? null;
     }
 
     /** @return list<string> */
@@ -43,15 +48,30 @@ final readonly class ConfiguredFormRecipients implements FormRecipients
         return $recipients;
     }
 
-    /** The form must keep working when the database is down, so a failed read is "no contact". */
-    private function siteContact(): ?string
+    private function contactOf(?SiteSetting $settings): ?string
     {
-        try {
-            $contact = SiteSetting::query()->value('contact_email');
-        } catch (QueryException) {
+        $contact = $settings?->contact_email;
+
+        return is_string($contact) && $contact !== '' ? $contact : null;
+    }
+
+    /**
+     * The settings of the site's default language, which hold its contact and recipients. The form must keep working when
+     * the database is down, so a failed read is "no settings".
+     */
+    private function settings(?int $siteId): ?SiteSetting
+    {
+        if ($siteId === null) {
             return null;
         }
 
-        return is_string($contact) && $contact !== '' ? $contact : null;
+        try {
+            return SiteSetting::query()
+                ->where('site_id', $siteId)
+                ->whereIn('locale', SiteLocale::query()->select('locale')->where('site_id', $siteId)->where('position', 0))
+                ->first();
+        } catch (QueryException) {
+            return null;
+        }
     }
 }

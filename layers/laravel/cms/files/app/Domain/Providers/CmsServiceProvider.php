@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Providers;
 
+use App\Application\Cms\CmsSettings;
 use App\Application\Contract\Cms\BuildTrigger;
 use App\Application\Contract\Cms\CaptchaVerifier;
 use App\Application\Contract\Cms\FormLastResort;
@@ -12,6 +13,7 @@ use App\Application\Contract\Cms\FormRateLimiter;
 use App\Application\Contract\Cms\FormRecipients;
 use App\Application\Contract\Cms\PublicMediaStore;
 use App\Domain\Cms\Blocks\BlockCatalogue;
+use App\Domain\Cms\SiteMode;
 use App\Infrastructure\Cms\AdminPathMode;
 use App\Infrastructure\Cms\CacheFormRateLimiter;
 use App\Infrastructure\Cms\ConfiguredFormRecipients;
@@ -20,16 +22,23 @@ use App\Infrastructure\Cms\JenkinsClient;
 use App\Infrastructure\Cms\LastResortFile;
 use App\Infrastructure\Cms\PublicMedia;
 use App\Infrastructure\Cms\RecaptchaVerifier;
+use App\Infrastructure\Console\Commands\CheckSiteMode;
+use App\Infrastructure\Console\Commands\CreateSite;
 use App\Infrastructure\Console\Commands\PrunePublicMedia;
 use App\Infrastructure\Http\Middleware\AcceptJson;
 use App\Infrastructure\Http\Middleware\RequireAllowedFormOrigin;
 use App\Infrastructure\Http\Middleware\RestrictToAllowedIps;
+use App\Infrastructure\Models\Site;
+use Filament\Panel;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Routing\Middleware\SubstituteBindings;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
 
-/** Wires the CMS: the contracts of App\Application\Contract\Cms, media disks, the /cms-api and /forms routes, the prune command and its schedule. */
+/**
+ * Wires the CMS: the contracts of App\Application\Contract\Cms, media disks, the site mode of the admin, the /cms-api and
+ * /forms routes, the site and prune commands and the schedule.
+ */
 final class CmsServiceProvider extends ServiceProvider
 {
     public function register(): void
@@ -49,10 +58,21 @@ final class CmsServiceProvider extends ServiceProvider
         $disks['cms-media'] ??= ['driver' => 'local', 'root' => config('cms.media_root'), 'url' => '/cms-media', 'visibility' => 'public', 'throw' => true];
         $disks['cms-public'] ??= ['driver' => 'local', 'root' => config('cms.public_media_root'), 'url' => '/_cms', 'visibility' => 'public', 'throw' => true];
         config()->set('filesystems.disks', $disks);
+
+        // The `scoped` site mode makes each site a tenant of the admin (/admin/<site key>/…) with a site switcher. The
+        // panel is built after the providers are registered, so this runs before AdminPanelProvider::panel().
+        Panel::configureUsing(static function (Panel $panel): void {
+            if (CmsSettings::siteMode() === SiteMode::Scoped) {
+                $panel->tenant(Site::class, slugAttribute: 'key')->tenantMenu();
+            }
+        });
     }
 
     public function boot(): void
     {
+        // An unknown CMS_SITE_MODE stops the application instead of guessing.
+        CmsSettings::siteMode();
+
         // The allowlist goes first: it rejects a foreign address before model binding or the token.
         Route::middleware([RestrictToAllowedIps::class, AcceptJson::class, SubstituteBindings::class])
             ->prefix('cms-api')
@@ -71,7 +91,7 @@ final class CmsServiceProvider extends ServiceProvider
         }
 
         if ($this->app->runningInConsole()) {
-            $this->commands([PrunePublicMedia::class]);
+            $this->commands([PrunePublicMedia::class, CreateSite::class, CheckSiteMode::class]);
         }
 
         // Site media that no build of the last 7 days referenced (see PrunePublicMedia).

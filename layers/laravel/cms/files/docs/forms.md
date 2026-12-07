@@ -11,8 +11,10 @@ The form is a plain `<form method="post" action="https://admin.example.com/forms
 `email`, `message` (max 5000), the hidden honeypot field `website` (name: `cms.forms.honeypot_field`, must stay empty),
 `recaptcha_token` (reCAPTCHA v3 token, action `contact`) and optionally `return_to` (absolute URL on an allowed origin).
 
-1. **Origin check** (middleware `RequireAllowedFormOrigin`): the `Origin` header, else the origin of the `Referer`, must be in
-   `CMS_FORMS_ALLOWED_ORIGINS`. Otherwise `403`. An empty list rejects everything in production and accepts every origin when
+1. **Origin check** (middleware `RequireAllowedFormOrigin`, `FormOrigins`): the `Origin` header, else the origin of the `Referer`, must be the
+   URL or one of the other origins of a site (admin: **Sites**), or one of the extra origins of `CMS_FORMS_ALLOWED_ORIGINS`. Otherwise
+   `403`. The origin says which site the post belongs to (an extra origin of the environment belongs to the first site). While the
+   database is down only the extra origins are known. No origin at all rejects everything in production and accepts every origin when
    `APP_ENV=local`.
 2. **Validation** (`SubmitContactFormRequest`): `422` / `?form=invalid` on bad input.
 3. `SubmitFormCommand` runs the pipeline:
@@ -23,9 +25,9 @@ The form is a plain `<form method="post" action="https://admin.example.com/forms
       (JavaScript off) is rejected as `captcha_missing` with the message "Enable JavaScript or contact us at <contact>". Without
       `CMS_FORMS_RECAPTCHA_SECRET` the check is skipped with a logged warning outside production; in production the endpoint
       answers `503`. An unreachable Google rejects (`captcha_unavailable`).
-   4. **Delivery**: a `form_submissions` row (shown in the admin under "Form submissions") and an e-mail to
-      `CMS_FORMS_RECIPIENTS` (fallback: the contact e-mail of the site settings) over the `MAIL_*` SMTP settings, sent synchronously.
-      Either one is enough; the row records `mail_status` (`pending`, `sent`, `failed`).
+   4. **Delivery**: a `form_submissions` row with its site (shown in the admin under "Form submissions") and an e-mail to the site's
+      form recipients (its settings in the default language; fallback: the site's contact e-mail, then `CMS_FORMS_RECIPIENTS`) over the
+      `MAIL_*` SMTP settings, sent synchronously. Either one is enough; the row records `mail_status` (`pending`, `sent`, `failed`).
    5. **Last resort**: when both fail, one JSON line is appended to `storage/app/private/forms-last-resort/YYYY-MM.jsonl`
       (outside the webroot, hash instead of address). When that fails too the answer is `failed`.
 
@@ -50,7 +52,7 @@ The wording of the messages is in `App\Domain\Cms\FormOutcome`.
 
 ## Setup
 
-- Environment: `CMS_FORMS_ALLOWED_ORIGINS`, `CMS_FORMS_RECIPIENTS`, `CMS_FORMS_RECAPTCHA_SECRET`, `CMS_FORMS_RECAPTCHA_MIN_SCORE`
+- Environment: `CMS_FORMS_ALLOWED_ORIGINS` (extra origins only), `CMS_FORMS_RECIPIENTS` (fallback), `CMS_FORMS_RECAPTCHA_SECRET`, `CMS_FORMS_RECAPTCHA_MIN_SCORE`
   and the `MAIL_*` settings. Register the reCAPTCHA keys for the production domain of the site.
 - Reverse proxy: route `/forms` to the backend next to `/cms-api` and the admin, for example `location /forms { try_files $uri /index.php?$query_string; }`
   on the backend's server block.

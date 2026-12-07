@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Infrastructure\Filament\Resources\FormSubmissions;
 
 use App\Domain\Cms\FormMailStatus;
+use App\Infrastructure\Filament\CmsAdmin;
 use App\Infrastructure\Filament\Resources\FormSubmissions\Pages\ListFormSubmissions;
 use App\Infrastructure\Filament\Resources\FormSubmissions\Pages\ViewFormSubmission;
 use App\Infrastructure\Models\FormSubmission;
@@ -21,6 +22,7 @@ use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 
 /**
  * Messages from the forms of the website (POST /forms/contact). Read-only: a submission is created by a visitor,
@@ -29,6 +31,8 @@ use Filament\Tables\Table;
 final class FormSubmissionResource extends Resource
 {
     protected static ?string $model = FormSubmission::class;
+
+    protected static bool $isScopedToTenant = false;
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedInbox;
 
@@ -66,6 +70,7 @@ final class FormSubmissionResource extends Resource
     {
         return $table
             ->columns([
+                TextColumn::make('site.name')->label('Site')->placeholder('—')->visible(static fn (): bool => CmsAdmin::sites()->count() > 1),
                 TextColumn::make('name')->searchable(),
                 TextColumn::make('email')->searchable(),
                 TextColumn::make('mail_status')
@@ -78,6 +83,15 @@ final class FormSubmissionResource extends Resource
             ->defaultSort('created_at', 'desc')
             ->recordActions([ViewAction::make(), DeleteAction::make()])
             ->toolbarActions([BulkActionGroup::make([DeleteBulkAction::make()])]);
+    }
+
+    /** @return Builder<FormSubmission> */
+    public static function getEloquentQuery(): Builder
+    {
+        /** @var Builder<FormSubmission> $query */
+        $query = parent::getEloquentQuery();
+
+        return CmsAdmin::scopeBySiteId($query)->with('site');
     }
 
     /** @return array<string, PageRegistration> */

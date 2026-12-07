@@ -17,6 +17,7 @@ final readonly class SubmitFormCommand implements CommandInterface
 {
     /**
      * @param  string  $clientHash  HMAC of the client address; the address itself never reaches the domain
+     * @param  int|null  $siteId  the site the post came from (its origin); null when it is not known
      */
     public function __construct(
         public string $form,
@@ -26,5 +27,6 @@ final readonly class SubmitFormCommand implements CommandInterface
         public ?string $honeypot,
         public ?string $recaptchaToken,
         public string $clientHash,
+        public ?int $siteId = null,
     ) {}
 }

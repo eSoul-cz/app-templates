@@ -11,9 +11,10 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Carbon;
 
 /**
- * One start of the site build from the admin.
+ * One build of a site: started from the admin, or reported by the site's build.
  *
  * @property int $id
+ * @property int $site_id
  * @property int|null $user_id
  * @property PublishStatus $status
  * @property string|null $content_hash
@@ -23,14 +24,21 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $started_at
  * @property Carbon|null $finished_at
  * @property-read User|null $user
+ * @property-read Site $site
  */
-#[Fillable(['user_id', 'status', 'content_hash', 'jenkins_queue_url', 'jenkins_build_url', 'message', 'started_at', 'finished_at'])]
+#[Fillable(['site_id', 'user_id', 'status', 'content_hash', 'jenkins_queue_url', 'jenkins_build_url', 'message', 'started_at', 'finished_at'])]
 class Publish extends Model
 {
     /** @return BelongsTo<User, $this> */
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
+    }
+
+    /** @return BelongsTo<Site, $this> */
+    public function site(): BelongsTo
+    {
+        return $this->belongsTo(Site::class);
     }
 
     /** @return array<string, string> */

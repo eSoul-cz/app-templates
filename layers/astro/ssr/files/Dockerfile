@@ -5,21 +5,23 @@
 FROM node:26-trixie-slim AS base
 RUN npm install --global pnpm@12.21.0
 WORKDIR /app
-COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc ./
 
 FROM base AS build
 # The public origin is baked into `security.allowedDomains` (and stays the default of the runtime SITE_URL below).
 # A build argument, never a secret: it is passed by the Jenkinsfile.
 ARG SITE_URL
 ENV SITE_URL=${SITE_URL}
-RUN --mount=type=cache,id=pnpm-store,target=/root/.local/share/pnpm/store,sharing=shared \
+# The optional BuildKit secret `npmrc` is a user-level .npmrc (`//npm.pkg.github.com/:_authToken=<token>`) for private @esoul-cz packages; pnpm 12
+# reads credentials from user-level files only. It is mounted for these commands, never part of a layer, and without it the mount is skipped.
+RUN --mount=type=cache,id=pnpm-store,target=/root/.local/share/pnpm/store,sharing=shared --mount=type=secret,id=npmrc,target=/root/.npmrc,required=false \
     pnpm install --frozen-lockfile
 COPY . .
 # `pnpm verify` checks the output, so the image never holds a build the Checks stage did not see.
 RUN pnpm build && pnpm verify
 
 FROM base AS prod-deps
-RUN --mount=type=cache,id=pnpm-store,target=/root/.local/share/pnpm/store,sharing=shared \
+RUN --mount=type=cache,id=pnpm-store,target=/root/.local/share/pnpm/store,sharing=shared --mount=type=secret,id=npmrc,target=/root/.npmrc,required=false \
     pnpm install --frozen-lockfile --prod --ignore-scripts
 
 FROM node:26-trixie-slim AS production

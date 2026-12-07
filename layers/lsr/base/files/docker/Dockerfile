@@ -21,9 +21,11 @@ RUN npm install --global pnpm@${PNPM_VERSION}
 
 FROM node_base AS node_dependencies
 
-COPY package.json pnpm-lock.yaml pnpm-workspace.yaml /app/
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc /app/
 
-RUN --mount=type=cache,id=lsr-app-pnpm,target=/pnpm/store \
+# The optional BuildKit secret `npmrc` is a user-level .npmrc (`//npm.pkg.github.com/:_authToken=<token>`) for private @esoul-cz packages; pnpm 12
+# reads credentials from user-level files only. It is mounted for this command, never part of a layer, and without it the mount is skipped.
+RUN --mount=type=cache,id=lsr-app-pnpm,target=/pnpm/store --mount=type=secret,id=npmrc,target=/root/.npmrc,required=false \
     pnpm config set store-dir /pnpm/store \
     && pnpm install --frozen-lockfile
 

@@ -65,7 +65,9 @@ RUN npm install --global pnpm@${PNPM_VERSION}
 WORKDIR /var/www
 
 COPY package.json pnpm-lock.yaml* pnpm-workspace.yaml .npmrc ./
-RUN --mount=type=cache,id=pnpm,target=/pnpm/store pnpm install --frozen-lockfile
+# The optional BuildKit secret `npmrc` is a user-level .npmrc (`//npm.pkg.github.com/:_authToken=<token>`) for private @esoul-cz packages; pnpm 12
+# reads credentials from user-level files only. It is mounted for this command, never part of a layer, and without it the mount is skipped.
+RUN --mount=type=cache,id=pnpm,target=/pnpm/store --mount=type=secret,id=npmrc,target=/root/.npmrc,required=false pnpm install --frozen-lockfile
 
 # Application code with the files generated in the PHP stage (Wayfinder). A Vite plugin would call PHP to generate
 # them again, this image has none, so tell it they exist.

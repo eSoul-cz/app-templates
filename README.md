@@ -187,8 +187,9 @@ about `composer.json`, `package.json`, `.gitignore`, `.env.example`, ... goes th
 An **addon** is an optional capability a project takes on top of its variant, when it is created or later (Laravel Pulse, a connector,
 Socialite, ...). A variant is a fixed list of layers; an addon is a list of layers per variant that **only add** to the project, so applying
 it to a project that has changed the template's files keeps the project's changes. Design: [ADR-0005](https://github.com/eSoul-cz/esoul-infrastructure/blob/main/docs/adr/0005-template-addons.md).
-The addons of this repository: Laravel Pulse (`addons/pulse.json`, layers `layers/addons/pulse/{core,filament,nginx}`) and internationalisation (`addons/i18n.json`, layers
-`layers/addons/i18n/{core,vue}`, for `laravel-inertia`, `laravel-inertia-filament` and `laravel-lunar`).
+The addons of this repository: Laravel Pulse (`addons/pulse.json`, layers `layers/addons/pulse/{core,filament,nginx}`), internationalisation (`addons/i18n.json`, layers
+`layers/addons/i18n/{core,vue}`, for `laravel-inertia`, `laravel-inertia-filament` and `laravel-lunar`) and the design system on the kit `@esoul-cz/ui` (`addons/design-system.json`, layers
+`layers/addons/design-system/{core,vue,lsr,astro,astro-vue}`, for `laravel-inertia`, `laravel-inertia-filament`, `laravel-lunar`, `lsr-inertia`, `astro-static` and `astro-cms-frontend`).
 
 ### Manifest
 
@@ -267,6 +268,10 @@ Slots are never placed in `laravel/skeleton` files, which `skeleton:sync` replac
 | `app-imports` | `resources/js/app.ts` (after the last import) | `// @esoul-slot app-imports` | `laravel/inertia-vue` |
 | `app-bootstrap` | `resources/js/app.ts` (top level, before `createInertiaApp(...)`; top-level `await` works, the Vite 8 build target allows it) | `// @esoul-slot app-bootstrap` | `laravel/inertia-vue` |
 | `vue-plugins` | `resources/js/app.ts` (inside `setup`, after `createApp(...).use(plugin)`, before the mount; statements that use `app`) | `// @esoul-slot vue-plugins` | `laravel/inertia-vue` |
+| `eslint-imports` | `eslint.config.js` (after the last import) | `// @esoul-slot eslint-imports` | `laravel/inertia-vue`, `lsr/base`, `astro/static`, `astro/cms-client` |
+| `eslint-configs` | `eslint.config.js` (last entries of the config call; in the Vue variants before `prettier`, which stays last) | `// @esoul-slot eslint-configs` | `laravel/inertia-vue`, `lsr/base`, `astro/static`, `astro/cms-client` |
+| `astro-imports` | `astro.config.mjs` (after the last import) | `// @esoul-slot astro-imports` | `astro/static`, `astro/cms-client` |
+| `astro-integrations` | `astro.config.mjs` (inside the `integrations` array; an inserted line is an integration call such as `vue(),`) | `// @esoul-slot astro-integrations` | `astro/static`, `astro/cms-client` |
 | `inertia-shared-props` | `app/Infrastructure/Http/Middleware/HandleInertiaRequests.php` (last line inside the array `share()` returns) | `// @esoul-slot inertia-shared-props` | `laravel/inertia-vue`, `laravel/auth-inertia` |
 | `web-middleware` | `bootstrap/app.php` (first entry of the `$middleware->web(append: [...])` list, before `HandleInertiaRequests::class`; in `laravel/base` the list holds only the slot) | `// @esoul-slot web-middleware` | `laravel/base`, `laravel/inertia-vue`, `laravel/auth-inertia` |
 | `php-build` | `docker/production/Dockerfile` (`php_builder` stage, after the `RUN` that generates the Wayfinder/Filament files and the Laravel caches; an addon inserts `RUN ...` lines) | `# @esoul-slot php-build` | `laravel/base` |
@@ -523,6 +528,17 @@ project's; the skill resolves conflicts with them, it does not overwrite them.
   `useLocale()`, the `textCatalog` Vite plugin (`vite-imports`, `vite-plugins`; runtime mode for `--mode development`, compiled otherwise, because the `vite.config.ts` callback only destructures `mode`) and the
   catalog bootstrap in `resources/js/app.ts` (`app-imports`, `app-bootstrap`, `vue-plugins`): the first page's locale is read from the `<script data-page="app">` Inertia embeds, and a wrapped HTTP client
   switches the catalog on a page visit whose answer says another locale, before Inertia renders it. The root view has no slot, so the hreflang links are set by the client (docs/i18n.md has the Blade snippet).
+- Design-system addon (`addons/design-system.json`, ADR-0009, plan `docs/plan/design-system.md` of `esoul-infrastructure`): `core` (every variant) appends the registry line `@esoul-cz:registry=https://npm.pkg.github.com`
+  to `.npmrc` and `minimumReleaseAgeExclude: ['@esoul-cz/*']` to `pnpm-workspace.yaml` (a flow list on one line: YAML cannot be merged, and an appended block list would land under whatever key ends the file), adds
+  `storybook-static/` to `.gitignore`, the guideline layer `package/design-system` and `docs/design-system/` (the how-to with the migration, `tokens.md` and `components.md` skeletons). The token is **not** in `.npmrc`: pnpm 12 ignores a
+  credential with an environment variable in a project `.npmrc` (it warns), so the token is user-level (`~/.npmrc`, `pnpm config set`), and the image builds mount a user-level file as the BuildKit secret `npmrc`
+  (`RUN --mount=type=secret,id=npmrc,target=/root/.npmrc,required=false` on the `pnpm install` lines of the Laravel, LSR and Astro SSR production Dockerfiles; no `# syntax` line is needed, and without the secret the mount is skipped).
+  `vue` (Laravel), `lsr` (`assets/` paths) and `astro` add the kit dependency (`~0.1.0`), Storybook, stylelint (`postcss-html` for `<style>` blocks), the scripts, `.storybook/`, `stylelint.config.mjs`, the token file with the
+  contract's neutral values and the kit's ESLint preset through the slots `eslint-imports` and `eslint-configs`; Laravel and LSR give Storybook a Vite config of its own (the application's one starts Laravel, Wayfinder and Tailwind). `astro-vue`
+  registers `@astrojs/vue` through the slots `astro-imports` and `astro-integrations` (`astro-static` only: `astro-cms-frontend` has the integration). **The limit** (ADR-0005): an addon only adds, so removing Tailwind, shadcn-vue, `components.json`,
+  `cn()` and `@theme` and rewriting the CSS entry are manual steps (`docs/design-system/README.md`, the manifest `steps`; the `esoul-design-system` skill carries them out). Whether the variants switch to the kit by default is open
+  question Q1 of the plan (recommended: after the pilot, with a new ADR). `astro-ssr` is not declared: `storybook-astro` cannot build a project with Astro actions (`storybook-astro` issue 437), and the SSR template has them. The addon
+  cannot be built until the guideline layer `package/design-system` is released (the next minor of `esoul-cz/guidelines`, slice G1, and the constraints of the layers and the builder raised) and the kit is published (K1); the checks of the variants need J1.
 - A layer directory is valid even when empty or without `layer.json`; only a missing directory is an "unknown layer". No schema
   validation of `layer.json`.
 - Glob matching is a small own implementation (no braces, no negation). `delete.txt` globs apply to the target relative to `into`.

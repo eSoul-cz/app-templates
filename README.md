@@ -236,7 +236,9 @@ list order: `files/`, `merge/`, `append/`, then `insert/`.
   error naming the file.
 - **`merge/**/*.json`**: **fill only**. Missing keys are added recursively, lists of scalars are unioned (first-seen order, new values appended). An
   existing scalar or list of objects is never overwritten: a different value is kept and reported as "kept, differs" with its JSON path
-  (`require.laravel/pulse`). `null` anywhere in the overlay is an error. The file keeps its own indentation unit (the first indented line: N spaces
+  (`require.laravel/pulse`). `null` anywhere in the overlay is an error. A package the overlay lists under `dependencies` that the project has
+  under `devDependencies` (or the reverse) counts as present: it is not added to the other section, and a different range is reported as kept
+  (`devDependencies.<package>`). The file keeps its own indentation unit (the first indented line: N spaces
   or a tab; a new file gets 4 spaces), unescaped slashes, trailing newline. `merge/esoul-guidelines.json` targets the project root. In an external
   addon the string value `"@addon"` is replaced with the URL or path the addon was applied from, so the addon can point a guideline source at its
   own repository; in an addon of this repository it is an error.

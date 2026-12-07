@@ -35,6 +35,22 @@ final class FillMergerTest extends TestCase
         self::assertSame([], $result->kept);
     }
 
+    public function test_a_package_in_the_other_dependency_section_is_not_added_twice(): void {
+        $base = JsonMerger::decode('{"dependencies": {"tailwindcss": "^4.3.3"}, "devDependencies": {"@tailwindcss/vite": "^4.3.3", "vitest": "^5.0.0"}}', 'base');
+        $overlay = JsonMerger::decode(
+            '{"dependencies": {"@tailwindcss/vite": "^4.3.3", "tailwindcss": "^4.3.3", "vitest": "^5.1.0", "reka-ui": "^2.0.0"}}',
+            'overlay',
+        );
+
+        $result = FillMerger::merge($base, $overlay);
+
+        self::assertSame(
+            '{"dependencies":{"tailwindcss":"^4.3.3","reka-ui":"^2.0.0"},"devDependencies":{"@tailwindcss\/vite":"^4.3.3","vitest":"^5.0.0"}}',
+            json_encode($result->value, JSON_THROW_ON_ERROR),
+        );
+        self::assertSame(['devDependencies.vitest'], $result->kept);
+    }
+
     public function test_null_is_found_anywhere_in_an_overlay(): void {
         $this->expectException(TemplateException::class);
         $this->expectExceptionMessageMatches('/"a\.b\.\[1\]" is null/');

@@ -1,0 +1,42 @@
+import plugin from './eslint-plugin.mjs';
+
+// The design-system folder of a project (Laravel and LSR `design-system/`, Astro `components/ui/`): its components may have a <style> block and a :style
+// binding, and may use the engine they are built on.
+const DESIGN_SYSTEM = ['**/design-system/**', '**/components/ui/**'];
+
+/**
+ * The ESLint rules of the design system (flat config); the project owns this file. They replace no core rule, so a project's own
+ * `no-restricted-imports` block stays the project's.
+ * @type {import('eslint').Linter.Config[]}
+ */
+export default [
+    {
+        name: 'design-system/outside',
+        files: ['**/*.{js,mjs,cjs,ts,mts,cts,vue,astro}'],
+        ignores: DESIGN_SYSTEM,
+        plugins: { 'design-system': plugin },
+        rules: {
+            // No reka-ui, floating-ui or polyfill package, and no file of a component: the entry point only.
+            'design-system/no-engine-imports': 'error',
+            'design-system/no-deep-imports': 'error',
+        },
+    },
+    {
+        name: 'design-system/templates',
+        files: ['**/*.{vue,astro}'],
+        plugins: { 'design-system': plugin },
+        rules: {
+            'design-system/no-inline-style': 'error',
+        },
+    },
+    {
+        name: 'design-system/outside-templates',
+        files: ['**/*.{vue,astro}'],
+        ignores: DESIGN_SYSTEM,
+        plugins: { 'design-system': plugin },
+        rules: {
+            'design-system/no-style-block': 'error',
+            'design-system/no-style-binding': 'error',
+        },
+    },
+];

@@ -11,6 +11,7 @@ use ESoul\AppTemplates\Catalog;
 use ESoul\AppTemplates\TemplateException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\Filesystem\Filesystem;
 
 /** The two styling addons of the real catalogue: a project has exactly one of them, and the variants that had a styling system default to the kit. */
 final class StylingAddonsTest extends TestCase
@@ -67,6 +68,45 @@ final class StylingAddonsTest extends TestCase
         foreach ($this->catalog->variantNames() as $variant) {
             $defaults = $this->catalog->variant($variant)->defaultAddons;
             self::assertSame(in_array($variant, self::DEFAULT_VARIANTS, true) ? ['design-system'] : [], $defaults, $variant);
+        }
+    }
+
+    /** @return iterable<string, array{string, string, string}> variant, the CSS root, the root of the Vue components */
+    public static function designSystemRoots(): iterable {
+        foreach (['laravel-inertia', 'laravel-inertia-filament', 'laravel-lunar'] as $variant) {
+            yield $variant => [$variant, 'resources/css', 'resources/js/design-system/ui'];
+        }
+        yield 'lsr-inertia' => ['lsr-inertia', 'assets/css', 'assets/js/design-system/ui'];
+        yield 'astro-static' => ['astro-static', 'src/styles', 'src/components/ui/vue'];
+        yield 'astro-cms-frontend' => ['astro-cms-frontend', 'src/styles', 'src/components/ui/vue'];
+    }
+
+    #[DataProvider('designSystemRoots')]
+    public function test_the_design_system_puts_its_files_in_the_roots_of_the_variant_and_needs_no_registry(string $variant, string $cssRoot, string $components): void {
+        $out = sys_get_temp_dir() . '/esoul-ds-' . bin2hex(random_bytes(4));
+
+        try {
+            $built = new Builder($this->catalog)->build($variant, $out);
+
+            // The foundation: the marker the guideline layer package/design-system is selected by.
+            self::assertFileExists($built . '/' . $cssRoot . '/design-system/contract.css');
+            self::assertFileExists($built . '/' . $cssRoot . '/design-system/layers.css');
+            self::assertFileExists($built . '/' . $components . '/AppDialog/AppDialog.vue');
+            self::assertFileExists($built . '/' . $components . '/AppDialog/AppDialog.css');
+            self::assertFileExists($built . '/' . $components . '/AppDialog/AppDialog.a11y.spec.ts');
+            self::assertFileDoesNotExist($built . '/' . $components . '/AppDialog/index.ts');
+
+            $package = (string) file_get_contents($built . '/package.json');
+            self::assertStringNotContainsString('@esoul-cz/ui', $package);
+            self::assertStringContainsString('"reka-ui"', $package);
+            self::assertStringContainsString('"test:a11y"', $package);
+            self::assertStringNotContainsString('@esoul-cz', (string) file_get_contents($built . '/pnpm-workspace.yaml'));
+            self::assertFileExists($built . '/playwright.a11y.config.ts');
+            if (is_file($built . '/.npmrc')) {
+                self::assertStringNotContainsString('@esoul-cz', (string) file_get_contents($built . '/.npmrc'));
+            }
+        } finally {
+            new Filesystem()->remove($out);
         }
     }
 }

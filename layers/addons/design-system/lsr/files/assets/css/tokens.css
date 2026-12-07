@@ -1,6 +1,6 @@
 /*
- * The project's design tokens: primitives (palette, scales) and a value for each semantic token of the kit's contract
- * (@esoul-cz/ui/css/contract.css). The values below are the contract's neutral defaults, placed here so the file shows the shape.
+ * The project's design tokens: primitives (palette, scales) and a value for each semantic token of the contract
+ * (design-system/contract.css). The values below are the contract's neutral defaults, placed here so the file shows the shape.
  * REWRITE THEM FROM THE DESIGN (the esoul-design-system skill reads the Pencil file) and record each one in docs/design-system/tokens.md.
  * Components read semantic tokens only: never a primitive, never a literal colour.
  */

@@ -1,18 +1,18 @@
 // The entry point of the design system: pages, layouts and application components import UI from '@/design-system' only.
-// It re-exports the kit's components, each from its own entry (a component brings only its own CSS), and exports the project's composites.
-export { AppAlert } from '@esoul-cz/ui/vue/AppAlert';
-export { AppButton } from '@esoul-cz/ui/vue/AppButton';
-export { AppCard } from '@esoul-cz/ui/vue/AppCard';
-export { AppCenter } from '@esoul-cz/ui/vue/AppCenter';
-export { AppCheckbox } from '@esoul-cz/ui/vue/AppCheckbox';
-export { AppCluster } from '@esoul-cz/ui/vue/AppCluster';
-export { AppDialog } from '@esoul-cz/ui/vue/AppDialog';
-export { AppGrid } from '@esoul-cz/ui/vue/AppGrid';
-export { AppLink } from '@esoul-cz/ui/vue/AppLink';
-export { AppMenu } from '@esoul-cz/ui/vue/AppMenu';
-export type { AppMenuItem } from '@esoul-cz/ui/vue/AppMenu';
-export { AppSidebar } from '@esoul-cz/ui/vue/AppSidebar';
-export { AppStack } from '@esoul-cz/ui/vue/AppStack';
-export type { Space } from '@esoul-cz/ui/vue/AppStack';
-export { AppTextField } from '@esoul-cz/ui/vue/AppTextField';
-export { default as AppSkipLink } from './AppSkipLink.vue';
+// It re-exports each component from its own file (a component brings only its own CSS) and the project's own components.
+export { default as AppAlert } from './ui/AppAlert/AppAlert.vue';
+export { default as AppButton } from './ui/AppButton/AppButton.vue';
+export { default as AppCard } from './ui/AppCard/AppCard.vue';
+export { default as AppCenter } from './ui/AppCenter/AppCenter.vue';
+export { default as AppCheckbox } from './ui/AppCheckbox/AppCheckbox.vue';
+export { default as AppCluster } from './ui/AppCluster/AppCluster.vue';
+export { default as AppDialog } from './ui/AppDialog/AppDialog.vue';
+export { default as AppGrid } from './ui/AppGrid/AppGrid.vue';
+export { default as AppLink } from './ui/AppLink/AppLink.vue';
+export { default as AppMenu } from './ui/AppMenu/AppMenu.vue';
+export type { AppMenuItem } from './ui/AppMenu/types';
+export { default as AppSidebar } from './ui/AppSidebar/AppSidebar.vue';
+export { default as AppSkipLink } from './ui/AppSkipLink/AppSkipLink.vue';
+export { default as AppStack } from './ui/AppStack/AppStack.vue';
+export { default as AppTextField } from './ui/AppTextField/AppTextField.vue';
+export type { Space } from './ui/types';

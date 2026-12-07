@@ -1,3 +1,3 @@
 {
-    "description": "Design system on the kit @esoul-cz/ui, Laravel Inertia variants (Vue): the kit dependency, Storybook (@storybook/vue3-vite with its own Vite config) and stylelint, the scripts stylelint, storybook and storybook:build, .storybook/, stylelint.config.mjs, resources/css/tokens.css with the contract's neutral values, and the kit's ESLint preset through the eslint-imports and eslint-configs slots."
+    "description": "Design system, Laravel Inertia variants (Vue): the CSS entry and token file, the entry point resources/js/design-system/index.ts with the own components, Storybook (@storybook/vue3-vite with its own Vite config), stylelint, the ESLint slots, the Playwright config of test:a11y, the scripts stylelint, storybook and storybook:build, and the layout AppLayout.vue. The components themselves come from the layers ui-vue, css, polyfills and lint."
 }

@@ -1,0 +1,17 @@
+{
+    "scripts": {
+        "test:a11y": "playwright test --config=playwright.a11y.config.ts"
+    },
+    "dependencies": {
+        "@floating-ui/dom": "^1.8.0",
+        "@oddbird/popover-polyfill": "^0.7.3",
+        "invokers-polyfill": "^1.0.5",
+        "reka-ui": "^2.12.0"
+    },
+    "devDependencies": {
+        "@axe-core/playwright": "^4.14.1",
+        "@playwright/test": "^1.65.2",
+        "stylelint-declaration-strict-value": "^1.13.0",
+        "vue-eslint-parser": "^10.5.1"
+    }
+}

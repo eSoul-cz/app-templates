@@ -2,9 +2,9 @@
  * The global CSS entry. The order of the three imports is fixed: layers.css declares the cascade layers (`@layer reset, tokens, base,
  * layout, components, utilities;`) and holds the reset, base, layout primitives and utilities, contract.css names the semantic tokens,
  * tokens.css gives them values. The first `@layer` statement fixes the layer order of every later chunk.
- * A kit component's CSS is not imported here: the component imports it itself and the bundler loads it only where the component is used.
+ * A component's CSS is not imported here: the component imports it itself and the bundler loads it only where the component is used.
  * Nothing else goes here except what the design needs (fonts). A section with its own page shell: docs/design-system/README.md, "CSS".
  */
-@import '@esoul-cz/ui/css/layers.css';
-@import '@esoul-cz/ui/css/contract.css';
+@import './design-system/layers.css';
+@import './design-system/contract.css';
 @import './tokens.css';

@@ -1,0 +1,52 @@
+import strictValue from 'stylelint-declaration-strict-value';
+
+// Colour properties take a token or a keyword that carries no colour of its own.
+const COLOUR_PROPERTIES = ['/color$/', 'fill', 'stroke'];
+// A colour function with no token in it, in any property (a shorthand such as `border` included).
+const COLOUR_LITERAL = '/^(?!.*var\\(--).*\\b(rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\\(/i';
+
+/**
+ * The stylelint preset of the design system: strict values, no hex, no `!important`, no ids, no unknown custom properties, described disables.
+ * The project's config names the files that declare custom properties in `referenceFiles` (the design system's contract.css and the project's tokens.css).
+ * @type {import('stylelint').Config}
+ */
+export default {
+    plugins: [strictValue],
+    reportDescriptionlessDisables: true,
+    reportInvalidScopeDisables: true,
+    reportNeedlessDisables: true,
+    rules: {
+        // A colour is a token. Literals live in tokens.css (and contract.css), below.
+        'color-no-hex': true,
+        'scale-unlimited/declaration-strict-value': [
+            COLOUR_PROPERTIES,
+            {
+                // A colour function is a literal; var() is a token, and a colour computed from tokens is fine.
+                ignoreFunctions: false,
+                ignoreValues: ['/^(currentcolor|transparent|inherit|initial|unset|none)$/i', '/^(color-mix|light-dark)\\(.*var\\(--/'],
+                message: 'Expected a design token (var(--...)) for "${property}", got "${value}".',
+            },
+        ],
+        'color-named': 'never',
+        'declaration-property-value-disallowed-list': [{ '/.*/': [COLOUR_LITERAL] }, { message: 'A colour is a token: var(--...).' }],
+        // Sizes are rem, never px.
+        'declaration-property-unit-disallowed-list': [{ '/.*/': ['px'] }, { message: 'Sizes are in rem, not px.' }],
+        'declaration-no-important': true,
+        'selector-max-id': 0,
+        // Which custom properties exist comes from the project's `referenceFiles`.
+        'no-unknown-custom-properties': true,
+    },
+    overrides: [
+        {
+            // Primitives and values are written here, so literals are allowed.
+            files: ['**/tokens.css', '**/contract.css'],
+            rules: {
+                'color-no-hex': null,
+                'color-named': null,
+                'declaration-property-value-disallowed-list': null,
+                'scale-unlimited/declaration-strict-value': null,
+                'declaration-property-unit-disallowed-list': null,
+            },
+        },
+    ],
+};

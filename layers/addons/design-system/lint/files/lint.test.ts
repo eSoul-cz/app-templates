@@ -1,0 +1,113 @@
+import { ESLint, type Linter } from 'eslint';
+import stylelint from 'stylelint';
+import { describe, expect, it } from 'vitest';
+import vueParser from 'vue-eslint-parser';
+
+import designSystem from './eslint-config.mjs';
+import stylelintPreset from './stylelint-preset.mjs';
+
+const vue: Linter.Config = { files: ['**/*.vue'], languageOptions: { parser: vueParser } };
+
+async function rules(config: Linter.Config[], filePath: string, code: string): Promise<string[]> {
+    const eslint = new ESLint({ overrideConfigFile: true, overrideConfig: config });
+    const [result] = await eslint.lintText(code, { filePath });
+    return (result?.messages ?? []).map((message) => message.ruleId ?? `fatal: ${message.message}`);
+}
+
+describe('eslint rules of the design system', () => {
+    const lint = (filePath: string, code: string) => rules([vue, ...designSystem], filePath, code);
+
+    it('bans <style> and :style in a page, and allows both in the design system', async () => {
+        const sfc = '<template><div :style="{ color: c }" /></template>\n<style>a { color: red }</style>\n';
+        expect(await lint('src/pages/Home.vue', sfc)).toEqual(['design-system/no-style-binding', 'design-system/no-style-block']);
+        expect(await lint('src/design-system/ui/AppTeaser/AppTeaser.vue', sfc)).toEqual([]);
+    });
+
+    it('bans a static style attribute everywhere, the design system included', async () => {
+        const sfc = '<template><p style="color: red">x</p></template>\n';
+        expect(await lint('src/pages/Home.vue', sfc)).toEqual(['design-system/no-inline-style']);
+        expect(await lint('src/design-system/ui/AppTeaser/AppTeaser.vue', sfc)).toEqual(['design-system/no-inline-style']);
+    });
+
+    it('bans the engine outside the design system, in scripts and in .vue, and allows it inside', async () => {
+        const engine = [
+            "import { DropdownMenuRoot } from 'reka-ui';",
+            "import { computePosition } from '@floating-ui/dom';",
+            "import 'invokers-polyfill';",
+            "export * from '@oddbird/popover-polyfill';",
+        ].join('\n');
+        expect(await lint('src/lib/menu.ts', engine)).toEqual(Array(4).fill('design-system/no-engine-imports'));
+        expect(await lint('src/pages/Home.vue', `<script setup>\n${engine}\n</script>\n`)).toEqual(Array(4).fill('design-system/no-engine-imports'));
+        expect(await lint('src/design-system/ui/AppMenu/AppMenu.vue', `<script setup>\n${engine}\n</script>\n`)).toEqual([]);
+        expect(await lint('src/components/ui/vue/AppMenu/AppMenu.vue', `<script setup>\n${engine}\n</script>\n`)).toEqual([]);
+    });
+
+    it('lets a page import the entry point only, not the file of a component', async () => {
+        const deep = [
+            "import AppButton from '@/design-system/ui/AppButton/AppButton.vue';",
+            "import { AppButton as B } from '../design-system/ui/AppButton/AppButton.vue';",
+            "import AppCard from '../components/ui/AppCard/AppCard.astro';",
+            "import { AppButton as C } from '../components/ui/vue/AppButton/AppButton.vue';",
+        ].join('\n');
+        expect(await lint('src/pages/Home.vue', `<script setup>\n${deep}\n</script>\n`)).toEqual(Array(4).fill('design-system/no-deep-imports'));
+
+        const entries = [
+            "import { AppButton } from '@/design-system';",
+            "import { AppButton as A } from '@/design-system/index';",
+            "import { loadPolyfills } from '@/design-system/polyfills';",
+            "import { AppCard } from '../components/ui';",
+            "import { AppButton as B } from '../components/ui/vue';",
+            "import { loadPolyfills as load } from '../components/ui/polyfills';",
+            "import { x } from '@/components/sign-in/UserMenu.vue';",
+        ].join('\n');
+        expect(await lint('src/pages/Home.vue', `<script setup>\n${entries}\n</script>\n`)).toEqual([]);
+        expect(await lint('src/design-system/ui/AppButton/AppButton.vue', `<script setup>\n${deep}\n</script>\n`)).toEqual([]);
+    });
+
+    it('stays in force when the project blocks other imports with its own no-restricted-imports', async () => {
+        const project: Linter.Config = {
+            files: ['**/*.ts'],
+            rules: { 'no-restricted-imports': ['error', { paths: ['lodash'] }] },
+        };
+        expect(await rules([...designSystem, project], 'src/a.ts', "import 'reka-ui';\nimport 'lodash';")).toEqual([
+            'design-system/no-engine-imports',
+            'no-restricted-imports',
+        ]);
+    });
+});
+
+describe('stylelint preset of the design system', () => {
+    const tokens = ':root { --text: 1; --surface: 2; --accent: 3; }\n';
+    const lint = async (code: string, codeFilename = 'src/components/a.css') => {
+        const result = await stylelint.lint({ code: tokens + code, codeFilename, config: { extends: [], ...stylelintPreset } });
+        return result.results[0]?.warnings.map((warning) => warning.rule) ?? [];
+    };
+
+    it('rejects hex, colour literals, px, !important, ids and unknown custom properties', async () => {
+        expect(await lint('a { color: #fff; }')).toContain('color-no-hex');
+        expect(await lint('a { border: thin solid rgb(0 0 0); }')).toContain('declaration-property-value-disallowed-list');
+        expect(await lint('a { inline-size: 10px; }')).toContain('declaration-property-unit-disallowed-list');
+        expect(await lint('a { color: var(--text) !important; }')).toContain('declaration-no-important');
+        expect(await lint('#a { color: var(--text); }')).toContain('selector-max-id');
+        expect(await lint('a { color: var(--made-up); }')).toContain('no-unknown-custom-properties');
+    });
+
+    it('accepts tokens and colours computed from tokens', async () => {
+        expect(await lint('a { color: var(--text); background: color-mix(in oklab, var(--accent) 80%, var(--surface)); padding: 0.5rem; }')).toEqual(
+            [],
+        );
+    });
+
+    it('requires a description on a disable', async () => {
+        expect(await lint('/* stylelint-disable-next-line color-no-hex */\na { color: #fff; }')).toContain('--report-descriptionless-disables');
+        expect(
+            await lint(
+                '/* stylelint-disable-next-line color-no-hex, scale-unlimited/declaration-strict-value -- the brand needs it */\na { color: #fff; }',
+            ),
+        ).toEqual([]);
+    });
+
+    it('allows literals in tokens.css', async () => {
+        expect(await lint('@layer tokens { :root { --brand: #0a5; --size: 10px; } }', 'src/styles/tokens.css')).toEqual([]);
+    });
+});

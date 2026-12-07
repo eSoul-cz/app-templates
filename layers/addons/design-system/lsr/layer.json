@@ -1,3 +1,3 @@
 {
-    "description": "Design system on the kit @esoul-cz/ui, LSR variant (Vue, assets/ paths): the kit dependency, Storybook (@storybook/vue3-vite with its own Vite config) and stylelint, the scripts stylelint, storybook and storybook:build, .storybook/, stylelint.config.mjs, assets/css/tokens.css with the contract's neutral values, and the kit's ESLint preset through the eslint-imports and eslint-configs slots."
+    "description": "Design system, LSR variant (Vue, assets/ paths): the CSS entry and token file, the entry point assets/js/design-system/index.ts with the own components, Storybook (@storybook/vue3-vite with its own Vite config), stylelint, the ESLint slots, the Playwright config of test:a11y, the scripts stylelint, storybook and storybook:build, the Home page and the Latte layout styles. The components themselves come from the layers ui-vue, css, polyfills and lint."
 }

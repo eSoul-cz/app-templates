@@ -1,2 +1,4 @@
-# design-system addon: the static Storybook build
+# design-system addon: the static Storybook build and the Playwright reports of pnpm run test:a11y
 storybook-static/
+playwright-report/
+test-results/

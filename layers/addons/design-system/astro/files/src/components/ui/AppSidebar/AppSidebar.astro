@@ -1,0 +1,32 @@
+---
+// The Astro counterpart of AppSidebar (Vue): the same CSS and the same data-* variants; the side column is the `sidebar` slot.
+interface Props {
+    as?: string;
+    gap?: '3xs' | '2xs' | 'xs' | 's' | 'm' | 'l' | 'xl' | '2xl' | '3xl' | 'none';
+    side?: 'start' | 'end';
+    class?: string;
+    [attribute: string]: unknown;
+}
+
+const { as: Tag = 'div', gap = 'm', side = 'start', class: className, ...attributes } = Astro.props;
+---
+
+<Tag class:list={['app-sidebar', className]} data-gap={gap} {...attributes}>
+    {
+        side === 'start' && (
+            <div class="app-sidebar__side">
+                <slot name="sidebar" />
+            </div>
+        )
+    }
+    <div class="app-sidebar__content">
+        <slot />
+    </div>
+    {
+        side === 'end' && (
+            <div class="app-sidebar__side">
+                <slot name="sidebar" />
+            </div>
+        )
+    }
+</Tag>

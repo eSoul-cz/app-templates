@@ -20,7 +20,7 @@ afterEach(() => {
 
 const user = { id: 1, name: 'Eva Nováková', email: 'eva@example.com', is_admin: false };
 
-/** Opens the menu the way the menu button pattern says (Enter on the button); the kit's menu renders its items into the body. */
+/** Opens the menu the way the menu button pattern says (Enter on the button); the menu renders its items into the body. */
 async function openMenu(toggle: HTMLElement | null | undefined): Promise<void> {
     toggle?.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, cancelable: true, key: 'Enter' }));
     await nextTick();

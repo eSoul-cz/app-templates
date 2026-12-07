@@ -1,1 +1,1 @@
-import esoulUi from '@esoul-cz/ui/eslint/vue';
+import designSystem from './resources/js/design-system/lint/eslint-config.mjs';

@@ -1,0 +1,19 @@
+/*
+ * The small listed utilities. The components use them; the list is closed
+ * and no page, layout or application component uses a utility class.
+ */
+.visually-hidden {
+    position: absolute;
+    inline-size: 0.0625rem;
+    block-size: 0.0625rem;
+    margin: -0.0625rem;
+    padding: 0;
+    overflow: hidden;
+    border: 0;
+    white-space: nowrap;
+    clip-path: inset(50%);
+}
+
+.text-balance {
+    text-wrap: balance;
+}

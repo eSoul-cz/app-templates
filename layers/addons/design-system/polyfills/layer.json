@@ -1,0 +1,11 @@
+{
+    "description": "The polyfill loader (polyfills.ts, each entry with the date it is deleted after) and its date test.",
+    "into": {
+        "laravel-inertia": "resources/js/design-system",
+        "laravel-inertia-filament": "resources/js/design-system",
+        "laravel-lunar": "resources/js/design-system",
+        "lsr-inertia": "assets/js/design-system",
+        "astro-static": "src/components/ui",
+        "astro-cms-frontend": "src/components/ui"
+    }
+}

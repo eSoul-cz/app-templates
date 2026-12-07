@@ -1,0 +1,17 @@
+---
+// The Astro counterpart of AppStack (Vue): the same CSS and the same data-* variants.
+interface Props {
+    /** The element to render, for example `ul`, `section` or `nav`. */
+    as?: string;
+    gap?: '3xs' | '2xs' | 'xs' | 's' | 'm' | 'l' | 'xl' | '2xl' | '3xl' | 'none';
+    align?: 'start' | 'center' | 'end' | 'stretch';
+    class?: string;
+    [attribute: string]: unknown;
+}
+
+const { as: Tag = 'div', gap = 'm', align, class: className, ...attributes } = Astro.props;
+---
+
+<Tag class:list={['app-stack', className]} data-gap={gap} data-align={align} {...attributes}>
+    <slot />
+</Tag>

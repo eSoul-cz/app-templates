@@ -1,13 +1,13 @@
 // The entry point of the design system: pages, layouts and components import UI from 'src/components/ui' only.
-// It re-exports the kit's Astro components and exports the site's composites.
-export { default as AppAlert } from '@esoul-cz/ui/astro/AppAlert.astro';
-export { default as AppButton } from '@esoul-cz/ui/astro/AppButton.astro';
-export { default as AppCard } from '@esoul-cz/ui/astro/AppCard.astro';
-export { default as AppCenter } from '@esoul-cz/ui/astro/AppCenter.astro';
-export { default as AppCluster } from '@esoul-cz/ui/astro/AppCluster.astro';
-export { default as AppGrid } from '@esoul-cz/ui/astro/AppGrid.astro';
-export { default as AppLink } from '@esoul-cz/ui/astro/AppLink.astro';
-export { default as AppSidebar } from '@esoul-cz/ui/astro/AppSidebar.astro';
-export { default as AppStack } from '@esoul-cz/ui/astro/AppStack.astro';
-export { default as AppResponsiveNav } from './AppResponsiveNav.astro';
-export { default as AppSkipLink } from './AppSkipLink.astro';
+// It re-exports each Astro component from its own file and the site's own components. Vue islands use `./vue.ts`.
+export { default as AppAlert } from './AppAlert/AppAlert.astro';
+export { default as AppButton } from './AppButton/AppButton.astro';
+export { default as AppCard } from './AppCard/AppCard.astro';
+export { default as AppCenter } from './AppCenter/AppCenter.astro';
+export { default as AppCluster } from './AppCluster/AppCluster.astro';
+export { default as AppGrid } from './AppGrid/AppGrid.astro';
+export { default as AppLink } from './AppLink/AppLink.astro';
+export { default as AppSidebar } from './AppSidebar/AppSidebar.astro';
+export { default as AppStack } from './AppStack/AppStack.astro';
+export { default as AppResponsiveNav } from './AppResponsiveNav/AppResponsiveNav.astro';
+export { default as AppSkipLink } from './AppSkipLink/AppSkipLink.astro';

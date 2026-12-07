@@ -1,0 +1,45 @@
+import type { Meta, StoryObj } from '@storybook/vue3';
+import { h, ref } from 'vue';
+import AppTextField from './AppTextField.vue';
+
+const meta = {
+    title: 'Components/AppTextField',
+    // Rendered by Vue also where the Storybook framework is @storybook-astro/framework (the Astro projects); other frameworks ignore it.
+    parameters: { renderer: 'vue' },
+    component: AppTextField,
+    args: {
+        label: 'Email address',
+        type: 'email',
+        name: 'email',
+        autocomplete: 'email',
+        required: false,
+        disabled: false,
+    },
+    argTypes: { type: { control: 'select', options: ['text', 'email', 'password', 'search', 'tel', 'url'] } },
+    // The v-model lives in the story so that typing works in the catalogue.
+    render: (args) => ({
+        setup() {
+            const value = ref('');
+            return () =>
+                h(AppTextField, {
+                    ...args,
+                    modelValue: value.value,
+                    'onUpdate:modelValue': (next: string) => (value.value = next),
+                });
+        },
+    }),
+} satisfies Meta<typeof AppTextField>;
+
+export default meta;
+type Story = StoryObj<typeof meta>;
+
+export const Default: Story = {};
+export const WithHint: Story = { args: { hint: 'We only use it to send the receipt.' } };
+export const Required: Story = { args: { required: true } };
+export const Invalid: Story = {
+    args: { hint: 'We only use it to send the receipt.', error: 'Enter an email address like name@example.com.' },
+};
+export const Disabled: Story = { args: { disabled: true, hint: 'Set by your administrator.' } };
+export const Password: Story = {
+    args: { label: 'Password', type: 'password', name: 'password', autocomplete: 'current-password', required: true },
+};

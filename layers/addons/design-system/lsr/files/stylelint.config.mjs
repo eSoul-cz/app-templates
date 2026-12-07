@@ -1,12 +1,10 @@
 // @ts-check
-import { createRequire } from 'node:module';
-
-const require = createRequire(import.meta.url);
 
 /** @type {import('stylelint').Config} */
 export default {
-    extends: ['@esoul-cz/ui/stylelint'],
-    // Which custom properties exist: the kit's contract and the project's tokens (`no-unknown-custom-properties`).
-    referenceFiles: [require.resolve('@esoul-cz/ui/css/contract.css'), 'assets/css/tokens.css'],
+    // The project's preset (strict values, no hex, no !important): edit it freely, it is the project's.
+    extends: ['./assets/js/design-system/lint/stylelint-preset.mjs'],
+    // Which custom properties exist: the contract and the project's tokens (`no-unknown-custom-properties`).
+    referenceFiles: ['assets/css/design-system/contract.css', 'assets/css/tokens.css'],
     overrides: [{ files: ['**/*.vue'], customSyntax: 'postcss-html' }],
 };

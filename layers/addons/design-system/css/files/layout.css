@@ -1,0 +1,161 @@
+/*
+ * Layout primitives (AppStack, AppCluster, AppGrid, AppSidebar, AppCenter).
+ * Their props are data attributes; a gap is a step of the space scale: data-gap="3xs" ... "3xl".
+ */
+[data-gap='3xs'] {
+    --_gap: var(--space-3xs);
+}
+
+[data-gap='2xs'] {
+    --_gap: var(--space-2xs);
+}
+
+[data-gap='xs'] {
+    --_gap: var(--space-xs);
+}
+
+[data-gap='s'] {
+    --_gap: var(--space-s);
+}
+
+[data-gap='m'] {
+    --_gap: var(--space-m);
+}
+
+[data-gap='l'] {
+    --_gap: var(--space-l);
+}
+
+[data-gap='xl'] {
+    --_gap: var(--space-xl);
+}
+
+[data-gap='2xl'] {
+    --_gap: var(--space-2xl);
+}
+
+[data-gap='3xl'] {
+    --_gap: var(--space-3xl);
+}
+
+[data-gap='none'] {
+    --_gap: 0;
+}
+
+.app-stack {
+    display: flex;
+    flex-direction: column;
+    gap: var(--_gap, var(--space-m));
+}
+
+.app-stack[data-align='start'] {
+    align-items: flex-start;
+}
+
+.app-stack[data-align='center'] {
+    align-items: center;
+}
+
+.app-stack[data-align='end'] {
+    align-items: flex-end;
+}
+
+.app-stack[data-align='stretch'] {
+    align-items: stretch;
+}
+
+.app-cluster {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--_gap, var(--space-s));
+}
+
+.app-cluster[data-align='start'] {
+    align-items: flex-start;
+}
+
+.app-cluster[data-align='end'] {
+    align-items: flex-end;
+}
+
+.app-cluster[data-align='baseline'] {
+    align-items: baseline;
+}
+
+.app-cluster[data-justify='center'] {
+    justify-content: center;
+}
+
+.app-cluster[data-justify='end'] {
+    justify-content: flex-end;
+}
+
+.app-cluster[data-justify='between'] {
+    justify-content: space-between;
+}
+
+.app-grid {
+    --_min: var(--grid-min-inline-size);
+
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(var(--_min), 100%), 1fr));
+    gap: var(--_gap, var(--space-m));
+}
+
+.app-grid[data-min='s'] {
+    --_min: 10rem;
+}
+
+.app-grid[data-min='m'] {
+    --_min: 16rem;
+}
+
+.app-grid[data-min='l'] {
+    --_min: 24rem;
+}
+
+/* Fill the row with equal columns instead of letting empty tracks collapse. */
+.app-grid[data-fill='fit'] {
+    grid-template-columns: repeat(auto-fill, minmax(min(var(--_min), 100%), 1fr));
+}
+
+.app-sidebar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--_gap, var(--space-m));
+}
+
+.app-sidebar[data-align='start'] {
+    align-items: flex-start;
+}
+
+.app-sidebar__side {
+    flex-basis: var(--sidebar-inline-size);
+    flex-grow: 1;
+}
+
+.app-sidebar__content {
+    flex-basis: 0;
+    flex-grow: 999;
+    min-inline-size: 50%;
+}
+
+.app-center {
+    box-sizing: content-box;
+    max-inline-size: var(--center-max-inline-size);
+    margin-inline: auto;
+    padding-inline: var(--center-gutter);
+}
+
+.app-center[data-width='narrow'] {
+    max-inline-size: calc(var(--center-max-inline-size) * 0.6);
+}
+
+.app-center[data-width='wide'] {
+    max-inline-size: calc(var(--center-max-inline-size) * 1.25);
+}
+
+.app-center[data-text='center'] {
+    text-align: center;
+}

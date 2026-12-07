@@ -93,13 +93,18 @@ final class AddonApplyCommand extends Command
             $io->writeln(sprintf('Applied addon <info>%s</info> to %s (variant %s).', $addon->name, $project, $variant));
             $this->printReport($io, $report);
 
-            if ($input->getOption('no-install') !== true) {
-                $guidelines = StringOption::get($input, 'guidelines-bin');
-                if ( ! str_starts_with($guidelines, '/')) {
-                    $guidelines = $this->root . '/' . $guidelines;
+            $guidelines = StringOption::get($input, 'guidelines-bin');
+            if ( ! str_starts_with($guidelines, '/')) {
+                $guidelines = $this->root . '/' . $guidelines;
+            }
+            $installer = new AddonInstaller($this->runner, $guidelines);
+            if ($input->getOption('no-install') === true) {
+                foreach ($installer->pending($project, $report) as $command) {
+                    $io->writeln(sprintf('Not run (--no-install): <comment>%s</comment>', $command));
                 }
+            } else {
                 try {
-                    foreach (new AddonInstaller($this->runner, $guidelines)->install($project, $report) as $command) {
+                    foreach ($installer->install($project, $report) as $command) {
                         $io->writeln(sprintf('Ran <comment>%s</comment>', $command));
                     }
                 } catch (TemplateException $e) {

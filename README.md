@@ -319,7 +319,7 @@ HEAD and `CHANGELOG.md` changed since it (or the commit is unknown here): the te
 deciding which entries concern the project is the update skill's job.
 
 Then it writes the record and formats the PHP files that received an insert (see below; `--no-install` does not skip that, it is part of the file result), and
-unless `--no-install` is given runs:
+unless `--no-install` is given runs (with `--no-install` it prints the commands it leaves out, as `Not run (--no-install): <command>`):
 
 | Condition | Command, run in the project |
 | --- | --- |

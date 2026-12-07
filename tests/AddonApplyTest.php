@@ -427,6 +427,23 @@ final class AddonApplyTest extends AddonTestCase
         self::assertCount(3, $this->runner->commands);
     }
 
+    public function test_no_install_lists_the_commands_it_leaves_out(): void {
+        $this->pulse();
+        $this->put(self::LAYER . '/merge/package.json', '{"dependencies": {"x": "^1"}}');
+        $project = $this->project([
+            'package.json' => '{}',
+            'pnpm-lock.yaml' => '',
+            'esoul-guidelines.json' => '{"layers": ["general"]}',
+        ]);
+
+        $tester = $this->applyTo('pulse', $project);
+
+        self::assertSame([], $this->runner->commands);
+        $display = $this->display($tester);
+        self::assertStringContainsString('Not run (--no-install): pnpm install', $display);
+        self::assertStringContainsString('fake-guidelines sync --no-interaction', $display);
+    }
+
     public function test_install_steps_need_lock_files_and_changes(): void {
         $this->pulse();
         $this->put(self::LAYER . '/merge/composer.json', '{"require": {"laravel/pulse": "^1.4"}}');

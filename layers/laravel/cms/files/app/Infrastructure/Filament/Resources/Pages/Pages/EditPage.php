@@ -7,6 +7,7 @@ namespace App\Infrastructure\Filament\Resources\Pages\Pages;
 use App\Domain\Cms\InvalidPageContent;
 use App\Domain\Cms\RevisionSource;
 use App\Domain\CQRS\Command\Cms\SavePageCommand;
+use App\Infrastructure\Filament\CmsAdmin;
 use App\Infrastructure\Filament\Resources\Pages\PageResource;
 use App\Infrastructure\Filament\Translations\TranslationSwitcher;
 use App\Infrastructure\Models\Page;
@@ -23,6 +24,14 @@ use LogicException;
 final class EditPage extends EditRecord
 {
     protected static string $resource = PageResource::class;
+
+    protected function getSavedNotificationTitle(): ?string
+    {
+        $record = $this->getRecord();
+
+        // A draft changes nothing the site shows.
+        return ($record instanceof Page && $record->is_published ? CmsAdmin::publishingTitle() : null) ?? parent::getSavedNotificationTitle();
+    }
 
     protected function getHeaderActions(): array
     {

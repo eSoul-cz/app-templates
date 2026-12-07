@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\CQRS\Command\Cms;
 
+use App\Application\Cms\PublishFinished;
 use App\Application\Dto\Cms\PublishOutcome;
 use App\Domain\Cms\PublishStatus;
 use App\Infrastructure\Models\Publish;
@@ -35,6 +36,8 @@ final readonly class FinishPublishCommandHandler implements CommandHandlerInterf
             'message' => $late ? trim('Result arrived after the publish had been ended. ' . $command->message) : $command->message,
             'finished_at' => now(),
         ]);
+
+        event(new PublishFinished($publish->id));
 
         return new PublishOutcome($publish->id, $publish->status, $publish->message, $publish->build_ref);
     }

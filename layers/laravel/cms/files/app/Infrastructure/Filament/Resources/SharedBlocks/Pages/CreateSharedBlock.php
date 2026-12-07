@@ -7,6 +7,7 @@ namespace App\Infrastructure\Filament\Resources\SharedBlocks\Pages;
 use App\Application\Cms\CmsSettings;
 use App\Domain\Cms\InvalidSharedBlock;
 use App\Domain\CQRS\Command\Cms\SaveSharedBlockCommand;
+use App\Infrastructure\Filament\CmsAdmin;
 use App\Infrastructure\Filament\Resources\SharedBlocks\SharedBlockResource;
 use App\Infrastructure\Models\SharedBlock;
 use App\Infrastructure\Models\SiteLocale;
@@ -45,6 +46,11 @@ final class CreateSharedBlock extends CreateRecord
         ], static fn (mixed $value): bool => $value !== null));
 
         $this->callHook('afterFill');
+    }
+
+    protected function getCreatedNotificationTitle(): ?string
+    {
+        return CmsAdmin::publishingTitle() ?? parent::getCreatedNotificationTitle();
     }
 
     /** @param  array<string, mixed>  $data */

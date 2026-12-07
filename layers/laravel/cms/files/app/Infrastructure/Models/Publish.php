@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Infrastructure\Models;
 
 use App\Domain\Cms\PublishStatus;
+use App\Domain\Cms\PublishTrigger;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -17,6 +18,7 @@ use Illuminate\Support\Carbon;
  * @property int $site_id
  * @property int|null $user_id
  * @property PublishStatus $status
+ * @property PublishTrigger $trigger
  * @property string|null $content_hash
  * @property string|null $build_ref the publisher's address of the publish, or the Jenkins queue item
  * @property string|null $build_url the Jenkins build; null with the publisher
@@ -27,7 +29,7 @@ use Illuminate\Support\Carbon;
  * @property-read User|null $user
  * @property-read Site $site
  */
-#[Fillable(['site_id', 'user_id', 'status', 'content_hash', 'build_ref', 'build_url', 'release', 'message', 'started_at', 'finished_at'])]
+#[Fillable(['site_id', 'user_id', 'status', 'trigger', 'content_hash', 'build_ref', 'build_url', 'release', 'message', 'started_at', 'finished_at'])]
 class Publish extends Model
 {
     /** @return BelongsTo<User, $this> */
@@ -47,6 +49,7 @@ class Publish extends Model
     {
         return [
             'status' => PublishStatus::class,
+            'trigger' => PublishTrigger::class,
             'started_at' => 'datetime',
             'finished_at' => 'datetime',
         ];

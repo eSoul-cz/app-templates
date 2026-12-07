@@ -93,6 +93,22 @@ return [
     'publish_timeout_minutes' => env('CMS_PUBLISH_TIMEOUT', 10),
 
     /*
+     * How content reaches the sites (ADR-0010 Decision 9, App\Domain\Cms\DeployScheme): `auto` (the default of new projects)
+     * publishes every accepted change of a site a few seconds after the last one, `manual` waits for the Publish button.
+     * `auto` needs CMS_BUILD_TRIGGER=publisher; with `jenkins` the application refuses to start.
+     */
+    'deploy_scheme' => env('DEPLOY_SCHEME', 'auto'),
+
+    /*
+     * DEPLOY_SCHEME=auto: a site is published once no change came for `debounce_seconds`, but a change waits at most
+     * `max_wait_seconds` for a burst of changes to settle (App\Infrastructure\Cms\AutoPublishSite).
+     */
+    'auto_publish' => [
+        'debounce_seconds' => env('CMS_AUTO_PUBLISH_DEBOUNCE', 3),
+        'max_wait_seconds' => env('CMS_AUTO_PUBLISH_MAX_WAIT', 30),
+    ],
+
+    /*
      * POST /forms/contact: the contact form of the static site (docs/forms.md). Pipeline: honeypot, rate limit,
      * reCAPTCHA v3, delivery (database record + e-mail), last-resort file.
      */

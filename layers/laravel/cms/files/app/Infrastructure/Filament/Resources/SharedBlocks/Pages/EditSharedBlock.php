@@ -7,6 +7,7 @@ namespace App\Infrastructure\Filament\Resources\SharedBlocks\Pages;
 use App\Domain\Cms\InvalidSharedBlock;
 use App\Domain\CQRS\Command\Cms\DeleteSharedBlockCommand;
 use App\Domain\CQRS\Command\Cms\SaveSharedBlockCommand;
+use App\Infrastructure\Filament\CmsAdmin;
 use App\Infrastructure\Filament\Resources\SharedBlocks\SharedBlockResource;
 use App\Infrastructure\Filament\Translations\TranslationSwitcher;
 use App\Infrastructure\Models\Page;
@@ -24,6 +25,11 @@ use LogicException;
 final class EditSharedBlock extends EditRecord
 {
     protected static string $resource = SharedBlockResource::class;
+
+    protected function getSavedNotificationTitle(): ?string
+    {
+        return CmsAdmin::publishingTitle() ?? parent::getSavedNotificationTitle();
+    }
 
     /** @return array<Action> */
     protected function getHeaderActions(): array

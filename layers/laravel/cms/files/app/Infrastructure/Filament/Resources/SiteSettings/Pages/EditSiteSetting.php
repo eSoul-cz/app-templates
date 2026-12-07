@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Infrastructure\Filament\Resources\SiteSettings\Pages;
 
+use App\Infrastructure\Filament\CmsAdmin;
 use App\Infrastructure\Filament\Resources\SiteSettings\SiteSettingResource;
 use App\Infrastructure\Models\SiteSetting;
 use Filament\Resources\Pages\EditRecord;
@@ -15,6 +16,11 @@ use LogicException;
 final class EditSiteSetting extends EditRecord
 {
     protected static string $resource = SiteSettingResource::class;
+
+    protected function getSavedNotificationTitle(): ?string
+    {
+        return CmsAdmin::publishingTitle() ?? parent::getSavedNotificationTitle();
+    }
 
     /**
      * @param  array<string, mixed>  $data

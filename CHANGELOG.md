@@ -153,6 +153,39 @@ Affects: `laravel-cms` / `laravel/cms` (new: `app/Infrastructure/Models/{Site,Si
 The CMS publishes one or more sites, each in one or more languages, with one site in one language as the N=1 case (ADR-0011 and ADR-0012 of esoul-infrastructure). `sites` (key, name, URL, other origins), `site_locales` (the languages of a site in order, the first the default, each with its home page; `pages.is_home` is gone), `page_site` (the sites of a page with its order and menu flag; `pages.sort` is gone), `site_user` (members), and `site_settings`, `publishes` and `form_submissions` per site. A page is in one language (`pages.locale`), its translations share its `translation_key`, `offer_in_other_locales` keeps it out of the other languages' fallback, and its slug is unique per site and language. `CMS_SITE_MODE=shared` (default: one admin, a page on one or more sites) or `scoped` (Filament tenancy per site at `/admin/<key>/…`, a page on exactly one site, `site_user` members edit their sites, administrators get **Publish all sites**). The secrets are per site in env, `CMS_SITE_<KEY>_EXPORT_TOKEN`, `_CALLBACK_TOKEN`, `_PUBLISHER_TOKEN` and `_JENKINS_JOB_URL`, and the token of the export or the callback chooses the site. The export is contract v2 per site: `site`, `locales` with their settings (empty fields fall back to the default language), and the pages of every language with `locale`, `translationKey`, `inMenu` and `fallback`, including a fallback entry for each published default-language page a language has not translated. Publishing, change tracking (the export hash against the last successful publish), the Publish page and the form endpoint (the site from the request's origin, recipients from the site's settings) are per site. New commands: `cms:site:create <key> --url= --locale=` and `cms:site-mode <mode>`; administrators manage sites, languages and members under **Sites**. `laravel/cms` now owns `app/Infrastructure/Models/User.php` (it implements Filament's `HasTenants`), and a member of a site may open the admin.
 
 Migration: take the layer's files from the template (a project that changed one of them merges its changes into the new version) and run `php artisan migrate`. The migration `2026_12_07_000002` creates site 1 with the key `CMS_SITE_KEY` (default: `APP_NAME`, slugged) and the language `CMS_CONTENT_LOCALE` (default: `APP_LOCALE`), moves the settings, pages, home page, order, publishes and submissions onto it and makes the administrators its members; check the site's URL under **Sites** (it is the first `CMS_FORMS_ALLOWED_ORIGINS` entry, else `APP_URL`). Rename the secrets in the stack and 1Password: `CMS_EXPORT_TOKEN` to `CMS_SITE_<KEY>_EXPORT_TOKEN`, `CMS_JENKINS_CALLBACK_TOKEN` to `CMS_SITE_<KEY>_CALLBACK_TOKEN`, `CMS_JENKINS_JOB_URL` to `CMS_SITE_<KEY>_JENKINS_JOB_URL` (same values; no alias is kept). `CMS_FORMS_ALLOWED_ORIGINS` is now only for extra origins, and the form recipients come from the site's settings first (**Form recipients**, else its contact e-mail) with `CMS_FORMS_RECIPIENTS` as the fallback: a project whose `CMS_FORMS_RECIPIENTS` differs from its contact e-mail enters them in the site's **Form recipients**. The frontend must move to contract v2 in the same update (the `astro-cms-frontend` entry of the v2 frontend); a project's own code that called the changed signatures (`ExportContentQuery`, `StartPublishCommand`, `GetPublishOverviewQuery`, `GetChangesSincePublishQuery`, `BuildTrigger`, `FormRecipients`, `ContentChanges`, `SiteSetting::current()`) passes the site.
+### 2026-12-07: The design-system addon groups the component CSS and JS into two larger modules
+
+Affects: laravel-inertia, laravel-inertia-filament, laravel-lunar, lsr-inertia / layers `addons/design-system/vue`, `addons/design-system/lsr`, `addons/design-system/core` (how-to).
+
+A page of the Laravel and LSR variants linked one stylesheet (and loaded one script) per design-system component it used: a guest page of laravel-inertia loaded six CSS files, 12.5 requests in all against 8 with Tailwind in the benchmark. `vite.config.ts` has a second plugin, `design-system:chunks`, that puts the components under `design-system/ui/` into two modules by what pages use: `design-system` (every component but the menu: what the guest and public pages share, plus the dialog and the sidebar) and `design-system-engine` (`AppMenu` with `reka-ui` and the libraries it brings). A guest page of laravel-inertia now loads two CSS files (the global entry and `design-system`) and no `reka-ui`; a page with the menu adds `design-system-engine`. The side-effects plugin, the global entry first and the layer statement at the top of each CSS file are unchanged. The how-to (`docs/design-system/README.md`, "CSS") has the rule and how a project tunes the groups as its pages grow. Astro already built one stylesheet per page and is unchanged.
+
+Migration: in `vite.config.ts` of a project that took the addon, add the block below to the `plugins` array, after the `design-system:side-effects` block; add the table and the two paragraphs of the "CSS" section of `docs/design-system/README.md` from the template. Then build and read `manifest.json`: a guest page lists two CSS files and no chunk with `reka-ui`. A project that has its own widgets under `ui/` checks which of them the menu group or a group of its own should hold.
+
+```ts
+{
+    name: 'design-system:chunks',
+    config: () => ({
+        build: {
+            rolldownOptions: {
+                output: {
+                    codeSplitting: {
+                        groups: [
+                            {
+                                name: 'design-system-engine',
+                                test: /\/design-system\/ui\/AppMenu\/|\/node_modules\/(reka-ui|@floating-ui|@internationalized|@tanstack\/vue-virtual|@vueuse|aria-hidden|defu|ohash)\//,
+                                priority: 2,
+                                includeDependenciesRecursively: false,
+                            },
+                            { name: 'design-system', test: /\/design-system\/ui\//, priority: 1, includeDependenciesRecursively: false },
+                        ],
+                    },
+                },
+            },
+        },
+    }),
+},
+```
+
 ### 2026-12-07: The muted text of the design-system addon passes AA in the dark scheme
 
 Affects: laravel-inertia, laravel-inertia-filament, laravel-lunar, lsr-inertia, astro-static, astro-cms-frontend / layers `addons/design-system/css`, `addons/design-system/vue`, `addons/design-system/lsr`, `addons/design-system/astro`, `addons/design-system/ui-vue`.

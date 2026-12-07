@@ -36,7 +36,7 @@ final readonly class AddonApplier
             $path = $addon->layerPath($layer);
             $where = sprintf('Addon "%s", layer "%s"', $addon->name, $layer);
 
-            $this->files($path . '/files', $workspace, $report, $strict, $where);
+            $this->files($path . '/files', $addon->filesInto($layer, $variant), $workspace, $report, $strict, $where);
             $this->merges($addon, $path . '/merge', $workspace, $report);
             $this->appends($path . '/append', $workspace, $report);
             $this->inserts($addon, $path . '/insert', $workspace, $report, $where);
@@ -45,13 +45,19 @@ final readonly class AddonApplier
         return $report;
     }
 
-    private function files(string $dir, AddonWorkspace $workspace, AddonReport $report, bool $strict, string $where): void {
-        foreach (LayerFiles::list($dir) as $relative => $source) {
+    /** @param string $into directory the files land in (`into` of the layer, '' for the project root) */
+    private function files(string $dir, string $into, AddonWorkspace $workspace, AddonReport $report, bool $strict, string $where): void {
+        foreach (LayerFiles::list($dir) as $inLayer => $source) {
+            $relative = $into === '' ? $inLayer : $into . '/' . $inLayer;
             $content = (string) file_get_contents($source);
 
             if ($workspace->exists($relative)) {
                 if ($strict && $workspace->onDisk($relative)) {
-                    throw new TemplateException(sprintf('%s: files/%s already exists in the build. An addon may only add new files.', $where, $relative));
+                    throw new TemplateException(
+                        $into === ''
+                            ? sprintf('%s: files/%s already exists in the build. An addon may only add new files.', $where, $inLayer)
+                            : sprintf('%s: files/%s lands in %s, which already exists in the build. An addon may only add new files.', $where, $inLayer, $relative),
+                    );
                 }
                 if ($workspace->read($relative) !== $content) {
                     $report->add(ChangeKind::Kept, $relative, 'differs from the addon\'s file');

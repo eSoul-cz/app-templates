@@ -19,6 +19,7 @@ final readonly class Addon
      *                                                     after its prepare commands (the compiles the addon adds to the Jenkinsfile)
      * @param list<string>                $conflicts names of the addons this one cannot share a project with (the relation holds in both directions)
      * @param array<string, string>       $layerConditions layer => the addon its `layer.json` names in `whenAddon`; a layer that is not a key always applies
+     * @param array<string, array<string, string>> $layerRoots layer => variant => the directory its `files/` land in (`into` of its `layer.json`); a layer that is not a key lands at the project root
      */
     public function __construct(
         public string $name,
@@ -31,6 +32,7 @@ final readonly class Addon
         public array $prepareCommands = [],
         public array $conflicts = [],
         public array $layerConditions = [],
+        public array $layerRoots = [],
     ) {
     }
 
@@ -124,6 +126,14 @@ final readonly class Addon
                 $seen[$key][] = $layer;
             }
         }
+    }
+
+    /**
+     * The directory (relative to the project, no trailing slash) the `files/` of the layer land in for the variant: `into` of its `layer.json`,
+     * or '' (the project root) for a layer that has none.
+     */
+    public function filesInto(string $layer, string $variant): string {
+        return $this->layerRoots[$layer][$variant] ?? '';
     }
 
     public function layerPath(string $layer): string {

@@ -189,6 +189,7 @@ final class AddonLoader
             self::prepareCommands($data, $file),
             array_values(array_unique($conflicts)),
             $this->layerConditions($layerRoot, $variants),
+            $this->layerRoots($layerRoot, $variants, $file),
         );
         $this->validateLayers($addon);
 
@@ -227,7 +228,7 @@ final class AddonLoader
 
     /**
      * `whenAddon` of the `layer.json` of each layer a variant lists: the layer applies only to a project that has that addon. The other keys of
-     * `layer.json` are descriptions for people and are not read.
+     * `layer.json` are read elsewhere ({@see layerRoots()}) or are descriptions for people.
      *
      * @param array<string, list<string>> $variants
      *
@@ -235,26 +236,89 @@ final class AddonLoader
      */
     private function layerConditions(string $layerRoot, array $variants): array {
         $conditions = [];
-        foreach (array_unique(array_merge(...array_values($variants))) as $layer) {
-            $manifest = $layerRoot . '/' . $layer . '/layer.json';
-            if ( ! is_file($manifest)) {
-                continue;
-            }
-
-            $data = JsonMerger::decode((string) file_get_contents($manifest), $manifest);
-            if ( ! $data instanceof stdClass) {
-                throw new TemplateException(sprintf('%s must contain a JSON object.', $manifest));
-            }
-            if ( ! property_exists($data, 'whenAddon')) {
+        foreach (self::layers($variants) as $layer) {
+            $data = self::layerManifest($layerRoot, $layer);
+            if ($data === null || ! property_exists($data, 'whenAddon')) {
                 continue;
             }
             if ( ! is_string($data->whenAddon) || ! self::isName($data->whenAddon)) {
-                throw new TemplateException(sprintf('%s: "whenAddon" must be an addon name (lowercase letters, digits and "-").', $manifest));
+                throw new TemplateException(sprintf('%s: "whenAddon" must be an addon name (lowercase letters, digits and "-").', self::layerManifestPath($layerRoot, $layer)));
             }
             $conditions[$layer] = $data->whenAddon;
         }
 
         return $conditions;
+    }
+
+    /**
+     * `into` of the `layer.json` of each layer a variant lists: variant => directory the layer's `files/` land in, so one layer can place the same
+     * sources under a different root in each variant. A variant that lists the layer must have an entry, a variant that does not list it must not.
+     *
+     * @param array<string, list<string>> $variants
+     *
+     * @return array<string, array<string, string>> layer => variant => directory
+     */
+    private function layerRoots(string $layerRoot, array $variants, string $file): array {
+        $roots = [];
+        foreach (self::layers($variants) as $layer) {
+            $data = self::layerManifest($layerRoot, $layer);
+            if ($data === null || ! property_exists($data, 'into')) {
+                continue;
+            }
+
+            $manifest = self::layerManifestPath($layerRoot, $layer);
+            if ( ! $data->into instanceof stdClass || get_object_vars($data->into) === []) {
+                throw new TemplateException(sprintf('%s: "into" must be a non-empty object (variant => directory).', $manifest));
+            }
+
+            $listing = array_keys(array_filter($variants, static fn (array $layers): bool => in_array($layer, $layers, true)));
+            $map = [];
+            foreach (get_object_vars($data->into) as $variant => $directory) {
+                $variant = (string) $variant;
+                if ( ! in_array($variant, $listing, true)) {
+                    throw new TemplateException(sprintf('%s: "into" names variant "%s", which does not list layer "%s" in %s.', $manifest, $variant, $layer, $file));
+                }
+                if ( ! is_string($directory) || ! Catalog::isSafeRelativePath($directory)) {
+                    throw new TemplateException(sprintf('%s: "into.%s" must be a relative directory inside the project (no "..", no leading "/").', $manifest, $variant));
+                }
+                $map[$variant] = rtrim($directory, '/');
+            }
+            foreach ($listing as $variant) {
+                if ( ! isset($map[$variant])) {
+                    throw new TemplateException(sprintf('%s: "into" has no directory for variant "%s", which lists layer "%s".', $manifest, $variant, $layer));
+                }
+            }
+            $roots[$layer] = $map;
+        }
+
+        return $roots;
+    }
+
+    /**
+     * @param array<string, list<string>> $variants
+     *
+     * @return list<string>
+     */
+    private static function layers(array $variants): array {
+        return array_values(array_unique(array_merge(...array_values($variants))));
+    }
+
+    private static function layerManifestPath(string $layerRoot, string $layer): string {
+        return $layerRoot . '/' . $layer . '/layer.json';
+    }
+
+    private static function layerManifest(string $layerRoot, string $layer): ?stdClass {
+        $manifest = self::layerManifestPath($layerRoot, $layer);
+        if ( ! is_file($manifest)) {
+            return null;
+        }
+
+        $data = JsonMerger::decode((string) file_get_contents($manifest), $manifest);
+        if ( ! $data instanceof stdClass) {
+            throw new TemplateException(sprintf('%s must contain a JSON object.', $manifest));
+        }
+
+        return $data;
     }
 
     /** Checks that need no project: the restrictions of an addon layer. */

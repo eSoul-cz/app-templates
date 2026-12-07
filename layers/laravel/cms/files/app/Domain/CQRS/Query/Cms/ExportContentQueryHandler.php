@@ -5,11 +5,14 @@ declare(strict_types=1);
 namespace App\Domain\CQRS\Query\Cms;
 
 use App\Application\Contract\Cms\PublicMediaStore;
+use App\Domain\Cms\Blocks\BlockCatalogue;
 use App\Domain\Cms\ContentExport;
 use App\Infrastructure\Models\Page;
+use App\Infrastructure\Models\SharedBlock;
 use App\Infrastructure\Models\Site;
 use App\Infrastructure\Models\SiteLocale;
 use App\Infrastructure\Models\SiteSetting;
+use Carbon\CarbonInterface;
 use Esoul\Cqrs\Attributes\HandlesQuery;
 use Esoul\Cqrs\Contracts\QueryHandlerInterface;
 use Esoul\Cqrs\Contracts\QueryInterface;
@@ -46,6 +49,9 @@ final class ExportContentQueryHandler implements QueryHandlerInterface
     /** @var array<int, array<string, mixed>> the entry of each page in its own language, by page id */
     private array $entries = [];
 
+    /** The default language of the site being exported; null when it has none. */
+    private ?string $defaultLocale = null;
+
     public function __construct(private readonly PublicMediaStore $media) {}
 
     public function handle(QueryInterface $query): ContentExport
@@ -61,6 +67,7 @@ final class ExportContentQueryHandler implements QueryHandlerInterface
         $site = Site::query()->findOrFail($query->siteId);
         $locales = $site->locales()->get();
         $default = $locales->first();
+        $this->defaultLocale = $default instanceof SiteLocale ? $default->locale : null;
 
         if ( ! $default instanceof SiteLocale) {
             $this->problems[] = 'The site has no language.';
@@ -235,9 +242,23 @@ final class ExportContentQueryHandler implements QueryHandlerInterface
         }
 
         $blocks = [];
+        $updatedAt = $page->updated_at;
 
         foreach (array_values($page->blocks ?? []) as $index => $block) {
-            $exported = is_array($block) ? $this->block($block, $label . ', block ' . ($index + 1)) : null;
+            $blockLabel = $label . ', block ' . ($index + 1);
+
+            if (is_array($block) && ($block['type'] ?? null) === BlockCatalogue::SHARED) {
+                $shared = $this->sharedBlock($block, $page->locale, $blockLabel);
+
+                if ($shared !== null) {
+                    array_push($blocks, ...$shared['blocks']);
+                    $updatedAt = $updatedAt === null || ($shared['updatedAt'] !== null && $shared['updatedAt']->greaterThan($updatedAt)) ? $shared['updatedAt'] : $updatedAt;
+                }
+
+                continue;
+            }
+
+            $exported = is_array($block) ? $this->block($block, $blockLabel) : null;
 
             if ($exported !== null) {
                 $blocks[] = $exported;
@@ -255,12 +276,50 @@ final class ExportContentQueryHandler implements QueryHandlerInterface
             'title' => $page->title,
             'description' => $this->nullable($page->description),
             'blocks' => $blocks,
-            // Optional fields: when the content last changed (sitemap lastmod), noindex, own Open Graph image.
-            'updatedAt' => $page->updated_at?->toIso8601String(),
+            // Optional fields: when the content last changed (sitemap lastmod; a shared block it includes counts), noindex,
+            // own Open Graph image.
+            'updatedAt' => $updatedAt?->toIso8601String(),
             'noindex' => $page->noindex,
             'ogImage' => $this->image($page->og_image, "{$label}: the social image"),
             'fallback' => null,
         ];
+    }
+
+    /**
+     * The blocks of a shared block, inlined in place of the `shared` block: the variant in the page's language, else the
+     * default language's variant, whose blocks then carry `lang` (ADR-0012 Decision 4).
+     *
+     * @param  array<array-key, mixed>  $block
+     * @return array{blocks: list<array<string, mixed>>, updatedAt: CarbonInterface|null}|null
+     */
+    private function sharedBlock(array $block, string $locale, string $label): ?array
+    {
+        $key = is_array($block['data'] ?? null) ? ($block['data']['shared_block'] ?? null) : null;
+        $variant = is_string($key) ? SharedBlock::query()->variantOf($key, $locale)->first() : null;
+        $lang = null;
+
+        if ($variant === null && is_string($key) && $this->defaultLocale !== null && $this->defaultLocale !== $locale) {
+            $variant = SharedBlock::query()->variantOf($key, $this->defaultLocale)->first();
+            $lang = $this->defaultLocale;
+        }
+
+        if ($variant === null) {
+            $this->problems[] = "{$label}: the shared block does not exist in {$locale}" . ($this->defaultLocale === null || $this->defaultLocale === $locale ? '.' : " or {$this->defaultLocale}.");
+
+            return null;
+        }
+
+        $blocks = [];
+
+        foreach (array_values($variant->blocks ?? []) as $index => $inner) {
+            $exported = is_array($inner) ? $this->block($inner, "{$label}, shared block \"{$variant->name}\", block " . ($index + 1)) : null;
+
+            if ($exported !== null) {
+                $blocks[] = $lang === null ? $exported : [...$exported, 'lang' => $lang];
+            }
+        }
+
+        return ['blocks' => $blocks, 'updatedAt' => $variant->updated_at];
     }
 
     /**

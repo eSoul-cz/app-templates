@@ -73,7 +73,8 @@ final class ContentExporterTest extends TestCase
         self::assertSame(
             [
                 '2026-11-10T09:00:00+00:00',
-                '2026-11-12T10:30:00+00:00',
+                // The shared block it includes was saved later than the page.
+                '2026-11-14T08:00:00+00:00',
                 '2026-11-15T12:00:00+00:00',
                 '2026-11-15T13:00:00+00:00',
                 '2026-11-17T09:00:00+00:00',
@@ -81,7 +82,7 @@ final class ContentExporterTest extends TestCase
                 '2026-11-15T12:00:00+00:00',
             ],
             array_column($pages, 'updatedAt'),
-            'updatedAt is the date the page itself was saved, not the time of the export',
+            'updatedAt is the date the page or a shared block it includes was saved, not the time of the export',
         );
         self::assertSame([false, false, true, false, false, false, true], array_column($pages, 'noindex'));
         self::assertSame([true, true, false, true, true, true, false], array_column($pages, 'inMenu'));

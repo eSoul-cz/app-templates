@@ -12,6 +12,7 @@ use App\Domain\Cms\InvalidPageContent;
 use App\Domain\Cms\PageLimits;
 use App\Domain\Cms\SiteMode;
 use App\Infrastructure\Models\Page;
+use App\Infrastructure\Models\SharedBlock;
 use App\Infrastructure\Models\Site;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Str;
@@ -89,6 +90,7 @@ final readonly class PageContent
 
         if (array_key_exists('blocks', $attributes)) {
             $problems = [...$problems, ...$this->blocks->validate($attributes['blocks'])];
+            $problems = [...$problems, ...$this->sharedBlocks($attributes['blocks'])];
 
             // The Builder state is keyed by item uuids; a stored list is the plain shape.
             $attributes['blocks'] = is_array($attributes['blocks']) ? array_values($attributes['blocks']) : null;
@@ -163,6 +165,22 @@ final readonly class PageContent
         }
 
         return mb_strlen($title) > PageLimits::TITLE ? ['The title must be at most ' . PageLimits::TITLE . ' characters.'] : [];
+    }
+
+    /**
+     * The `shared` blocks must name shared blocks that exist (in some language; the export picks the variant).
+     *
+     * @return list<string>
+     */
+    private function sharedBlocks(mixed $blocks): array
+    {
+        $keys = SharedBlock::keysIn(is_array($blocks) ? $blocks : null);
+        $known = $keys === [] ? [] : SharedBlock::query()->whereIn('translation_key', $keys)->get()->map(static fn (SharedBlock $block): string => $block->translation_key)->all();
+
+        return array_values(array_map(
+            static fn (string $key): string => "The shared block {$key} does not exist.",
+            array_diff($keys, $known),
+        ));
     }
 
     /**

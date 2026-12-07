@@ -35,11 +35,17 @@ starts the Jenkins job of a site, and each site's build reads its content from `
 - **Contract change:** the exporter and the golden test change here, the Zod schema, the golden copy (`pnpm contract:sync`) and the fixture in the frontend,
   and `docs/contract.md`: one pull request in each repository, linked to each other. After changing the exporter or `tests/Support/SampleContent.php`:
   `GOLDEN_UPDATE=1 php artisan test --filter=GoldenExportTest`.
-- **Block catalogue:** `App\Domain\Cms\Blocks\BlockCatalogue::standard()` is the one list of block types (`heading`, `text`, `image`), their fields, which are required and
+- **Block catalogue:** `App\Domain\Cms\Blocks\BlockCatalogue::standard()` is the one list of block types (`heading`, `text`, `image`, `shared`), their fields, which are required and
   their maximum lengths (every text field has one; a `text` body is at most 20000 characters, an `image` is a file directly in `images/` of the media disk). The Builder of the
   page form (`PageBlocks`) is generated from it, `BlockValidator` checks every write against it (an unknown block type or field, or an invalid value, is refused and nothing is
   stored), and `describe()` and `blocksJsonSchema()` give the types and the JSON schema of the blocks to anything that writes through the commands, such as the tools of a
   connector. A project adds a component of its own there, and in the exporter and the frontend of the content contract.
+- **Shared blocks (ADR-0011 Decision 6):** a named list of blocks (**Shared blocks** in the admin, `shared_blocks` with revisions) that pages of any site include with
+  the block type `shared` (`data.shared_block` = its translation key). It holds the catalogue without `shared`. One row per language, the variants linked by a
+  translation key: the export inlines the variant in the page's language in place of the `shared` block, else the default language's variant, whose blocks then carry
+  `lang` with that language, so the frontend never sees the `shared` type; a page's `updatedAt` is the latest of its own and its shared blocks' times. Saving one
+  (`SaveSharedBlockCommand`) changes every site whose pages use it; `DeleteSharedBlockCommand` refuses a variant that a page still needs and names those pages. In the
+  `scoped` site mode an editor changes a shared block only when they are a member of every site that uses it.
 - **Page revisions:** `pages` is written only by `PageWriter`, through `SavePageCommand` (the admin forms, the system), `ApprovePageRevisionCommand` and
   `RestorePageRevisionCommand`. Every write checks the content (`PageContent`: maximum lengths, the language, the slug, the sites, the blocks) and records a
   `page_revisions` snapshot (title, slug, description, noindex, og_image, blocks, is_published) with its author, `source` (`admin`, `assistant`, `system`) and, for an

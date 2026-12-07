@@ -6,6 +6,7 @@ namespace Tests\Support;
 
 use App\Application\Contract\Cms\PublicMediaStore;
 use App\Infrastructure\Models\Page;
+use App\Infrastructure\Models\SharedBlock;
 use App\Infrastructure\Models\Site;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Storage;
@@ -17,11 +18,16 @@ use Illuminate\Support\Facades\Storage;
  * English is the default language, Czech the second one. The pages have different `updated_at` dates (the `updatedAt` of the
  * export, the `lastmod` of the sitemap) and cover the optional contract fields and every language case: translated pages
  * (home and about), an English page without a translation that falls back to Czech (`thanks`, also `noindex`), one that is not
- * offered in other languages (`terms`), a page hidden from the menu, and an unpublished draft that is not exported.
+ * offered in other languages (`terms`), a page hidden from the menu, and an unpublished draft that is not exported. A shared
+ * block exists in English only: the English about page includes it (and its `updatedAt` is the block's, which is newer), and the
+ * Czech about page includes the English variant, whose blocks carry `lang: "en"`.
  */
 final class SampleContent
 {
     public const string SITE_KEY = 'example';
+
+    /** The translation key of the shared block "Contact strip". */
+    public const string CONTACT_STRIP = '00000000-0000-4000-8000-000000000010';
 
     public static function create(): Site
     {
@@ -30,6 +36,15 @@ final class SampleContent
         $site = Site::query()->create(['key' => self::SITE_KEY, 'name' => 'Example Site', 'url' => 'https://example.com']);
         $english = $site->addLocale('en');
         $czech = $site->addLocale('cs');
+
+        $contact = new SharedBlock([
+            'locale' => 'en',
+            'translation_key' => self::CONTACT_STRIP,
+            'name' => 'Contact strip',
+            'blocks' => [['type' => 'text', 'data' => ['body' => 'Write to hello@example.com, we answer within a day.']]],
+        ]);
+        $contact->created_at = $contact->updated_at = Carbon::parse('2026-11-14 08:00:00');
+        $contact->save();
 
         $site->settingsFor('en')->update([
             'site_name' => 'Example Site',
@@ -67,6 +82,7 @@ final class SampleContent
             'blocks' => [
                 ['type' => 'heading', 'data' => ['level' => '3', 'text' => 'Our story']],
                 ['type' => 'text', 'data' => ['body' => 'We write small, boring, reliable software.']],
+                ['type' => 'shared', 'data' => ['shared_block' => self::CONTACT_STRIP]],
             ],
         ]);
 
@@ -118,7 +134,10 @@ final class SampleContent
             'translation_key' => '00000000-0000-4000-8000-000000000002',
             'slug' => 'o-nas',
             'title' => 'O nás',
-            'blocks' => [['type' => 'text', 'data' => ['body' => 'Náš příběh.']]],
+            'blocks' => [
+                ['type' => 'text', 'data' => ['body' => 'Náš příběh.']],
+                ['type' => 'shared', 'data' => ['shared_block' => self::CONTACT_STRIP]],
+            ],
         ]);
 
         $english->update(['home_page_id' => $home->id]);

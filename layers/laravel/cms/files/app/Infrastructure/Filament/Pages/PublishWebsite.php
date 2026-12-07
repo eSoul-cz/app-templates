@@ -337,13 +337,14 @@ final class PublishWebsite extends Page implements HasTable
                 ->weight('bold')->color('info');
         }
 
-        $latest = Publish::query()->where('site_id', $overview->siteId)->whereNotNull('finished_at')->latest('id')->first();
+        // The build that finished last decides what is live (a start build may be recorded after an older publish ended).
+        $latest = Publish::query()->where('site_id', $overview->siteId)->whereNotNull('finished_at')->latest('finished_at')->latest('id')->first();
 
         if ($latest instanceof Publish && $latest->status === PublishStatus::Failed) {
             return Text::make('Failed: ' . Str::limit((string) $latest->message, 500) . ' The previous version stays live.')->weight('bold')->color('danger');
         }
 
-        $live = Publish::query()->where('site_id', $overview->siteId)->where('status', PublishStatus::Success)->latest('id')->first();
+        $live = Publish::query()->where('site_id', $overview->siteId)->where('status', PublishStatus::Success)->latest('finished_at')->latest('id')->first();
 
         return $live === null
             ? Text::make('Not published yet.')->weight('bold')

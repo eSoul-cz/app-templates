@@ -51,13 +51,13 @@ final class AdminTest extends TestCase
         $this->get("/admin/site-settings/{$settings->id}/edit")->assertOk();
     }
 
-    public function test_the_settings_list_shows_every_language_of_every_site(): void
+    public function test_the_settings_list_shows_every_site_once_with_its_languages(): void
     {
         Sites::main();
         Sites::create('other', ['en', 'cs']);
 
         $this->get('/admin/site-settings')->assertOk()->assertSee('Other');
-        self::assertSame(3, SiteSettingResource::getEloquentQuery()->count());
+        self::assertSame(['en', 'en'], SiteSettingResource::getEloquentQuery()->pluck('locale')->all());
     }
 
     public function test_a_page_with_blocks_can_be_created_and_edited(): void

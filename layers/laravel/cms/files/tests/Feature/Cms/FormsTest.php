@@ -226,4 +226,33 @@ final class FormsTest extends FormsTestCase
             return is_string($subject) && ! str_contains($subject, "\n") && ! str_contains($subject, "\r");
         });
     }
+
+    public function test_the_answer_and_the_validation_errors_are_in_the_language_of_the_page(): void
+    {
+        $this->submit(['locale' => 'cs'], json: true)
+            ->assertOk()
+            ->assertJsonPath('message', 'Děkujeme, vaše zpráva byla odeslána.');
+
+        $this->submit(['locale' => 'cs', 'email' => 'not-an-email', 'name' => ''], json: true)
+            ->assertStatus(422)
+            ->assertJsonPath('message', 'Zkontrolujte prosím formulář a zkuste to znovu.')
+            ->assertJsonPath('errors.email.0', 'Pole e-mail musí být platná e-mailová adresa.')
+            ->assertJsonPath('errors.name.0', 'Pole jméno je povinné.');
+
+        $this->submit(['locale' => 'cs'], headers: ['Origin' => 'https://evil.example.net'], json: true)
+            ->assertForbidden()
+            ->assertJsonPath('message', 'Tento web nemůže odesílat zprávy.');
+    }
+
+    public function test_the_submission_records_the_language_of_the_page(): void
+    {
+        $this->submit(['locale' => 'cs'])->assertStatus(303);
+        // A language without translations answers in English, and is recorded all the same.
+        $this->submit(['locale' => 'de_AT'], json: true)->assertJsonPath('message', 'Thank you, your message has been sent.');
+        // A value that is not a language code is not recorded.
+        $this->submit(['locale' => '<script>'])->assertStatus(303);
+        $this->submit()->assertStatus(303);
+
+        self::assertSame(['cs', 'de-at', null, null], FormSubmission::query()->orderBy('id')->pluck('locale')->all());
+    }
 }

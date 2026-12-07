@@ -12,6 +12,8 @@ use App\Infrastructure\Filament\Resources\SharedBlocks\Pages\CreateSharedBlock;
 use App\Infrastructure\Filament\Resources\SharedBlocks\Pages\EditSharedBlock;
 use App\Infrastructure\Filament\Resources\SharedBlocks\Pages\ListSharedBlocks;
 use App\Infrastructure\Filament\Resources\SharedBlocks\RelationManagers\SharedBlockRevisionsRelationManager;
+use App\Infrastructure\Filament\Translations\SourcePanel;
+use App\Infrastructure\Filament\Translations\TranslationColumn;
 use App\Infrastructure\Models\Page;
 use App\Infrastructure\Models\SharedBlock;
 use App\Infrastructure\Models\SiteLocale;
@@ -72,6 +74,8 @@ final class SharedBlockResource extends Resource
                 // A shared block holds the blocks of a page, never another shared block.
                 PageBlocks::builder(resolve(BlockCatalogue::class)->without(BlockCatalogue::SHARED)),
             ]),
+            // On a translation: the default language's version beside the content.
+            SourcePanel::make(),
         ])->disabled(static fn (?SharedBlock $record): bool => $record !== null && ! self::canEdit($record));
     }
 
@@ -81,6 +85,7 @@ final class SharedBlockResource extends Resource
             ->columns([
                 TextColumn::make('name')->searchable()->sortable(),
                 TextColumn::make('locale')->label('Language')->visible(static fn (): bool => CmsAdmin::isMultilingual()),
+                TranslationColumn::make(),
                 TextColumn::make('pages')->label('Used by')->state(static fn (SharedBlock $record): int => $record->usingPages()->count())->suffix(' pages'),
                 TextColumn::make('updated_at')->dateTime()->sortable(),
             ])

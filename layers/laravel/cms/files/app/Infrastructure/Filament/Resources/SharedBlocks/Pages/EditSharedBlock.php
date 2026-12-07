@@ -8,6 +8,8 @@ use App\Domain\Cms\InvalidSharedBlock;
 use App\Domain\CQRS\Command\Cms\DeleteSharedBlockCommand;
 use App\Domain\CQRS\Command\Cms\SaveSharedBlockCommand;
 use App\Infrastructure\Filament\Resources\SharedBlocks\SharedBlockResource;
+use App\Infrastructure\Filament\Translations\TranslationSwitcher;
+use App\Infrastructure\Models\Page;
 use App\Infrastructure\Models\SharedBlock;
 use App\Infrastructure\Models\User;
 use Esoul\LaravelCqrs\Facades\CommandBus;
@@ -26,7 +28,13 @@ final class EditSharedBlock extends EditRecord
     /** @return array<Action> */
     protected function getHeaderActions(): array
     {
+        $record = $this->getRecord();
+        $languages = $record instanceof SharedBlock
+            ? TranslationSwitcher::actions($record, static fn (Page|SharedBlock $version): string => SharedBlockResource::getUrl('edit', ['record' => $version]))
+            : [];
+
         return [
+            ...$languages,
             Action::make('delete')
                 ->label('Delete')
                 ->icon(Heroicon::OutlinedTrash)

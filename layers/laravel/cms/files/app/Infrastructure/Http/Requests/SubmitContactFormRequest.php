@@ -8,6 +8,7 @@ use App\Domain\Cms\FormOutcome;
 use App\Domain\CQRS\Command\Cms\SubmitFormCommand;
 use App\Infrastructure\Cms\FormOrigins;
 use App\Infrastructure\Http\FormResponder;
+use App\Infrastructure\Http\Middleware\UseFormLocale;
 use Closure;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
@@ -44,17 +45,33 @@ final class SubmitContactFormRequest extends FormRequest
             // Not validated: a robot that fills it gets the fake success from the handler.
             self::honeypotField() => ['nullable'],
             'recaptcha_token' => ['nullable', 'string', 'max:4000'],
+            // The language of the page the visitor posted from; a value that is not a language code is ignored (UseFormLocale).
+            'locale' => ['nullable'],
             'return_to' => [
                 'nullable',
                 'string',
                 'max:2000',
                 static function (string $attribute, mixed $value, Closure $fail) use ($origins): void {
                     if (is_string($value) && ! $origins->permits($value)) {
-                        $fail('The :attribute must be a URL on an allowed origin.');
+                        $fail(__('forms.return_to'));
                     }
                 },
             ],
         ];
+    }
+
+    /** @return array<string, string> the names of the fields in the visitor's language (lang/<language>/forms.php) */
+    public function attributes(): array
+    {
+        $names = [];
+
+        foreach ((array) __('forms.attributes') as $field => $name) {
+            if (is_string($field) && is_string($name)) {
+                $names[$field] = $name;
+            }
+        }
+
+        return $names;
     }
 
     public function toCommand(string $clientHash, ?int $siteId): SubmitFormCommand
@@ -68,6 +85,7 @@ final class SubmitContactFormRequest extends FormRequest
             recaptchaToken: $this->filled('recaptcha_token') ? $this->string('recaptcha_token')->toString() : null,
             clientHash: $clientHash,
             siteId: $siteId,
+            locale: UseFormLocale::of($this),
         );
     }
 

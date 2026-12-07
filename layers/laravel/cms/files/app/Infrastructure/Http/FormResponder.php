@@ -13,7 +13,8 @@ use Symfony\Component\HttpFoundation\Response;
 
 /**
  * Turns the outcome of a form post into the answer of the endpoint. A plain HTML post is answered with a 303
- * back to `return_to` (`?form=<code>#form-result`); a request that accepts JSON gets `{status, code, message}`.
+ * back to `return_to` (`?form=<code>#form-result`); a request that accepts JSON gets `{status, code, message}`,
+ * the message in the language of the visitor's page (`lang/<language>/forms.php`, see UseFormLocale).
  */
 final readonly class FormResponder
 {
@@ -24,7 +25,7 @@ final readonly class FormResponder
     /** @param  array<string, array<string>>  $errors  validation errors by field, JSON answers only */
     public function respond(Request $request, FormOutcome $outcome, array $errors = []): Response
     {
-        $message = $outcome->message($outcome->isSent() ? null : $this->recipients->contact($this->origins->siteIdFor($this->requestOrigin($request))));
+        $message = $this->message($outcome, $outcome->isSent() ? null : $this->recipients->contact($this->origins->siteIdFor($this->requestOrigin($request))));
 
         if ($request->wantsJson()) {
             return response()->json([
@@ -66,6 +67,15 @@ final readonly class FormResponder
         }
 
         return null;
+    }
+
+    /** @param  string|null  $contact  contact e-mail of the site, offered as the alternative to the form */
+    private function message(FormOutcome $outcome, ?string $contact): string
+    {
+        $alternative = $contact === null ? '' : __('forms.alternative', ['contact' => $contact]);
+        $message = __("forms.outcomes.{$outcome->value}", ['alternative' => is_string($alternative) ? $alternative : '']);
+
+        return is_string($message) ? $message : $outcome->value;
     }
 
     private function redirectUrl(Request $request, FormOutcome $outcome): string

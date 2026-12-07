@@ -20,6 +20,13 @@ starts the Jenkins job of a site, and each site's build reads its content from `
   the default language's value). A page belongs to sites through `page_site` with its order and menu flag per site; it is in one language
   (`locale`), its translations are pages of their own that share its `translation_key`, and its slug is unique per site and language. Administrators
   manage the sites, their languages and members under **Sites**.
+- **Translating in the admin (ADR-0012 Decision 5):** with one language nothing of it shows. With several, the header of a page and of a shared block
+  has a language switcher (`English (default) · Czech (outdated) · Translate to German (falls back)`): a language with a version opens it, a language
+  without one offers **Translate to …**, which copies the default language's version (blocks, title, slug unless the language has it, the sites that
+  have the language) unpublished and opens it. A translation shows the default language's version read-only beside its content (**Source**). The lists
+  have a **Languages** column with the state per language (translated, outdated: the default language's version was saved later, falls back, not
+  offered, missing) and the page list a **Needs translation in** filter (pages that fall back or are outdated there). **Site settings** edit one site
+  with a tab per language, the default's values as placeholders (`App\Infrastructure\Filament\Translations`).
 - **The site mode (`CMS_SITE_MODE`):** `shared` (default) is one admin for every site: a page appears on one or more sites (the **Sites** section of
   its form), the lists have a site column and filter, and the Publish page publishes one, several or all sites. `scoped` makes each site a tenant of
   the admin (`/admin/<site key>/…` with a site switcher): a page belongs to exactly the current site, members of a site (`site_user`) edit only it,

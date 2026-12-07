@@ -9,7 +9,9 @@ use App\Domain\CQRS\Command\Cms\SavePageCommand;
 use App\Infrastructure\Filament\Resources\Pages\PageResource;
 use App\Infrastructure\Filament\Resources\Pages\Pages\EditPage;
 use App\Infrastructure\Filament\Resources\Pages\Pages\ListPages;
+use App\Infrastructure\Filament\Resources\SharedBlocks\Pages\CreateSharedBlock;
 use App\Infrastructure\Filament\Resources\SharedBlocks\Pages\EditSharedBlock;
+use App\Infrastructure\Filament\Resources\SharedBlocks\SharedBlockResource;
 use App\Infrastructure\Filament\Resources\SiteSettings\Pages\EditSiteSetting;
 use App\Infrastructure\Filament\Translations\Translations;
 use App\Infrastructure\Filament\Translations\TranslationState;
@@ -19,6 +21,8 @@ use App\Infrastructure\Models\Site;
 use App\Infrastructure\Models\SiteSetting;
 use App\Infrastructure\Models\User;
 use Esoul\LaravelCqrs\Facades\CommandBus;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Livewire\Livewire;
 use Tests\Support\PageFixtures;
 use Tests\Support\Sites;
@@ -123,7 +127,27 @@ final class TranslationAdminTest extends TestCase
         self::assertSame(1, Page::withTrashed()->where('locale', 'cs')->count());
     }
 
-    public function test_a_deleted_shared_block_variant_is_translated_by_restoring_it(): void
+    public function test_translating_a_shared_block_fills_the_create_form_and_saves_nothing_until_it_is_saved(): void
+    {
+        Sites::create('main', ['en', 'cs']);
+        $block = SharedBlock::query()->create(['name' => 'Contact', 'locale' => 'en', 'blocks' => [['type' => 'text', 'data' => ['body' => 'Call us.']]]]);
+
+        Livewire::test(EditSharedBlock::class, ['record' => $block->getRouteKey()])
+            ->assertActionHasLabel('language_cs', 'Translate to Czech (falls back)')
+            ->assertActionHasUrl('language_cs', SharedBlockResource::getUrl('create', ['translate' => $block->id, 'language' => 'cs']));
+
+        // Nothing reaches the export before the editor saves the form.
+        $form = Livewire::withQueryParams(['translate' => $block->id, 'language' => 'cs'])->test(CreateSharedBlock::class);
+        self::assertSame(1, SharedBlock::query()->count());
+
+        $form->assertFormSet(['name' => 'Contact', 'locale' => 'cs'])->call('create')->assertHasNoFormErrors();
+
+        $czech = SharedBlock::query()->where('locale', 'cs')->sole();
+        self::assertSame([$block->translation_key, $block->blocks], [$czech->translation_key, $czech->blocks]);
+        $this->get('/admin/shared-blocks')->assertOk()->assertSee('cs: translated');
+    }
+
+    public function test_saving_the_translation_form_of_a_shared_block_restores_a_deleted_variant(): void
     {
         Sites::create('main', ['en', 'cs']);
         $block = SharedBlock::query()->create(['name' => 'Contact', 'locale' => 'en', 'blocks' => [['type' => 'text', 'data' => ['body' => 'Call us.']]]]);
@@ -131,9 +155,8 @@ final class TranslationAdminTest extends TestCase
         $czech->delete();
 
         Livewire::test(EditSharedBlock::class, ['record' => $block->getRouteKey()])
-            ->assertActionHasLabel('language_cs', 'Translate to Czech (falls back)')
-            ->callAction('language_cs')
-            ->assertRedirect();
+            ->assertActionHasLabel('language_cs', 'Translate to Czech (falls back)');
+        Livewire::withQueryParams(['translate' => $block->id, 'language' => 'cs'])->test(CreateSharedBlock::class)->call('create')->assertHasNoFormErrors();
 
         self::assertSame(1, SharedBlock::withTrashed()->where('locale', 'cs')->count());
         self::assertFalse($czech->refresh()->trashed());
@@ -183,6 +206,63 @@ final class TranslationAdminTest extends TestCase
             ->assertCanNotSeeTableRecords([$done]);
     }
 
+    public function test_the_column_and_the_filter_agree_which_pages_need_a_translation(): void
+    {
+        // Site A (the lower id) has only English, site B has Czech first: an English page on both is no source for Czech.
+        $a = Sites::create('alpha', ['en']);
+        $b = Sites::create('beta', ['cs', 'en']);
+        $normal = Sites::create('normal', ['en', 'cs']);
+        $onBoth = PageFixtures::page('both', 'On both', site: $a);
+        $onBoth->sites()->attach($b->id, ['sort' => 0, 'in_menu' => true]);
+        $onNormal = PageFixtures::page('plain', 'On normal', site: $normal);
+
+        self::assertSame(TranslationState::Missing, Translations::of($onBoth)->state('cs'));
+        self::assertSame(TranslationState::FallsBack, Translations::of($onNormal)->state('cs'));
+
+        Livewire::test(ListPages::class)
+            ->filterTable('needs_translation', 'cs')
+            ->assertCanSeeTableRecords([$onNormal])
+            ->assertCanNotSeeTableRecords([$onBoth]);
+    }
+
+    public function test_the_status_column_reads_the_versions_and_languages_of_the_list_in_a_fixed_number_of_queries(): void
+    {
+        $site = Sites::create('main', ['en', 'cs']);
+        $first = PageFixtures::page('p-1', 'Page 1', site: $site);
+        $this->translation($first, 'cs', $site);
+        PageFixtures::page('p-2', 'Page 2', site: $site);
+        // What the column reads: the versions by translation key and the languages of the sites.
+        $count = static function (): int {
+            DB::flushQueryLog();
+            DB::enableQueryLog();
+            Livewire::test(ListPages::class)->assertSee('cs: translated');
+
+            return count(array_filter(DB::getQueryLog(), static fn (array $query): bool => str_contains($query['query'], '"translation_key"')
+                || str_contains($query['query'], 'from "site_locales" where "site_id" in')));
+        };
+
+        $few = $count();
+        foreach (range(3, 8) as $number) {
+            $page = PageFixtures::page("p-{$number}", "Page {$number}", site: $site);
+            $this->translation($page, 'cs', $site);
+        }
+
+        self::assertSame($few, $count());
+    }
+
+    public function test_the_source_names_a_shared_block_in_the_language_of_the_source(): void
+    {
+        $site = Sites::create('main', ['en', 'cs']);
+        $key = (string) Str::uuid();
+        // The Czech variant is the first row of the key: a lookup by the key alone would name the block "Kontakt".
+        SharedBlock::query()->create(['name' => 'Kontakt', 'locale' => 'cs', 'translation_key' => $key, 'blocks' => []]);
+        SharedBlock::query()->create(['name' => 'Contact', 'locale' => 'en', 'translation_key' => $key, 'blocks' => []]);
+        $source = PageFixtures::page('about', 'About', site: $site, blocks: [['type' => 'shared', 'data' => ['shared_block' => $key]]]);
+        $czech = $this->translation($source, 'cs', $site);
+
+        Livewire::test(EditPage::class, ['record' => $czech->getRouteKey()])->assertSee('Shared block: Contact')->assertDontSee('Shared block: Kontakt');
+    }
+
     public function test_a_translation_shows_its_source_beside_the_form(): void
     {
         $site = Sites::create('main', ['en', 'cs']);
@@ -191,21 +271,6 @@ final class TranslationAdminTest extends TestCase
 
         Livewire::test(EditPage::class, ['record' => $czech->getRouteKey()])->assertSee('Source')->assertSee('We bake bread.');
         Livewire::test(EditPage::class, ['record' => $source->getRouteKey()])->assertDontSee('We bake bread.', false);
-    }
-
-    public function test_a_shared_block_is_translated_from_its_switcher(): void
-    {
-        Sites::create('main', ['en', 'cs']);
-        $block = SharedBlock::query()->create(['name' => 'Contact', 'locale' => 'en', 'blocks' => [['type' => 'text', 'data' => ['body' => 'Call us.']]]]);
-
-        Livewire::test(EditSharedBlock::class, ['record' => $block->getRouteKey()])
-            ->assertActionHasLabel('language_cs', 'Translate to Czech (falls back)')
-            ->callAction('language_cs')
-            ->assertRedirect();
-
-        $czech = SharedBlock::query()->where('locale', 'cs')->sole();
-        self::assertSame([$block->translation_key, $block->blocks], [$czech->translation_key, $czech->blocks]);
-        $this->get('/admin/shared-blocks')->assertOk()->assertSee('cs: translated');
     }
 
     public function test_the_settings_have_a_tab_per_language_saved_to_its_row(): void

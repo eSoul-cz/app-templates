@@ -5,12 +5,11 @@ declare(strict_types=1);
 namespace App\Infrastructure\Filament\Translations;
 
 use App\Domain\Cms\InvalidPageContent;
-use App\Domain\Cms\InvalidSharedBlock;
 use App\Domain\Cms\PageLimits;
 use App\Domain\Cms\RevisionSource;
 use App\Domain\CQRS\Command\Cms\SavePageCommand;
-use App\Domain\CQRS\Command\Cms\SaveSharedBlockCommand;
 use App\Infrastructure\Filament\CmsAdmin;
+use App\Infrastructure\Filament\Resources\SharedBlocks\SharedBlockResource;
 use App\Infrastructure\Models\Page;
 use App\Infrastructure\Models\SharedBlock;
 use App\Infrastructure\Models\SiteLocale;
@@ -27,7 +26,8 @@ use Locale;
 /**
  * The language switcher in the header of a page or shared block (ADR-0012 Decision 5): `Czech · English (falls back) ·
  * German (missing)`. A language with a version opens it; a language without one offers **Translate to …**, which creates
- * the version from the default language's one (blocks copied, title and slug suggested, not published) and opens it.
+ * the version from the default language's one (blocks copied, title and slug suggested, not published) and opens it; for a
+ * shared block it opens the create form filled with the default language's content, saving nothing yet.
  * Nothing appears while there is one language.
  */
 final class TranslationSwitcher
@@ -47,7 +47,7 @@ final class TranslationSwitcher
 
         foreach ($translations->states() as $locale => $state) {
             $name = 'language_' . str_replace('-', '_', $locale);
-            $language = self::languageName($locale) . ($locale === $translations->default() ? ' (default)' : '');
+            $language = self::languageName($locale) . ($translations->isDefault($locale) ? ' (default)' : '');
             $version = $translations->in($locale);
 
             if ($locale === $record->locale) {
@@ -61,13 +61,18 @@ final class TranslationSwitcher
                 };
                 $actions[] = Action::make($name)->label($language . $suffix)->color($state->color())->outlined()->url($editUrl($version));
             } else {
-                $actions[] = Action::make($name)
+                $source = $translations->sourceOf($locale) ?? $record;
+                $translate = Action::make($name)
                     ->label('Translate to ' . self::languageName($locale) . " ({$state->label()})")
                     ->icon(Heroicon::OutlinedLanguage)
                     ->color('gray')
-                    ->outlined()
-                    ->action(static function (Component $livewire) use ($record, $translations, $locale, $editUrl): void {
-                        $translation = self::translate($translations->source() ?? $record, $locale);
+                    ->outlined();
+                // A shared block has no published flag: its new variant would reach the export at once, so the editor gets the
+                // create form filled with the source's content and nothing is saved until they save it.
+                $actions[] = $source instanceof SharedBlock
+                    ? $translate->url(SharedBlockResource::getUrl('create', ['translate' => $source->id, 'language' => $locale]))
+                    : $translate->action(static function (Component $livewire) use ($source, $locale, $editUrl): void {
+                        $translation = self::translate($source, $locale);
 
                         if ($translation !== null) {
                             $livewire->redirect($editUrl($translation));
@@ -87,28 +92,17 @@ final class TranslationSwitcher
         return is_string($name) && $name !== '' ? ucfirst($name) : $locale;
     }
 
-    /** Creates the version of `$source` in `$locale`, unpublished; null (with a notification) when it is refused. */
-    public static function translate(Page|SharedBlock $source, string $locale): Page|SharedBlock|null
+    /** Creates the page in `$locale` from `$source`, unpublished; null (with a notification) when it is refused. */
+    public static function translate(Page $source, string $locale): ?Page
     {
         $user = auth()->user();
         $author = $user instanceof User ? $user : null;
 
         try {
-            if ($source instanceof SharedBlock) {
-                $id = CommandBus::dispatch(new SaveSharedBlockCommand(null, [
-                    'name' => $source->name,
-                    'locale' => $locale,
-                    'translation_key' => $source->translation_key,
-                    'blocks' => $source->blocks ?? [],
-                ], $author));
-
-                return SharedBlock::query()->findOrFail($id);
-            }
-
             $saved = CommandBus::dispatch(new SavePageCommand(null, self::pageTranslation($source, $locale), RevisionSource::Admin, $author));
 
             return Page::query()->findOrFail($saved->pageId);
-        } catch (InvalidPageContent|InvalidSharedBlock $invalid) {
+        } catch (InvalidPageContent $invalid) {
             Notification::make()->danger()->title('The translation could not be created')->body(implode("\n", $invalid->problems))->persistent()->send();
 
             return null;

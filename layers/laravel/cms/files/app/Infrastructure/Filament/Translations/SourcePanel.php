@@ -9,6 +9,7 @@ use App\Domain\Cms\Blocks\BlockFieldType;
 use App\Infrastructure\Filament\CmsAdmin;
 use App\Infrastructure\Models\Page;
 use App\Infrastructure\Models\SharedBlock;
+use App\Infrastructure\Models\SiteLocale;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Schemas\Components\Section;
 
@@ -36,7 +37,7 @@ final class SourcePanel
 
         $translations = Translations::of($record);
 
-        return $translations->translates($record) ? $translations->source() : null;
+        return $translations->sourceOf($record->locale);
     }
 
     private static function description(Page|SharedBlock|null $record): ?string
@@ -64,7 +65,7 @@ final class SourcePanel
             $type = is_array($block) && is_string($block['type'] ?? null) ? $block['type'] : 'block';
             $entries[] = TextEntry::make("source_block_{$index}")
                 ->label('Block ' . ($index + 1) . " ({$type})")
-                ->state(self::texts(is_array($block) ? $block : []))
+                ->state(self::texts(is_array($block) ? $block : [], $source->locale))
                 ->listWithLineBreaks()
                 ->placeholder('—');
         }
@@ -73,20 +74,18 @@ final class SourcePanel
     }
 
     /**
-     * The texts of a block, as the editor translates them (its text fields; a shared block by its name).
+     * The texts of a block, as the editor translates them (its text fields; a shared block by its name in `$locale`).
      *
      * @param  array<array-key, mixed>  $block
      * @return list<string>
      */
-    private static function texts(array $block): array
+    private static function texts(array $block, string $locale): array
     {
         $data = is_array($block['data'] ?? null) ? $block['data'] : [];
         $type = is_string($block['type'] ?? null) ? resolve(BlockCatalogue::class)->find($block['type']) : null;
 
         if ($type?->name === BlockCatalogue::SHARED) {
-            $name = SharedBlock::query()->where('translation_key', $data['shared_block'] ?? null)->value('name');
-
-            return ['Shared block: ' . (is_string($name) ? $name : 'missing')];
+            return ['Shared block: ' . (self::sharedBlockName($data['shared_block'] ?? null, $locale) ?? 'missing')];
         }
 
         $texts = [];
@@ -100,5 +99,19 @@ final class SourcePanel
         }
 
         return $texts;
+    }
+
+    /** The name of a shared block in the language of the page, else in the default language; null when it has neither. */
+    private static function sharedBlockName(mixed $translationKey, string $locale): ?string
+    {
+        if ( ! is_string($translationKey)) {
+            return null;
+        }
+
+        $names = SharedBlock::query()->where('translation_key', $translationKey)->pluck('name', 'locale');
+        $default = SiteLocale::query()->where('position', 0)->orderBy('site_id')->value('locale');
+        $name = $names->get($locale) ?? (is_string($default) ? $names->get($default) : null);
+
+        return is_string($name) ? $name : null;
     }
 }

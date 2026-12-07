@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Static server over dist/ for Playwright, with the rules of the real web server: a directory serves its
-// index.html, a missing path answers 404 with 404.html. A foreground process on purpose (`astro preview` may
+// index.html, a missing path answers 404 with 404.html (with <prefix>/404.html under the prefix of a language that has one). A foreground process on purpose (`astro preview` may
 // detach itself in agent and CI environments, which Playwright reads as an early exit).
 import { createReadStream, existsSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
@@ -40,5 +40,6 @@ createServer((req, res) => {
         file = join(file, 'index.html');
     }
     if (existsSync(file) && statSync(file).isFile()) return send(res, 200, file);
-    return send(res, 404, join(dist, '404.html'));
+    const prefixed = join(dist, path.split('/')[1] ?? '', '404.html');
+    return send(res, 404, path.split('/').length > 2 && existsSync(prefixed) ? prefixed : join(dist, '404.html'));
 }).listen(port, '127.0.0.1', () => console.log(`e2e server: http://127.0.0.1:${port} (dist/)`));

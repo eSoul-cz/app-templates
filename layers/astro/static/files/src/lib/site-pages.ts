@@ -14,6 +14,8 @@ export interface SitePage {
 }
 
 export const siteName = 'Example Site';
+/** Language of every page (`<html lang>`, BaseLayout). A site in several languages keeps it per page in its routes. */
+export const siteLocale = 'en';
 export const siteDescription = 'Static site starter with a sitemap, llms.txt and a verified build.';
 
 export const sitePages: SitePage[] = [

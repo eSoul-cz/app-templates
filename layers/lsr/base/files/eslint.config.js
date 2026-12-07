@@ -7,8 +7,9 @@ export default defineConfigWithVueTs(
     vue.configs['flat/essential'],
     vueTsConfigs.recommended,
     {
+        // `.agents`, `.claude` and `.codex` hold the installed agent skills (eSoul skills installer), not project code.
         // Generated code is not linted: assets/js/design-system/ui/* comes from the shadcn-vue CLI.
-        ignores: ['vendor', 'node_modules', 'build', 'temp', 'tmp', 'logs', 'upload', 'assets/js/design-system/ui/*'],
+        ignores: ['.agents/', '.claude/', '.codex/', 'vendor', 'node_modules', 'build', 'temp', 'tmp', 'logs', 'upload', 'assets/js/design-system/ui/*'],
     },
     {
         rules: {

@@ -9,7 +9,7 @@ import tseslint from 'typescript-eslint';
 // Flat config: ESLint recommended + typescript-eslint + eslint-plugin-astro + eslint-plugin-vue (the Vue islands).
 // Formatting is Prettier's job (`pnpm format`).
 export default defineConfig(
-    globalIgnores(['.astro/', 'dist/', 'node_modules/', 'playwright-report/', 'test-results/']),
+    globalIgnores(['.agents/', '.claude/', '.codex/', '.astro/', 'dist/', 'node_modules/', 'playwright-report/', 'test-results/']),
     js.configs.recommended,
     ...tseslint.configs.recommended,
     ...astro.configs.recommended,

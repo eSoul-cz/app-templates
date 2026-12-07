@@ -1,0 +1,7 @@
+{
+    "include": ["**/*.vue"],
+    "compilerOptions": {
+        "jsx": "preserve",
+        "jsxImportSource": "vue"
+    }
+}

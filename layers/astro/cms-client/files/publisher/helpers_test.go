@@ -157,3 +157,23 @@ func readFile(t *testing.T, path string) string {
 	}
 	return string(data)
 }
+
+func readFileOrEmpty(path string) string {
+	data, _ := os.ReadFile(path)
+	return string(data)
+}
+
+func writeFile(t *testing.T, path, content string) {
+	t.Helper()
+	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func cmsURIs(cms *fakeCMS) []string {
+	uris := []string{}
+	for _, request := range cms.received() {
+		uris = append(uris, request.URI)
+	}
+	return uris
+}

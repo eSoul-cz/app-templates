@@ -174,6 +174,21 @@ server.
 | `PUBLISHER_BUILD_TIMEOUT`            | Default `10m`.                                                                                                                           |
 | `CMS_FASTCGI`, `CMS_SCRIPT_FILENAME` | Default `cms:9000` and `/var/www/public/index.php` (the `laravel-fpm` container).                                                        |
 | `PUBLISHER_BUILD_ON_START`           | `0` skips the build at start (tests only).                                                                                               |
+| `PUBLISHER_INCREMENTAL`              | `1` turns on incremental builds (below). Off by default.                                                                                 |
+| `PUBLISHER_FORCE_INTERVAL`           | With incremental builds: how often a forced build runs. Default `24h`.                                                                   |
+| `PUBLISHER_COMPARE_INTERVAL`         | With incremental builds: how often at most a release is compared with a forced build. Default `168h`.                                    |
+
+**Incremental builds** (ADR-0010, Decision 10) are off by default while Astro's `experimental.incrementalBuild` is experimental. Turn
+them on (`PUBLISHER_INCREMENTAL=1` in the manifest's `env`) for a site whose warm build takes more than about 5 s; small sites gain
+nothing. A page is then copied from the previous build when its cache key (`src/lib/cms/site.ts`: the digest of its export entry and
+a hash of the site, its language's settings and menu, its language links and `hreflang`) and its code are unchanged. A wrong key
+would ship a stale page without an error, so the publisher guards it:
+
+- the build at start (each code deploy) and one build every `PUBLISHER_FORCE_INTERVAL` render everything (`astro build --force`);
+- when idle, at most every `PUBLISHER_COMPARE_INTERVAL`, it builds the content of the live incremental release in full and compares
+  it with that release (`scripts/publish-build.sh --compare`). A difference is logged as an error ("the incremental release differs
+  from a forced build", for an alert in Grafana) and the next build is forced, which repairs the site. A key that changes what a page
+  renders must change `pageKey` too.
 
 Logs are JSON lines on stdout (Loki). Change the publisher with its tests: `cd publisher && go test ./...` (Go 1.27). The
 end-to-end test of the publisher runs in the CI of the templates (`e2e/astro-cms-publish/` of eSoul-cz/app-templates).

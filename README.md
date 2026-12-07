@@ -401,7 +401,8 @@ There are no template version tags: **the `main` HEAD of a variant repository is
    variant's `kind` (stage `Check <variant> + <addon>`); each addon alone, never combinations. Only when **every** check passed it runs
    `bin/templates publish <variant>` for each variant; a failure of an addon stage blocks it like a failure of a variant. Besides the variant
    checks the `Jenkinsfile` runs one test of its own, `E2E astro-cms publish`: `e2e/astro-cms-publish/run.sh` tests the CMS publisher, publishing
-   through the real publisher image of a built `astro-cms-frontend` (Docker on the node; the release script comes from the `deploy` library); it
+   through the real publisher image of a built `astro-cms-frontend` (Docker on the node; the release script comes from the `deploy` library), with
+   full and with incremental builds (`E2E_INCREMENTAL=1`); it
    does not test the `Jenkinsfile` or the variants' pipelines. The variant checks are the step
    `templateVariantChecks` of the shared Jenkins libraries (`pipelines`), which an external
    addon's CI (`templateAddonPipeline`) runs on the variants it declares as well, so a variant is checked the same way wherever it is built. They

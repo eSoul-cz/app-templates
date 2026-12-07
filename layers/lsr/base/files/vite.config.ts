@@ -19,7 +19,10 @@ export default defineConfig({
     },
     plugins: [
         nette({
-            entry: ['assets/js/app.ts', 'assets/css/tailwind.css'],
+            entry: [
+                'assets/js/app.ts',
+                // @esoul-slot vite-entries
+            ],
         }),
         vueDevTools(),
         // @esoul-slot vite-plugins

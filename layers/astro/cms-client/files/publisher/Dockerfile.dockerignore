@@ -1,0 +1,16 @@
+# The publisher image (publisher/Dockerfile) takes the site's source, never a build, a dependency tree of the host or a
+# secret.
+**/node_modules
+.git
+.astro
+dist
+.env
+.env.*
+!.env.example
+e2e
+test-results
+playwright-report
+.pnpm-store
+_reference
+assets
+**/.DS_Store

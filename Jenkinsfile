@@ -1,4 +1,4 @@
-@Library(['testing', 'dockerHelpers', 'pipelines']) _
+@Library(['testing', 'dockerHelpers', 'pipelines', 'deploy']) _
 
 // What is published to eSoul-cz/template-<variant> from `main`, and how it is checked, is declared by the variants themselves: the `ci` key
 // of `variants/<name>.json` (`kind` and what it needs; see the README, "Publishing flow"). The checks are the shared step
@@ -85,6 +85,15 @@ def publishVariants() {
                         runCommandInTest(image: phpImage, command: "php bin/templates build ${name} --out=${checks} --commit=${sourceCommit}".toString())
                         templateVariantChecks(variant + checkImages + [directory: "${checks}/${name}".toString()])
                     }
+                }
+
+                // The publisher of the `astro-cms` set end to end (e2e/astro-cms-publish/run.sh): its image from the built
+                // `astro-cms-frontend`, a CMS behind PHP-FPM, the server's release script (a resource of the `deploy` library)
+                // and NGINX. A failure blocks `Publish variants` like a failing variant check.
+                stage('E2E astro-cms publish') {
+                    runCommandInTest(image: phpImage, command: "php bin/templates build astro-cms-frontend --out=build/e2e --commit=${sourceCommit}".toString())
+                    writeFile(file: 'build/e2e/static-site-release.sh', text: libraryResource('esoul/static-site-release.sh'))
+                    sh 'STATIC_SITE_RELEASE="$WORKSPACE/build/e2e/static-site-release.sh" bash e2e/astro-cms-publish/run.sh build/e2e/astro-cms-frontend'
                 }
 
                 // Each addon of this repository alone (combinations are not checked) on every variant it declares that is published

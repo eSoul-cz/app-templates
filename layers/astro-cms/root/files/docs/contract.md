@@ -140,3 +140,41 @@ The static site has no server, so the forms of the site post to the backend (des
   alternative next to the form render without JavaScript, the form itself needs it.
 - The form's URL is a build argument of the frontend (`PUBLIC_FORM_ENDPOINT`, never read at runtime); the template ships no form component:
   the first project that needs one adds it.
+
+## 7. Publisher API: backend <-> publisher
+
+The publisher of the frontend (`frontend/publisher/`, ADR-0010 of esoul-infrastructure) builds and installs the site when the backend
+publishes. Both talk only over the project network `prj-<project>`: the backend is `cms` (FastCGI, port 9000), each site's publisher is
+`publisher-<site key>` (HTTP, port 8787). Nothing here is reachable from the internet.
+
+**Backend -> publisher** (`CMS_PUBLISHER_URL`, default `http://publisher-{site}:8787`), `Authorization: Bearer <PUBLISHER_TOKEN>` on every
+route except `/healthz`; a wrong or missing token answers `401`.
+
+| Route | Body | Answer |
+| --- | --- | --- |
+| `POST /publishes` | `{"publishId": 42, "trigger": "manual" \| "auto", "pageIds": [1, 7]}`; `publishId` (an integer from 1 to 2147483647) is required, `trigger` and `pageIds` are optional and only logged | `202 {"publishId": 42, "state": "queued"}` once the publish is in the publisher's state file; posting a publish that is queued or running again changes nothing and answers its state; `409 {"message"}` for a finished publish (a new attempt is a new publish, so a late result of the earlier build can never overwrite it); `422 {"message"}` for an invalid body; `503 {"message"}` when the state cannot be saved |
+| `GET /publishes/{id}` | | `200 {"publishId": 42, "state": "queued" \| "running" \| "success" \| "failed", "release": "r20261207204500-abc1234" \| null, "message": "…" \| null}`; `404` when the publisher does not know the publish (the backend marks it failed) |
+| `GET /healthz` | | `200 {"status": "ok"}` |
+
+- One build runs at a time. Publishes that arrive during a build share the next build, and each of them gets that build's result.
+- The publisher keeps the state of its last 200 publishes in a file that survives restarts; a publish cut off by a restart is built
+  again, not reported as failed.
+- A build that takes longer than 10 minutes (`PUBLISHER_BUILD_TIMEOUT`) is killed and reported failed.
+
+**Publisher -> backend**, over FastCGI to `cms:9000` (`SCRIPT_FILENAME /var/www/public/index.php`), with no web server in between:
+
+- The build reads `GET /cms-api/v1/export` with `Authorization: Bearer <CMS_API_TOKEN>` (section 1) through the publisher's gateway, which
+  forwards only reads of `/cms-api/` and serves `/_cms/` (the media checks) from the backend's public media directory, mounted read-only.
+- The result of a publish: `POST /cms-api/v1/publishes/{id}/status` (section 2), `Authorization: Bearer <CMS_CALLBACK_TOKEN>`, body
+  `{"result": "SUCCESS" | "FAILURE", "release": "r…" | null, "contentHash": "sha256:…" | null, "message": "…"}`. `release` and
+  `contentHash` (of the export the build used) are set on success; on failure `message` holds the reason and the end of the build log
+  (at most 1500 characters of it). There is no `buildUrl`.
+- The build at the publisher's start (each code deploy): `POST /cms-api/v1/publishes` with the same token and the same body plus
+  `"trigger": "start"`; the backend records it as a finished publish and answers `201 {"publishId": …}`. A backend without the route
+  answers `404`, and the publisher only logs it.
+- Transport errors, `5xx` and `429` are retried: five attempts with pauses of 1, 4, 9 and 16 s, each attempt waiting at most 2 minutes for
+  an answer. Any other answer ends the report. A report that never arrives is recovered by **Refresh status**, which asks
+  `GET /publishes/{id}`.
+
+Release ids are `r<UTC yyyymmddHHMMSS>-<first 7 hex of the commit of the publisher image>`; the live one is in `/.well-known/release` of
+the site.

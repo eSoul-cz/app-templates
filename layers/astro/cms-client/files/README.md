@@ -19,6 +19,7 @@ file in `contract/`.
   `npm install --global pnpm@<version>`).
 - A committed `pnpm-lock.yaml` (`pnpm install` creates it; the image build runs `pnpm install --frozen-lockfile`).
 - Playwright browsers for the e2e checks: `pnpm exec playwright install chromium`.
+- Go 1.27 only to change the publisher (`publisher/`, "Publisher"); its image build compiles and tests it in Docker.
 
 ## Commands
 
@@ -115,6 +116,54 @@ build stage, no build argument, no token in the image build. Rollback is redeplo
 - Preview URL: _TBD_ (HTTP basic auth in the web server; the password is a Komodo variable, never in the repository).
 - Build agent address (has to be in `CMS_API_ALLOWED_IPS` of the backend): _TBD_.
 - Deliberate deviations from the design: _none yet_.
+
+## Publisher
+
+`publisher/` is the long-running container that publishes the site from the CMS in seconds, without Jenkins (ADR-0010 of
+esoul-infrastructure; the `static-publisher` stack shape on the server). Process 1 is a static Go binary that idles at a few MB
+and spawns the build only when the CMS asks for one:
+
+1. The CMS posts `POST /publishes {"publishId": <id>}` to `http://publisher-<site key>:8787` on the project network (bearer
+   `PUBLISHER_TOKEN`). Publishes that arrive during a build share the next build, so the latest content always wins.
+2. The build is `scripts/publish-build.sh <release id>`: `astro build` from the export (fetched through the publisher's gateway on
+   `127.0.0.1:8788`, which reaches the CMS container over FastCGI at `cms:9000`), `scripts/verify-dist.mjs`, then
+   `static-site-release.sh install` into `/site` (the same release layout as `deployStaticSite`). A failed step leaves `current` as
+   it is; a build over `PUBLISHER_BUILD_TIMEOUT` is killed with all its processes.
+3. The result goes to the CMS: `POST /cms-api/v1/publishes/<id>/status` with the release id and the content hash, or the end of
+   the build log on failure. The CMS's **Refresh status** asks `GET /publishes/<id>`.
+
+The publisher is process 1 of its container, with no init process: it reaps the orphans of builds itself, and it makes itself not
+dumpable, so the build (third-party code, the same user) can read neither its environment nor its memory. The build's own environment
+has neither `PUBLISHER_TOKEN` nor `CMS_CALLBACK_TOKEN`.
+
+At start the publisher builds the current content once and reports it to the CMS (`POST /cms-api/v1/publishes`, trigger `start`):
+this is how a code deploy reaches the site. A publish cut off by a restart is built again after it. The release ids are
+`r<UTC time>-<7 hex of the commit>`, and `/.well-known/release` of the site names the live one. The API is in `docs/contract.md`
+of the monorepo, "Publisher API".
+
+The image is `publisher/Dockerfile`, built from the repository root:
+`docker build -f publisher/Dockerfile --build-arg GIT_COMMIT=$(git rev-parse HEAD) .`. Its first stage runs `go vet` and
+`go test`, so it never holds untested publisher code; the image has the source and `node_modules`, never a built site or a
+secret. The stack provides the rest: `/site` (the release root), a volume at `node_modules/.astro` (the Astro cache and the
+publisher's state), `/usr/local/lib/esoul/static-site-release.sh` and the CMS's public media at `/cms-public`, all from the
+server.
+
+| Variable                             | Meaning                                                                                                                                  |
+| ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `PUBLISHER_TOKEN`                    | The CMS's bearer to the API (`CMS_SITE_<KEY>_PUBLISHER_TOKEN` of the CMS). Required.                                                     |
+| `CMS_API_TOKEN`                      | The export token, read by the build (`CMS_SITE_<KEY>_EXPORT_TOKEN` of the CMS). Required.                                                |
+| `CMS_CALLBACK_TOKEN`                 | The publisher's bearer to the CMS's callbacks (`CMS_SITE_<KEY>_CALLBACK_TOKEN`). Required. Kept from the build, as `PUBLISHER_TOKEN` is. |
+| `SITE_KEY`, `CMS_HOST`               | Set by the stack: the site's key (in every log line) and the host name the CMS sees over FastCGI.                                        |
+| `SITE_URL`, `PUBLIC_NOINDEX`         | As for any build (Configuration).                                                                                                        |
+| `PUBLISHER_BUILD_TIMEOUT`            | Default `10m`.                                                                                                                           |
+| `CMS_FASTCGI`, `CMS_SCRIPT_FILENAME` | Default `cms:9000` and `/var/www/public/index.php` (the `laravel-fpm` container).                                                        |
+| `PUBLISHER_BUILD_ON_START`           | `0` skips the build at start (tests only).                                                                                               |
+
+Logs are JSON lines on stdout (Loki). Change the publisher with its tests: `cd publisher && go test ./...` (Go 1.27). The
+end-to-end test of the publisher runs in the CI of the templates (`e2e/astro-cms-publish/` of eSoul-cz/app-templates).
+
+Until `astroPipeline` builds and deploys this image (its publisher mode), the `Jenkinsfile` still builds the `FROM scratch` image of
+the root `Dockerfile`; a site moves to the publisher with that change.
 
 ## Addons
 

@@ -114,6 +114,29 @@ deletes files that no build of the last 7 days referenced. Rollback is redeployi
   must be readable by nginx.
 - Staging: build the frontend with `PUBLIC_NOINDEX=true` (noindex meta, `Disallow: /`, no sitemap, no `llms.txt` entries) behind HTTP basic auth. Production leaves it unset.
 
+## Publisher and project network
+
+The publish path is moving from Jenkins to a **publisher** next to the backend (ADR-0010 of esoul-infrastructure): a publish goes live
+in seconds, without a pipeline per publish. The frontend ships it (`frontend/publisher/`, its README "Publisher"); the backend chooses it
+with `CMS_BUILD_TRIGGER=publisher` once its template has the trigger.
+
+```text
+backend (laravel-fpm, alias cms) ── POST /publishes {publishId} ──▶ publisher-<site key>:8787 (frontend's publisher container)
+        ▲                                                             │ astro build ◀── GET /cms-api/v1/export over FastCGI (cms:9000)
+        │                                                             │ verify-dist, static-site-release.sh install ──▶ site/current
+        └──── POST /cms-api/v1/publishes/<id>/status over FastCGI ◀───┘
+                          all on the project network prj-<project>; nothing of it is public
+```
+
+- **One site, one publisher.** The publisher is the only container of the frontend's stack (`static-publisher` shape of
+  `server/ansible`), on the project network only, alias `publisher-<site key>`; the backend joins the same network as `cms`. The server's
+  NGINX serves `site/current` of the stack and `/_cms/` from the backend's storage, as before.
+- **A code deploy** pushes a new publisher image; the publisher builds the current content at start and installs it. No image carries a
+  built site any more, so a code deploy never overwrites newer content.
+- **The CMS API leaves the internet.** The publisher reads the export and reports over FastCGI, so the backend's NGINX site refuses
+  `/cms-api/` and `CMS_API_ALLOWED_IPS` stays empty.
+- **The wire contract** is `docs/contract.md`, "Publisher API".
+
 ## Notes
 
 - The content model is deliberately minimal (pages with heading / text / image blocks, one settings record). Extend the

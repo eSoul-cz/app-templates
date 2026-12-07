@@ -50,7 +50,7 @@ if ($method === 'GET' && $path === '/cms-api/v1/export') {
         }
         unset($page);
     }
-    $export['contentHash'] = 'sha256:' . hash('sha256', json_encode([$export['settings'], $export['pages']], JSON_THROW_ON_ERROR));
+    $export['contentHash'] = 'sha256:' . hash('sha256', json_encode([$export['site'], $export['locales'], $export['pages']], JSON_THROW_ON_ERROR));
     respond(200, $export);
 }
 

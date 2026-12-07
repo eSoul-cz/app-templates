@@ -3,7 +3,8 @@
 # `astro-cms-frontend`, a CMS behind real PHP-FPM that speaks the publisher contract (cms/index.php), the release script of
 # the server, a project network and NGINX serving the release root. It publishes through the publisher API and checks what
 # NGINX serves after each step: the build at start, a publish, publishes coalesced during a build, a failed build that
-# leaves the site as it was, and a publisher stopped mid-build that builds the publish again after its restart.
+# leaves the site as it was, and a publisher stopped mid-build that builds the publish again after its restart. The golden
+# export has two languages, so the site is checked in both, with a page that falls back and a 404 page per language.
 #
 # Usage: e2e/astro-cms-publish/run.sh <built astro-cms-frontend directory>
 #   php bin/templates build astro-cms-frontend --out=build/e2e
@@ -92,7 +93,7 @@ start_publisher() {
     # No --init: the publisher is process 1 and reaps the build's orphans itself (publisher/process.go).
     docker run -d --name "$run-publisher" --network "$run" --network-alias publisher-e2e --memory 1g --cpus 2 \
         -e PUBLISHER_TOKEN=$PUBLISHER_TOKEN -e CMS_API_TOKEN=e2e-export-token -e CMS_CALLBACK_TOKEN=e2e-callback-token \
-        -e CMS_HOST=admin.e2e.test -e SITE_KEY=e2e -e SITE_URL=http://www.e2e.test -e PUBLIC_NOINDEX=false \
+        -e CMS_HOST=admin.e2e.test -e SITE_KEY=example -e SITE_URL=http://www.e2e.test -e PUBLIC_NOINDEX=false \
         -v "$run-site:/site" -v "$run-cache:/app/node_modules/.astro" \
         -v "$lib:/usr/local/lib/esoul:ro" -v "$media:/cms-public:ro" "$image" >/dev/null
 }
@@ -154,6 +155,10 @@ start_release=$(field release <<<"$start_report")
 [ "$(live_release)" = "$start_release" ] || fail "NGINX serves $(live_release), not $start_release"
 about_says "About us" || fail "/about/ does not show the golden content"
 page /_cms/43afcbd55d743fb5511a.png >/dev/null || fail "media are not served"
+page /cs/ | grep -q '<html lang="cs"' || fail "/cs/ is not the Czech home page"
+page /cs/thanks/ | grep -q '<link rel="canonical" href="http://www.e2e.test/thanks/"' || fail "/cs/thanks/ does not name its original as canonical"
+missing=$(docker exec "$run-client" curl -sS -o /dev/null -w '%{http_code}' http://web/cs/neexistuje/)
+[ "$missing" = 404 ] && docker exec "$run-client" curl -sS http://web/cs/neexistuje/ | grep -q 'Stránka nenalezena' || fail "/cs/ has no Czech 404 page"
 echo "live: $start_release"
 
 log "2. The API refuses another token and answers its health check without one"

@@ -13,6 +13,7 @@ use App\Application\Contract\Cms\FormRateLimiter;
 use App\Application\Contract\Cms\FormRecipients;
 use App\Application\Contract\Cms\PublicMediaStore;
 use App\Domain\Cms\Blocks\BlockCatalogue;
+use App\Domain\Cms\BuildTriggerKind;
 use App\Domain\Cms\SiteMode;
 use App\Infrastructure\Cms\AdminPathMode;
 use App\Infrastructure\Cms\CacheFormRateLimiter;
@@ -21,6 +22,7 @@ use App\Infrastructure\Cms\ContactFormMailer;
 use App\Infrastructure\Cms\JenkinsClient;
 use App\Infrastructure\Cms\LastResortFile;
 use App\Infrastructure\Cms\PublicMedia;
+use App\Infrastructure\Cms\PublisherClient;
 use App\Infrastructure\Cms\RecaptchaVerifier;
 use App\Infrastructure\Console\Commands\CheckSiteMode;
 use App\Infrastructure\Console\Commands\CreateSite;
@@ -32,6 +34,7 @@ use App\Infrastructure\Http\Middleware\UseFormLocale;
 use App\Infrastructure\Models\Site;
 use Filament\Panel;
 use Illuminate\Console\Scheduling\Schedule;
+use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Routing\Middleware\SubstituteBindings;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
@@ -47,7 +50,11 @@ final class CmsServiceProvider extends ServiceProvider
         // The one catalogue of block types: the page form and the validator are built from it.
         $this->app->singleton(BlockCatalogue::class, BlockCatalogue::standard(...));
         $this->app->singleton(PublicMediaStore::class, PublicMedia::class);
-        $this->app->singleton(BuildTrigger::class, JenkinsClient::class);
+        // CMS_BUILD_TRIGGER: the site's publisher (default) or its Jenkins job; read when a publish first needs it.
+        $this->app->singleton(BuildTrigger::class, static fn (Application $app): BuildTrigger => match (CmsSettings::buildTrigger()) {
+            BuildTriggerKind::Publisher => $app->make(PublisherClient::class),
+            BuildTriggerKind::Jenkins => $app->make(JenkinsClient::class),
+        });
         $this->app->singleton(FormRateLimiter::class, CacheFormRateLimiter::class);
         $this->app->singleton(CaptchaVerifier::class, RecaptchaVerifier::class);
         $this->app->singleton(FormRecipients::class, ConfiguredFormRecipients::class);
@@ -71,8 +78,9 @@ final class CmsServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
-        // An unknown CMS_SITE_MODE stops the application instead of guessing.
+        // An unknown CMS_SITE_MODE or CMS_BUILD_TRIGGER stops the application instead of guessing.
         CmsSettings::siteMode();
+        CmsSettings::buildTrigger();
 
         // The allowlist goes first: it rejects a foreign address before model binding or the token.
         Route::middleware([RestrictToAllowedIps::class, AcceptJson::class, SubstituteBindings::class])

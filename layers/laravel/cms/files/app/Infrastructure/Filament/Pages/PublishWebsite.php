@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace App\Infrastructure\Filament\Pages;
 
+use App\Application\Cms\CmsSettings;
 use App\Application\Dto\Cms\PageChange;
 use App\Application\Dto\Cms\PendingRevision;
 use App\Application\Dto\Cms\PublishOverview;
+use App\Domain\Cms\BuildTriggerKind;
 use App\Domain\Cms\PublishBlocked;
 use App\Domain\Cms\PublishStatus;
 use App\Domain\Cms\RevisionSource;
@@ -114,11 +116,16 @@ final class PublishWebsite extends Page implements HasTable
                 TextColumn::make('user.name')->label('User')->placeholder('—'),
                 TextColumn::make('started_at')->dateTime('Y-m-d H:i'),
                 TextColumn::make('finished_at')->dateTime('Y-m-d H:i')->placeholder('—'),
-                TextColumn::make('jenkins_build_url')
+                TextColumn::make('release')
+                    ->label('Release')
+                    ->placeholder('—')
+                    ->visible(static fn (): bool => CmsSettings::buildTrigger() === BuildTriggerKind::Publisher),
+                TextColumn::make('build_url')
                     ->label('Build')
                     ->formatStateUsing(static fn (): string => 'Jenkins')
-                    ->url(static fn (Publish $record): ?string => $record->jenkins_build_url, shouldOpenInNewTab: true)
-                    ->placeholder('—'),
+                    ->url(static fn (Publish $record): ?string => $record->build_url, shouldOpenInNewTab: true)
+                    ->placeholder('—')
+                    ->visible(static fn (): bool => CmsSettings::buildTrigger() === BuildTriggerKind::Jenkins),
                 TextColumn::make('message')->limit(80)->placeholder('—'),
             ])
             ->filters([
@@ -170,7 +177,7 @@ final class PublishWebsite extends Page implements HasTable
                 ->icon(Heroicon::OutlinedRocketLaunch)
                 ->requiresConfirmation()
                 ->modalHeading('Publish the site?')
-                ->modalDescription('The static site is rebuilt from the saved content and deployed. This takes a few minutes.')
+                ->modalDescription(static fn (): string => 'The static site is rebuilt from the saved content and deployed. This takes ' . CmsSettings::buildTrigger()->duration() . '.')
                 ->schema(static fn (): array => CmsAdmin::sites()->count() > 1 ? [
                     CheckboxList::make('sites')
                         ->label('Sites')

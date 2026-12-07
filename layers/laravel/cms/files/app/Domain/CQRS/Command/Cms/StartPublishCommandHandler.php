@@ -6,6 +6,7 @@ namespace App\Domain\CQRS\Command\Cms;
 
 use App\Application\Cms\SiteSecrets;
 use App\Application\Contract\Cms\BuildTrigger;
+use App\Application\Contract\Cms\CoalescingBuildTrigger;
 use App\Application\Dto\Cms\PublishOutcome;
 use App\Domain\Cms\PublishBlocked;
 use App\Domain\Cms\PublishStatus;
@@ -43,7 +44,8 @@ final readonly class StartPublishCommandHandler implements CommandHandlerInterfa
 
         $site = Site::query()->findOrFail($command->siteId);
 
-        if ($this->publishes->get($site->id) instanceof Publish) {
+        // The publisher takes a publish during a build into the next one; a Jenkins job builds one at a time.
+        if ( ! $this->builds instanceof CoalescingBuildTrigger && $this->publishes->get($site->id) instanceof Publish) {
             throw new PublishBlocked(['A publish of this site is already queued or running.']);
         }
 
@@ -69,7 +71,7 @@ final readonly class StartPublishCommandHandler implements CommandHandlerInterfa
         ]);
 
         try {
-            $publish->update(['jenkins_queue_url' => $this->builds->triggerBuild($site->key, ['CMS_PUBLISH_ID' => (string) $publish->id])]);
+            $publish->update(['build_ref' => $this->builds->triggerBuild($site->key, $publish->id)]);
         } catch (Throwable $exception) {
             report($exception);
 
@@ -80,6 +82,6 @@ final readonly class StartPublishCommandHandler implements CommandHandlerInterfa
             ]);
         }
 
-        return new PublishOutcome($publish->id, $publish->status, $publish->message, $publish->jenkins_queue_url);
+        return new PublishOutcome($publish->id, $publish->status, $publish->message, $publish->build_ref);
     }
 }

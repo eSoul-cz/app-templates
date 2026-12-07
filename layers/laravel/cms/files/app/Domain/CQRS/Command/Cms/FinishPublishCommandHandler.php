@@ -24,17 +24,18 @@ final readonly class FinishPublishCommandHandler implements CommandHandlerInterf
         $publish = Publish::query()->findOrFail($command->publishId);
 
         // A late result of a publish already ended by the timeout or by an admin: the real result is recorded
-        // with a note. Builds do not overlap (Jenkinsfile `disableConcurrentBuilds()`).
+        // with a note.
         $late = $publish->status->isFinished();
 
         $publish->update([
             'status' => $command->success ? PublishStatus::Success : PublishStatus::Failed,
-            'jenkins_build_url' => $command->buildUrl ?? $publish->jenkins_build_url,
+            'build_url' => $command->buildUrl ?? $publish->build_url,
+            'release' => $command->release ?? $publish->release,
             'content_hash' => $command->contentHash ?? $publish->content_hash,
             'message' => $late ? trim('Result arrived after the publish had been ended. ' . $command->message) : $command->message,
             'finished_at' => now(),
         ]);
 
-        return new PublishOutcome($publish->id, $publish->status, $publish->message, $publish->jenkins_queue_url);
+        return new PublishOutcome($publish->id, $publish->status, $publish->message, $publish->build_ref);
     }
 }

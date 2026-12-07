@@ -25,6 +25,7 @@ use Tests\Support\SampleContent;
 use Tests\Support\Sites;
 use Tests\TestCase;
 
+/** Publishing with CMS_BUILD_TRIGGER=jenkins, and what both triggers share (timeouts, results, change tracking). */
 final class PublishTest extends TestCase
 {
     private const string JOB = 'https://jenkins.example.com/job/site';
@@ -34,9 +35,10 @@ final class PublishTest extends TestCase
         parent::setUp();
 
         config([
+            'cms.build_trigger' => 'jenkins',
             'cms.jenkins.user' => 'robot',
             'cms.jenkins.api_token' => 'token',
-            'cms.jenkins.timeout_minutes' => 30,
+            'cms.publish_timeout_minutes' => 30,
         ]);
         Storage::fake(PublicMediaStore::MEDIA_DISK);
     }
@@ -49,7 +51,7 @@ final class PublishTest extends TestCase
         $publish = CommandBus::dispatch(new StartPublishCommand(User::factory()->create(), $site->id));
 
         self::assertSame(PublishStatus::Queued, $publish->status);
-        self::assertSame('https://jenkins.example.com/queue/item/42', $publish->queueUrl);
+        self::assertSame('https://jenkins.example.com/queue/item/42', $publish->buildRef);
         Http::assertSent(fn (Request $request): bool => $request->url() === self::JOB . '/buildWithParameters'
             && $request['CMS_PUBLISH_ID'] === (string) $publish->id
             && $request->hasHeader('Authorization'));
@@ -163,7 +165,7 @@ final class PublishTest extends TestCase
         self::assertSame(PublishStatus::Queued, CommandBus::dispatch(new RefreshPublishCommand($publish->id))->status);
 
         self::assertSame(PublishStatus::Running, CommandBus::dispatch(new RefreshPublishCommand($publish->id))->status);
-        self::assertSame($build, $publish->refresh()->jenkins_build_url);
+        self::assertSame($build, $publish->refresh()->build_url);
 
         self::assertSame(PublishStatus::Success, CommandBus::dispatch(new RefreshPublishCommand($publish->id))->status);
         self::assertNotNull($publish->refresh()->finished_at);
@@ -227,6 +229,6 @@ final class PublishTest extends TestCase
     {
         Sites::env(Sites::KEY, ['JENKINS_JOB_URL' => self::JOB]);
 
-        return Publish::query()->create(['site_id' => Sites::main()->id, 'status' => PublishStatus::Queued, 'started_at' => now(), 'jenkins_queue_url' => $queueUrl]);
+        return Publish::query()->create(['site_id' => Sites::main()->id, 'status' => PublishStatus::Queued, 'started_at' => now(), 'build_ref' => $queueUrl]);
     }
 }

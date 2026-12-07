@@ -99,14 +99,13 @@ final class AdminTest extends TestCase
             ->assertHasFormErrors(['slug']);
     }
 
-    public function test_the_publish_button_triggers_jenkins(): void
+    public function test_the_publish_button_asks_the_publisher_of_the_site(): void
     {
         $site = Sites::main();
         PageFixtures::page('home', 'Home', home: true);
         Sites::tokens();
-        Sites::env(Sites::KEY, ['JENKINS_JOB_URL' => 'https://jenkins.example.com/job/site']);
-        config(['cms.jenkins.user' => 'robot', 'cms.jenkins.api_token' => 'token']);
-        Http::fake(['*' => Http::response('', 201, ['Location' => 'https://jenkins.example.com/queue/item/9/'])]);
+        Sites::env(Sites::KEY, ['PUBLISHER_TOKEN' => 'publisher-secret']);
+        Http::fake(['*' => Http::response(['publishId' => 1, 'state' => 'queued'], 202)]);
 
         Livewire::test(PublishWebsite::class)
             ->callAction('publish')
@@ -115,7 +114,7 @@ final class AdminTest extends TestCase
         $publish = Publish::query()->firstOrFail();
         self::assertSame(PublishStatus::Queued, $publish->status);
         self::assertSame($site->id, $publish->site_id);
-        Http::assertSent(fn (Request $request): bool => str_ends_with($request->url(), '/buildWithParameters'));
+        Http::assertSent(fn (Request $request): bool => $request->url() === 'http://publisher-main:8787/publishes');
     }
 
     public function test_a_site_that_is_not_configured_is_not_published(): void

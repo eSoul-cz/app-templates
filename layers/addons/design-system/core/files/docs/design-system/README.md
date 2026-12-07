@@ -54,7 +54,8 @@ Two kinds of CSS, loaded in different ways:
 - **The global entry** (the table above has its path) holds what every page needs, in this order: the kit's `layers.css` (the layer order `@layer reset, tokens, base, layout, components, utilities;`, then the reset, the base styles, the layout primitives and the utilities),
   the kit's `contract.css`, then this project's `tokens.css`. The first `@layer` statement fixes the order for every chunk that comes after it, so the entry is loaded before any component CSS. Nothing else belongs in it except what the design needs (fonts).
 - **Component CSS** is not in the entry. The kit ships each component's CSS beside the component and the component imports it, so the bundler (Vite in Laravel and LSR, Astro per page) loads a component's CSS only on the pages where the component is used; Inertia's lazy pages load it with the page.
-  A composite's `<style>` block is split by the bundler the same way. Import nothing of it yourself, and write no `@import` of a component's CSS into the entry.
+  A composite's `<style>` block is split by the bundler the same way. Import nothing of it yourself, and write no `@import` of a component's CSS into the entry. Markup written by hand with a kit class (`class="app-button"`) without the component gets no style: use the component.
+  Every kit stylesheet also imports the layer order itself, so the order holds whichever chunk the bundler loads first. A known limit in Astro: a page with a Vue island that imports the kit's Vue barrel also gets the CSS of the kit components that other pages of the site use.
 
 A section with its own page shell (an area with a login-only or admin layout) **may** have an entry of its own. It starts with the same three imports, so the layer order and the tokens are the same, then adds only what the section needs:
 

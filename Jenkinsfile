@@ -102,7 +102,8 @@ def publishVariants() {
                 // (ADR-0005, Decision 8): the variant is built with the addon (`build --addon`) and gets the checks of its `kind`. A failure
                 // here blocks `Publish variants` exactly like a failing variant does. `bin/templates addons --json` lists the addons and
                 // their variants, so a new addon needs no change to this file. The `ci` of an addon (`extraPrepareCommands`: the
-                // compiles it adds to the project's Jenkinsfile) goes to the checks of each of its variants.
+                // compiles it adds to the project's Jenkinsfile) goes to the checks of each of its variants. An addon that is a default of
+                // a variant (`defaultFor`) is part of `Check <variant>` already, so it gets no stage of its own there, unless it has such commands.
                 List<Map> addonChecks = []
                 stage('Addons: list') {
                     String listing = runCommandInTest(image: phpImage, command: 'php bin/templates addons --json', returnStdout: true)
@@ -110,6 +111,10 @@ def publishVariants() {
                         for (def declared : addon.variants) {
                             if (publishable.containsKey(declared.toString())) {
                                 List prepare = addon.ci == null ? [] : addon.ci.extraPrepareCommands.collect { it.toString() }
+                                boolean builtByDefault = addon.defaultFor.collect { it.toString() }.contains(declared.toString())
+                                if (builtByDefault && !prepare) {
+                                    continue
+                                }
                                 addonChecks << [addon: addon.name.toString(), variant: declared.toString(), checks: prepare ? [extraPrepareCommands: prepare] : [:]]
                             }
                         }

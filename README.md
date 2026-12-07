@@ -50,7 +50,9 @@ composer install
 bin/templates list                          # variants and their layers
 bin/templates addons [--json]               # the addons of this repository and the variants each declares (the CI reads --json)
 bin/templates build laravel-inertia         # → build/laravel-inertia/
-bin/templates build --all --out=build       # every variant
+bin/templates build --all --out=build       # every variant, each with its default addons
+bin/templates build laravel-inertia --no-default-addons   # the styling-neutral base (no pages, layouts or CSS entry: not runnable alone)
+bin/templates build laravel-inertia --addon=tailwind-shadcn   # an addon that conflicts with a default replaces it
 bin/templates build laravel-inertia --commit=<sha>    # record another source commit in .esoul/template.json (default: HEAD of this repository)
 bin/templates publish laravel-inertia --dry-run        # build and compare with template-laravel-inertia; `--repo=<url>` targets another repository (see "Publishing flow")
 bin/templates build laravel-inertia --addon=<name|path|url>   # build the variant and apply an addon on top (see "Addons")
@@ -81,7 +83,7 @@ layers/<group>/<name>/   a layer, or layers/<name>/ for top-level ones (e.g. `co
   merge/**/*.json        deep-merged into the same relative path
   append/**              lines appended to the same relative path, skipping lines already present
   delete.txt             globs removed from the target before this layer's files are applied
-variants/<variant>.json  ordered layer list
+variants/<variant>.json  ordered layer list, `defaultAddons` (addons every build applies, see "Addons")
 addons/<name>.json       manifest of an addon (its layers live under layers/addons/<name>/, see "Addons")
 e2e/astro-cms-publish/   end-to-end test of the CMS publisher (run on `main`, see "Publishing flow"; run.sh has its usage)
 build/                   output (gitignored)
@@ -187,9 +189,7 @@ about `composer.json`, `package.json`, `.gitignore`, `.env.example`, ... goes th
 An **addon** is an optional capability a project takes on top of its variant, when it is created or later (Laravel Pulse, a connector,
 Socialite, ...). A variant is a fixed list of layers; an addon is a list of layers per variant that **only add** to the project, so applying
 it to a project that has changed the template's files keeps the project's changes. Design: [ADR-0005](https://github.com/eSoul-cz/esoul-infrastructure/blob/main/docs/adr/0005-template-addons.md).
-The addons of this repository: Laravel Pulse (`addons/pulse.json`, layers `layers/addons/pulse/{core,filament,nginx}`), internationalisation (`addons/i18n.json`, layers
-`layers/addons/i18n/{core,vue}`, for `laravel-inertia`, `laravel-inertia-filament` and `laravel-lunar`) and the design system on the kit `@esoul-cz/ui` (`addons/design-system.json`, layers
-`layers/addons/design-system/{core,vue,lsr,astro,astro-vue}`, for `laravel-inertia`, `laravel-inertia-filament`, `laravel-lunar`, `lsr-inertia`, `astro-static` and `astro-cms-frontend`).
+The addons of this repository: Laravel Pulse (`addons/pulse.json`), internationalisation (`addons/i18n.json`) and the two **styling addons**, of which a project has exactly one: `design-system` (`addons/design-system.json`, the own kit `@esoul-cz/ui`, the default) and `tailwind-shadcn` (`addons/tailwind-shadcn.json`, Tailwind 4 and shadcn-vue, the earlier baseline). Both declare `laravel-inertia`, `laravel-inertia-filament`, `laravel-lunar`, `lsr-inertia`, `astro-static` and `astro-cms-frontend`; the base layers of those variants are styling-neutral (no Tailwind, no pages, layouts, CSS entry or `components.json`), and `astro-ssr` has plain CSS and no choice.
 
 ### Manifest
 
@@ -214,7 +214,9 @@ The addons of this repository: Laravel Pulse (`addons/pulse.json`, layers `layer
   in a variant built with the addon after its prepare commands and before the PHP checks (`laravel` and `lsr` variants): what the addon adds to the
   project's `extraPrepareCommands` in the Jenkinsfile, such as a compile whose output the tests and the JS build read. No double quote, dollar sign or
   backtick.
-- `description` is a string; any other key is an error. Addons do not declare relations to other addons.
+- `conflicts` (optional): names of addons a project cannot have together with this one (the relation holds in both directions). `description` is a string; any other key is an error. Addons declare no other relations.
+
+**Default addons and conflicts.** A variant file may list `defaultAddons` (addons of this repository, each declaring the variant). `build` and `publish` apply them, in that order, before the addons asked for with `--addon`, and record them in `.esoul/template.json` like any other. An addon asked for that conflicts with a default **replaces** it (`--addon=tailwind-shadcn` builds without `design-system`); two asked-for addons that conflict, or two defaults that conflict, are an error; `--no-default-addons` builds the neutral base. `addon:apply` refuses an addon that conflicts with one the project has recorded, before writing anything. The variants that had a styling system default to `design-system`; the published `template-*` repositories are the default build (the Jenkins publisher calls `build <variant>` and `publish <variant>` and needs no change). `merge/.prettierrc` is accepted like a `.json` file.
 
 An **external addon** (private or third-party) is a directory or git repository with `addon.json` (the same schema) and `layers/` at its root. Its
 variant map may name only its own layers (resolved under `<root>/layers/`); the variants must still exist in this repository. A git URL is
@@ -260,7 +262,7 @@ Slots are never placed in `laravel/skeleton` files, which `skeleton:sync` replac
 | `routes` | `routes/web.php` (end of the file) | `// @esoul-slot routes` | `laravel/base` (takes the file over from the skeleton), `laravel/inertia-vue`, `laravel/auth-inertia` |
 | `user-traits` | `app/Infrastructure/Models/User.php` (after `use HasFactory, ...;`) | `// @esoul-slot user-traits` | `laravel/base`, `laravel/auth-inertia`, `laravel/filament`, `laravel/cms`, `laravel/lunar` |
 | `user-interfaces` | `app/Infrastructure/Models/User.php` (first line of the multi-line `implements` list; its last entry is always present) | `// @esoul-slot user-interfaces` | `laravel/base`, `laravel/auth-inertia`, `laravel/filament`, `laravel/cms`, `laravel/lunar` |
-| `user-menu` | `resources/js/components/sign-in/UserMenu.vue` (inside the account menu, before the sign-out button; an inserted line is a menu entry) | `<!-- @esoul-slot user-menu -->` | `laravel/auth-inertia` |
+| `user-menu` | `resources/js/components/sign-in/UserMenu.vue` (before the sign-out entry; the file comes with the styling addon: `tailwind-shadcn` has `<!-- @esoul-slot user-menu -->` and an entry is a `<Link>`, `design-system` has `// @esoul-slot user-menu` in the `entries` list of the script and an entry is `{ id, label, run }`) | see the file | the addon parts `vue-auth` of `tailwind-shadcn` and `design-system` (not `laravel/auth-inertia` any more) |
 | `pipeline-options` | `Jenkinsfile` (last line inside the pipeline call's argument list) | `// @esoul-slot pipeline-options` | `laravel/base`, `laravel/inertia-vue`, `lsr/base`, `astro/static`, `astro/ssr`, `astro/cms-client` |
 | `supervisor-programs` | `docker/production/Dockerfile` (after the Supervisor `COPY` lines) | `# @esoul-slot supervisor-programs` | `laravel/base` |
 | `vite-imports` | `vite.config.ts` (after the last import) | `// @esoul-slot vite-imports` | `laravel/inertia-vue`, `lsr/base` |
@@ -276,6 +278,12 @@ Slots are never placed in `laravel/skeleton` files, which `skeleton:sync` replac
 | `web-middleware` | `bootstrap/app.php` (first entry of the `$middleware->web(append: [...])` list, before `HandleInertiaRequests::class`; in `laravel/base` the list holds only the slot) | `// @esoul-slot web-middleware` | `laravel/base`, `laravel/inertia-vue`, `laravel/auth-inertia` |
 | `php-build` | `docker/production/Dockerfile` (`php_builder` stage, after the `RUN` that generates the Wayfinder/Filament files and the Laravel caches; an addon inserts `RUN ...` lines) | `# @esoul-slot php-build` | `laravel/base` |
 | `php-locations` | `docker/nginx.example` (in the active server, the one of the backend, after the PHP `location`; **not** in the commented path layout) | `# @esoul-slot php-locations` | `astro-cms/root` |
+| `eslint-ignores` | `eslint.config.js` (inside the `ignores` array of the generated-code entry) | `// @esoul-slot eslint-ignores` | `laravel/inertia-vue`, `lsr/base` |
+| `astro-vite-plugins` | `astro.config.mjs` (inside `vite.plugins`) | `// @esoul-slot astro-vite-plugins` | `astro/static`, `astro/cms-client` |
+| `pnpm-allow-builds` | `pnpm-workspace.yaml` (inside `allowBuilds`) | `# @esoul-slot pnpm-allow-builds` | `lsr/base` |
+| `pnpm-audit-ignores` | `pnpm-workspace.yaml` (inside `auditConfig.ignoreGhsas`) | `# @esoul-slot pnpm-audit-ignores` | `lsr/base` |
+| `layout-styles` | `templates/@layout.latte` (in `<head>`; an inserted line is `{asset '...css'}`) | `{* @esoul-slot layout-styles *}` | `lsr/base` |
+| `vite-entries` | `vite.config.ts` (inside the `entry` list of the Nette plugin) | `// @esoul-slot vite-entries` | `lsr/base` |
 | `addons` | `README.md` (the `## Addons` section) | `<!-- @esoul-slot addons -->` | `laravel/base`, `lsr/base`, `astro/static`, `astro/ssr`, `astro/cms-client`, `astro-cms/root` (every layer that ships `files/README.md`) |
 
 Notes on the shapes: the `user-interfaces` list is multi-line because PHP allows no trailing comma in an `implements` list and an empty list is invalid, so addons
@@ -528,17 +536,7 @@ project's; the skill resolves conflicts with them, it does not overwrite them.
   `useLocale()`, the `textCatalog` Vite plugin (`vite-imports`, `vite-plugins`; runtime mode for `--mode development`, compiled otherwise, because the `vite.config.ts` callback only destructures `mode`) and the
   catalog bootstrap in `resources/js/app.ts` (`app-imports`, `app-bootstrap`, `vue-plugins`): the first page's locale is read from the `<script data-page="app">` Inertia embeds, and a wrapped HTTP client
   switches the catalog on a page visit whose answer says another locale, before Inertia renders it. The root view has no slot, so the hreflang links are set by the client (docs/i18n.md has the Blade snippet).
-- Design-system addon (`addons/design-system.json`, ADR-0009, plan `docs/plan/design-system.md` of `esoul-infrastructure`): `core` (every variant) appends the registry line `@esoul-cz:registry=https://npm.pkg.github.com`
-  to `.npmrc` and `minimumReleaseAgeExclude: ['@esoul-cz/*']` to `pnpm-workspace.yaml` (a flow list on one line: YAML cannot be merged, and an appended block list would land under whatever key ends the file), adds
-  `storybook-static/` to `.gitignore`, the guideline layer `package/design-system` and `docs/design-system/` (the how-to with the migration, `tokens.md` and `components.md` skeletons). The token is **not** in `.npmrc`: pnpm 12 ignores a
-  credential with an environment variable in a project `.npmrc` (it warns), so the token is user-level (`~/.npmrc`, `pnpm config set`), and the image builds mount a user-level file as the BuildKit secret `npmrc`
-  (`RUN --mount=type=secret,id=npmrc,target=/root/.npmrc,required=false` on the `pnpm install` lines of the Laravel, LSR and Astro SSR production Dockerfiles; no `# syntax` line is needed, and without the secret the mount is skipped).
-  `vue` (Laravel), `lsr` (`assets/` paths) and `astro` add the kit dependency (`~0.1.0`), Storybook, stylelint (`postcss-html` for `<style>` blocks), the scripts, `.storybook/`, `stylelint.config.mjs`, the token file with the
-  contract's neutral values and the kit's ESLint preset through the slots `eslint-imports` and `eslint-configs`; Laravel and LSR give Storybook a Vite config of its own (the application's one starts Laravel, Wayfinder and Tailwind). `astro-vue`
-  registers `@astrojs/vue` through the slots `astro-imports` and `astro-integrations` (`astro-static` only: `astro-cms-frontend` has the integration). `astro` adds `storybook-static` to the `exclude` of `tsconfig.json` and `astro-vue` the Vue entries `astro/cms-client` already has (`**/*.vue`, `jsx`, `jsxImportSource`). **The limit** (ADR-0005): an addon only adds, so removing Tailwind, shadcn-vue, `components.json`,
-  `cn()` and `@theme` and rewriting the CSS entry are manual steps (`docs/design-system/README.md`, the manifest `steps`; the `esoul-design-system` skill carries them out). Whether the variants switch to the kit by default is open
-  question Q1 of the plan (recommended: after the pilot, with a new ADR). `astro-ssr` is not declared: `storybook-astro` cannot build a project with Astro actions (`storybook-astro` issue 437), and the SSR template has them. The addon
-  cannot be built until the guideline layer `package/design-system` is released (the next minor of `esoul-cz/guidelines`, slice G1, and the constraints of the layers and the builder raised) and the kit is published (K1); the checks of the variants need J1.
+- Styling addons (ADR-0009, amended): the base layers carry no styling system. `design-system` (the default) has the parts `core` (registry line in `.npmrc`, `minimumReleaseAgeExclude`, the guideline layer, `docs/design-system/`), `vue`, `vue-welcome`, `vue-auth`, `lsr`, `astro`, `astro-vue`, `astro-static` and `astro-cms`: the CSS entry (kit layers, contract, `tokens.css`), the token file, Storybook, stylelint, the kit's ESLint preset, and the sample, sign-in and layout files composed from kit components, layout primitives and semantic elements (the composite `AppSkipLink` is the only `<style>`). The token is user-level (pnpm 12 ignores credentials with environment variables in a project `.npmrc`); image builds mount it as the BuildKit secret `npmrc`. `tailwind-shadcn` is exactly the earlier baseline moved into parts (`core`, `vue`, `vue-vite`, `vue-welcome`, `vue-auth`, `lsr`, `astro`, `astro-static`, `astro-cms`): its files are the old files, its Vite, ESLint, Prettier and pnpm lines go in through slots, so a project made from the earlier template already has everything and `addon:apply tailwind-shadcn` only records it (the changelog entry "Styling is an addon" has the migration). A Filament panel theme is a Tailwind build of its own in either case: `inertia-vue`'s Vite config loads the plugin only when `resources/css/filament/*/theme.css` exists and `laravel/filament` installs the packages. `laravel-filament` and `laravel-cms` keep the skeleton's Tailwind (no styling choice, their Vite config is `laravel/base`'s); `astro-ssr` has plain CSS and no default. The neutral base (`--no-default-addons`) has no pages, layouts or CSS entry, so it builds but is not a runnable project and its page tests fail; vitest runs with `passWithNoTests`. The checks of a published variant need the kit (merge blockers: guidelines release G1, kit published, Jenkins npm authentication J1); the `Check <variant> + <addon>` stage of a default addon is skipped because `Check <variant>` builds it.
 - A layer directory is valid even when empty or without `layer.json`; only a missing directory is an "unknown layer". No schema
   validation of `layer.json`.
 - Glob matching is a small own implementation (no braces, no negation). `delete.txt` globs apply to the target relative to `into`.
@@ -596,8 +594,7 @@ project's; the skill resolves conflicts with them, it does not overwrite them.
     remember token; `users.must_change_password` (a user who may only change the password and sign out, until they do; `user:create --must-change-password`);
     `Cache-Control: no-store` for signed-in pages; `users.last_login_at`; `/` redirects to the login or to the `dashboard` page. `users.is_admin` is the same migration file
     as `laravel/filament`'s (`0001_01_01_000003_add_is_admin_to_users_table.php`, byte for byte), so a variant that takes both layers gets one migration, and it is read by the
-    `pulse` and `ai-connector` addons; `must_change_password` and `last_login_at` are `0001_01_01_000004`. The Vue pages use plain Tailwind components in
-    `resources/js/components/sign-in` (the design system of `laravel/inertia-vue` stays empty), Wayfinder routes and actions, and the texts of `lang/<locale>/sign-in.php`
+    `pulse` and `ai-connector` addons; `must_change_password` and `last_login_at` are `0001_01_01_000004`. The Vue pages, layouts and account menu come with the styling addon (`design-system` or `tailwind-shadcn`; the layer keeps their tests), Wayfinder routes and actions, and the texts of `lang/<locale>/sign-in.php`
     (server messages and the `ui` group, which reaches the pages as the shared prop `translations`; `en` and `cs` are shipped, the default locale stays `en`). The layer
     replaces the Welcome page and `WelcomePageTest` (`/` is a redirect), overwrites `User.php`, `bootstrap/providers.php` (adds `SignInServiceProvider`), `bootstrap/app.php`,
     `routes/web.php` and `HandleInertiaRequests` (each keeps its slots and the content of the layer below) and `tests/Feature/ExampleTest.php`. It is **not** in
@@ -618,8 +615,7 @@ project's; the skill resolves conflicts with them, it does not overwrite them.
   - pnpm is pinned to `12.21.0` (`packageManager`); pnpm 12 reads only auth, registry, TLS, proxy and `local-address` settings from
     `.npmrc`, so `ignoreScripts: true` and the Inertia `publicHoistPattern` live in `pnpm-workspace.yaml`. Node 26 ships without corepack:
     the Dockerfiles install pnpm with `npm install --global pnpm@${PNPM_VERSION}`.
-  - Frontend packages follow the reference versions (Vite 8, Vitest 5, ESLint 10, TypeScript 6, Tailwind 4.3); `components.json` uses the
-    `new-york` shadcn-vue style and the `@/design-system/ui` alias, but no shadcn component is added yet.
+  - Frontend packages follow the reference versions (Vite 8, Vitest 5, ESLint 10, TypeScript 6); Tailwind 4.3, `components.json` (`new-york` style) and shadcn-vue are the addon `tailwind-shadcn`.
 - `lsr/base`: assumptions, verification and open questions are in [`layers/lsr/base/README.md`](layers/lsr/base/README.md).
 - Astro layers (`astro/static`, `astro/cms-client`, `astro/ssr`, `astro-cms/root`) and `laravel/cms`: a site with a CMS is three repositories, each created
   from its own template: `laravel-cms` (backend), `astro-cms-frontend` and the thin root `astro-cms` (documentation, the contract, the

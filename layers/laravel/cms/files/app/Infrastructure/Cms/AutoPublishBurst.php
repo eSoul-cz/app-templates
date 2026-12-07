@@ -6,6 +6,8 @@ namespace App\Infrastructure\Cms;
 
 use App\Application\Cms\CmsSettings;
 use Carbon\CarbonImmutable;
+use Closure;
+use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Support\Facades\Cache;
 
 /**
@@ -26,13 +28,15 @@ final class AutoPublishBurst
 
     public static function record(int $siteId, ?int $userId): void
     {
-        $now = CarbonImmutable::now();
-        $burst = self::of($siteId);
-        $continues = $burst !== null && $burst->last->greaterThan($now->subSeconds(CmsSettings::autoPublishDebounceSeconds()));
+        self::locked($siteId, static function () use ($siteId, $userId): void {
+            $now = CarbonImmutable::now();
+            $burst = self::of($siteId);
+            $continues = $burst !== null && $burst->last->greaterThan($now->subSeconds(CmsSettings::autoPublishDebounceSeconds()));
 
-        self::put($siteId, $continues
-            ? new self($burst->first, $now, $userId ?? $burst->userId, $burst->failures)
-            : new self($now, $now, $userId ?? $burst?->userId));
+            self::put($siteId, $continues
+                ? new self($burst->first, $now, $userId ?? $burst->userId, $burst->failures)
+                : new self($now, $now, $userId ?? $burst?->userId));
+        });
     }
 
     public static function of(int $siteId): ?self
@@ -51,12 +55,19 @@ final class AutoPublishBurst
         );
     }
 
-    public static function failedOnce(int $siteId, self $burst): int
+    /**
+     * Counts a failed start on the burst as it is now: a change recorded since `$burst` was read keeps its time and editor.
+     * A burst the cache lost is started again from `$burst`, or from now when the job found none.
+     */
+    public static function failedOnce(int $siteId, ?self $burst): int
     {
-        $failures = $burst->failures + 1;
-        self::put($siteId, new self($burst->first, $burst->last, $burst->userId, $failures));
+        return self::locked($siteId, static function () use ($siteId, $burst): int {
+            $current = self::of($siteId) ?? $burst ?? new self(CarbonImmutable::now(), CarbonImmutable::now(), null);
+            $failures = $current->failures + 1;
+            self::put($siteId, new self($current->first, $current->last, $current->userId, $failures));
 
-        return $failures;
+            return $failures;
+        });
     }
 
     /**
@@ -64,21 +75,27 @@ final class AutoPublishBurst
      * the settling and the longest wait count from this moment, not from the first change of the old one), which the next
      * job publishes.
      */
-    public static function settle(int $siteId, self $burst): void
+    public static function settle(int $siteId, ?self $burst): void
     {
-        $current = self::of($siteId);
-
-        if ($current === null) {
+        if ($burst === null) {
             return;
         }
 
-        if ($current->last->equalTo($burst->last)) {
-            Cache::forget(self::CACHE_KEY . $siteId);
+        self::locked($siteId, static function () use ($siteId, $burst): void {
+            $current = self::of($siteId);
 
-            return;
-        }
+            if ($current === null) {
+                return;
+            }
 
-        self::put($siteId, new self(CarbonImmutable::now(), $current->last, $current->userId));
+            if ($current->last->equalTo($burst->last)) {
+                Cache::forget(self::CACHE_KEY . $siteId);
+
+                return;
+            }
+
+            self::put($siteId, new self(CarbonImmutable::now(), $current->last, $current->userId));
+        });
     }
 
     /** Still settling: the last change is younger than the debounce and the first younger than the longest wait. */
@@ -90,12 +107,34 @@ final class AutoPublishBurst
             && $this->first->greaterThan($now->subSeconds(CmsSettings::autoPublishMaxWaitSeconds()));
     }
 
-    /** Seconds until the burst may have settled, at least 1. */
+    /** Seconds until the burst may have settled or has waited as long as it may, whichever comes first; at least 1. */
     public function secondsToSettle(): int
     {
-        $settles = $this->last->addSeconds(CmsSettings::autoPublishDebounceSeconds());
+        $settles = min(
+            $this->last->addSeconds(CmsSettings::autoPublishDebounceSeconds()),
+            $this->first->addSeconds(CmsSettings::autoPublishMaxWaitSeconds()),
+        );
 
         return max(1, (int) ceil(CarbonImmutable::now()->diffInSeconds($settles, false)));
+    }
+
+    /**
+     * Serializes the reads and writes of one site's burst (a change recorded by a web request, the job counting a failure or
+     * ending the burst), so none overwrites another's. The sections are a few cache calls long; a lock that cannot be had in
+     * time is no reason to lose the change, so the section then runs unlocked.
+     *
+     * @template T
+     *
+     * @param  Closure(): T  $section
+     * @return T
+     */
+    private static function locked(int $siteId, Closure $section): mixed
+    {
+        try {
+            return Cache::lock(self::CACHE_KEY . 'lock.' . $siteId, 10)->block(5, $section);
+        } catch (LockTimeoutException) {
+            return $section();
+        }
     }
 
     private static function put(int $siteId, self $burst): void

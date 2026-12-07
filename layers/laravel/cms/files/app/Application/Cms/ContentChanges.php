@@ -7,6 +7,7 @@ namespace App\Application\Cms;
 use App\Domain\Cms\DeployScheme;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Time of the last content change of each site, kept in the cache. Content reaches a site only through a publish, so
@@ -16,11 +17,16 @@ use Illuminate\Support\Facades\Cache;
  * deploy, cleared cache) is estimated from the latest `updated_at` by the publish overview query.
  *
  * With `DEPLOY_SCHEME=auto` it also announces {@see SitesChanged}: this is the one place every accepted change passes, the
- * admin's and the AI connector's alike, so automatic publishing hooks in here (ADR-0010 Decision 9).
+ * admin's and the AI connector's alike, so automatic publishing hooks in here (ADR-0010 Decision 9). The event is sent after
+ * the surrounding transaction commits (a rolled back change announces nothing), so what hears it, a queued job with a unique
+ * lock included, sees the committed change and never holds a lock for a change that did not happen.
  */
 final class ContentChanges
 {
     private const string CACHE_KEY = 'cms.content_changed_at.';
+
+    /** How many changes were announced in this process; a form compares it before and after a save to know whether the save publishes. */
+    private static int $announced = 0;
 
     public static function touch(int ...$siteIds): void
     {
@@ -33,8 +39,15 @@ final class ContentChanges
 
         if ($siteIds !== [] && CmsSettings::deployScheme() === DeployScheme::Auto) {
             $user = auth()->id();
-            event(new SitesChanged($siteIds, is_int($user) ? $user : null));
+            self::$announced++;
+            DB::afterCommit(static fn () => event(new SitesChanged($siteIds, is_int($user) ? $user : null)));
         }
+    }
+
+    /** @see self::$announced */
+    public static function announced(): int
+    {
+        return self::$announced;
     }
 
     public static function cachedAt(int $siteId): ?CarbonImmutable

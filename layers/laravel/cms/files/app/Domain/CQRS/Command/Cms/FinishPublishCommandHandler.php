@@ -27,13 +27,20 @@ final readonly class FinishPublishCommandHandler implements CommandHandlerInterf
         // A late result of a publish already ended by the timeout or by an admin: the real result is recorded
         // with a note.
         $late = $publish->status->isFinished();
+        $status = $command->success ? PublishStatus::Success : PublishStatus::Failed;
+        $message = $late ? trim('Result arrived after the publish had been ended. ' . $command->message) : $command->message;
+
+        // The publisher repeats a callback it got no answer to: the same result again changes nothing and tells nobody twice.
+        if ($late && $publish->status === $status && in_array((string) $publish->message, [(string) $message, (string) $command->message], true)) {
+            return new PublishOutcome($publish->id, $publish->status, $publish->message, $publish->build_ref);
+        }
 
         $publish->update([
-            'status' => $command->success ? PublishStatus::Success : PublishStatus::Failed,
+            'status' => $status,
             'build_url' => $command->buildUrl ?? $publish->build_url,
             'release' => $command->release ?? $publish->release,
             'content_hash' => $command->contentHash ?? $publish->content_hash,
-            'message' => $late ? trim('Result arrived after the publish had been ended. ' . $command->message) : $command->message,
+            'message' => $message,
             'finished_at' => now(),
         ]);
 

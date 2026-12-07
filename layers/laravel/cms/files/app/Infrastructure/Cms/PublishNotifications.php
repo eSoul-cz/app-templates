@@ -41,7 +41,7 @@ final readonly class PublishNotifications
 
         $this->send(
             Notification::make()->danger()->title("Publishing {$publish->site->name} failed")
-                ->body(trim('The previous version stays live. ' . Str::limit((string) $publish->message, 500))),
+                ->body(trim('The previous version stays live. ' . $this->tail((string) $publish->message))),
             $this->editorAndAdministrators($publish->user),
         );
     }
@@ -63,6 +63,12 @@ final readonly class PublishNotifications
                 ->body(trim('The publisher did not accept the publish after several tries; the previous version stays live. ' . $message)),
             $this->editorAndAdministrators($editor),
         );
+    }
+
+    /** The end of a build's message: the reason of a failure is at the end of its log. */
+    private function tail(string $message, int $length = 500): string
+    {
+        return Str::length($message) > $length ? '…' . Str::substr($message, -$length) : $message;
     }
 
     /** @return Collection<int, User> */

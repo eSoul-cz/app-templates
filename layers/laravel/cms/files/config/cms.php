@@ -101,7 +101,8 @@ return [
 
     /*
      * DEPLOY_SCHEME=auto: a site is published once no change came for `debounce_seconds`, but a change waits at most
-     * `max_wait_seconds` for a burst of changes to settle (App\Infrastructure\Cms\AutoPublishSite).
+     * `max_wait_seconds` for a burst of changes to settle (App\Infrastructure\Cms\AutoPublishSite). A debounce longer than the
+     * longest wait is cut to it: the first wait is the shorter of the two.
      */
     'auto_publish' => [
         'debounce_seconds' => env('CMS_AUTO_PUBLISH_DEBOUNCE', 3),

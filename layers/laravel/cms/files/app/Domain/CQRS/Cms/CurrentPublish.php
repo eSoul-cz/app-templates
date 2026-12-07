@@ -35,10 +35,17 @@ final readonly class CurrentPublish
             ->first();
     }
 
-    /** The publish that is live: the last successful one by when it finished (a start build is recorded after it ran). */
+    /**
+     * The publish that is live: the successful one with the newest release. The publisher names releases `rYYYYMMDDTHHMMSSZ-<sha>`,
+     * so they sort by deploy time, while the callbacks of different builds (and their retries) can arrive in any order; a publish
+     * without a release (a build service that names none) goes by when its result arrived, then by id.
+     */
     public function lastSuccessful(int $siteId): ?Publish
     {
-        return Publish::query()->where('site_id', $siteId)->where('status', PublishStatus::Success)->latest('finished_at')->latest('id')->first();
+        $successful = Publish::query()->where('site_id', $siteId)->where('status', PublishStatus::Success);
+
+        return (clone $successful)->whereNotNull('release')->orderByDesc('release')->orderByDesc('finished_at')->orderByDesc('id')->first()
+            ?? $successful->orderByDesc('finished_at')->orderByDesc('id')->first();
     }
 
     /** The content hash the site has or is about to have: that of the newest publish in progress, else of the last successful one. */

@@ -46,14 +46,14 @@ asks the publisher of a site to build it, and each site's build reads its conten
 - **Automatic publishing (ADR-0010 Decision 9):** `DEPLOY_SCHEME=auto` (the default of new projects) publishes every accepted change: a saved,
   created, deleted or restored page, an approved or restored revision, a change of a page's sites, order or menu flag, site settings and shared
   blocks, from the admin and the AI connector alike (`ContentChanges::touch()` announces `SitesChanged`). `AutoPublishSite`, one queued job per
-  site, waits until no change came for `CMS_AUTO_PUBLISH_DEBOUNCE` seconds (3) but at most `CMS_AUTO_PUBLISH_MAX_WAIT` (30) after the first,
+  site, waits until no change came for `CMS_AUTO_PUBLISH_DEBOUNCE` seconds (3) but at most `CMS_AUTO_PUBLISH_MAX_WAIT` (30) after the first (a debounce longer than that is cut to it),
   then publishes with the trigger `auto` and the last editor as the user, unless the site already has that content or a build in progress is taking it (export hash). Debouncing needs a real queue (`database`, `redis`): the `sync` connection ignores delays, so there every change publishes at once and an unreachable publisher is reported at once, without retries. Drafts and
   pending proposals change nothing the export shows. Content with export problems is not published and the editor gets a notification; an
   unreachable publisher is tried again after 10 s, 60 s and 5 min, then the editor and the administrators are told. The editor sees
   "Saved. Publishing…", then a database notification "live" or "failed" when the build reports. The Publish page shows each site live,
   publishing or failed, the history shows the trigger (`auto`, `manual`, `start`: the build at a publisher's start, `POST /cms-api/v1/publishes`),
   and administrators get **Rebuild now**. `DEPLOY_SCHEME=manual` keeps the Publish button. `auto` needs the publisher: with
-  `CMS_BUILD_TRIGGER=jenkins` the application refuses to start. The queue worker polls every second.
+  `CMS_BUILD_TRIGGER=jenkins` the application refuses to start. The queue worker polls every second. The pending changes live in the cache: when it loses them, the job compares the export with what the site has and publishes the difference. "Saved. Publishing…" shows only when the save changed what a site shows.
 - **Contract v2:** the export of a site holds `site`, its `locales` with their settings, and its published pages of every language. A language
   without a translation of a published default-language page gets a fallback entry with the default page's content (`fallback: {contentLocale,
   originalPath}`), unless the page is not offered in other languages.

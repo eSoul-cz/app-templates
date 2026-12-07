@@ -34,6 +34,9 @@ use Illuminate\Support\Facades\Cache;
  * - otherwise it starts a publish with the trigger `auto` and the last editor as its user. When the publisher cannot be
  *   reached it tries again after 10 s, 60 s and 5 min, then the editor and the administrators are told.
  *
+ * Without a burst (the cache lost it, or another copy of the job ended it) the export still decides: content that differs from
+ * what the site has or is about to have is published, for no editor in particular.
+ *
  * Uniqueness holds only until a job starts processing, and a job that waits releases itself, so several copies of the job of
  * one site can exist, and several workers can run them at once. Therefore the burst, not the job, is the truth: every copy
  * reads it, and the step from the export to the end of the burst runs under a lock of the site (a copy that cannot get it
@@ -92,20 +95,17 @@ final class AutoPublishSite implements ShouldBeUniqueUntilProcessing, ShouldQueu
 
     private function publishBurst(CurrentPublish $publishes, PublishNotifications $notifications, bool $sync): void
     {
+        // The cache may have lost the burst (a restart, an eviction): then the export decides, as if the burst had settled.
         $burst = AutoPublishBurst::of($this->siteId);
 
-        if ($burst === null) {
-            return;
-        }
-
-        if ( ! $sync && $burst->failures === 0 && $burst->settling()) {
+        if ($burst !== null && ! $sync && $burst->failures === 0 && $burst->settling()) {
             $this->release($burst->secondsToSettle());
 
             return;
         }
 
         $site = Site::query()->find($this->siteId);
-        $user = $burst->userId === null ? null : User::query()->find($burst->userId);
+        $user = $burst?->userId === null ? null : User::query()->find($burst->userId);
 
         if ( ! $site instanceof Site) {
             AutoPublishBurst::settle($this->siteId, $burst);

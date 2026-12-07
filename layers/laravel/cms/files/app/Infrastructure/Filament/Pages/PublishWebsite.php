@@ -14,6 +14,7 @@ use App\Domain\Cms\PublishBlocked;
 use App\Domain\Cms\PublishStatus;
 use App\Domain\Cms\PublishTrigger;
 use App\Domain\Cms\RevisionSource;
+use App\Domain\CQRS\Cms\CurrentPublish;
 use App\Domain\CQRS\Command\Cms\MarkPublishFailedCommand;
 use App\Domain\CQRS\Command\Cms\RefreshPublishCommand;
 use App\Domain\CQRS\Command\Cms\StartPublishCommand;
@@ -344,7 +345,7 @@ final class PublishWebsite extends Page implements HasTable
             return Text::make('Failed: ' . Str::limit((string) $latest->message, 500) . ' The previous version stays live.')->weight('bold')->color('danger');
         }
 
-        $live = Publish::query()->where('site_id', $overview->siteId)->where('status', PublishStatus::Success)->latest('finished_at')->latest('id')->first();
+        $live = app(CurrentPublish::class)->lastSuccessful($overview->siteId);
 
         return $live === null
             ? Text::make('Not published yet.')->weight('bold')

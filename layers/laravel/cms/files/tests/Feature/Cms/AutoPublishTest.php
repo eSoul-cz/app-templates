@@ -17,15 +17,22 @@ use App\Infrastructure\Cms\AutoPublishSite;
 use App\Infrastructure\Cms\PublishNotifications;
 use App\Infrastructure\Filament\Pages\PublishWebsite;
 use App\Infrastructure\Filament\Resources\Pages\Pages\EditPage;
+use App\Infrastructure\Filament\Resources\SharedBlocks\Pages\CreateSharedBlock;
+use App\Infrastructure\Filament\Resources\SharedBlocks\Pages\EditSharedBlock;
+use App\Infrastructure\Filament\Resources\SiteSettings\Pages\EditSiteSetting;
 use App\Infrastructure\Models\Page;
 use App\Infrastructure\Models\Publish;
+use App\Infrastructure\Models\SharedBlock;
 use App\Infrastructure\Models\Site;
+use App\Infrastructure\Models\SiteSetting;
 use App\Infrastructure\Models\User;
+use DateTimeInterface;
 use Esoul\LaravelCqrs\Facades\CommandBus;
 use Esoul\LaravelCqrs\Facades\QueryBus;
 use Illuminate\Http\Client\Request;
 use Illuminate\Queue\Jobs\SyncJob;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
@@ -93,7 +100,8 @@ final class AutoPublishTest extends TestCase
 
         $job = new AutoPublishSite($this->site->id)->withFakeQueueInteractions();
         $this->runJob($job);
-        $job->assertReleased(3);
+        // The debounce would wait 3 s more, but the longest wait ends in 2 s.
+        $job->assertReleased(2);
         self::assertSame(0, Publish::query()->count());
 
         // 30 s after the first edit it publishes, although the edits go on.
@@ -249,6 +257,198 @@ final class AutoPublishTest extends TestCase
 
         Http::assertSentCount(1);
         self::assertSame(1, Publish::query()->count());
+    }
+
+    public function test_a_rolled_back_change_queues_nothing_and_a_committed_one_queues_after_the_commit(): void
+    {
+        Queue::fake([AutoPublishSite::class]);
+
+        try {
+            DB::transaction(function (): void {
+                $this->edit('Rolled back');
+
+                // Nothing is announced, recorded or queued while the change can still be rolled back.
+                Queue::assertNothingPushed();
+                self::assertNull(AutoPublishBurst::of($this->site->id));
+
+                throw new LogicException('Roll back.');
+            });
+        } catch (LogicException) {
+        }
+
+        Queue::assertNothingPushed();
+        self::assertNull(AutoPublishBurst::of($this->site->id));
+
+        DB::transaction(function (): void {
+            $this->edit('Committed');
+            Queue::assertNothingPushed();
+        });
+
+        Queue::assertPushed(AutoPublishSite::class, 1);
+        self::assertNotNull(AutoPublishBurst::of($this->site->id));
+    }
+
+    public function test_a_debounce_longer_than_the_longest_wait_delays_the_job_by_the_longest_wait(): void
+    {
+        Queue::fake([AutoPublishSite::class]);
+        config(['cms.auto_publish.debounce_seconds' => 60, 'cms.auto_publish.max_wait_seconds' => 20]);
+
+        $this->edit('About us, edited');
+
+        Queue::assertPushed(AutoPublishSite::class, fn (AutoPublishSite $job): bool => $job->delay instanceof DateTimeInterface && now()->diffInSeconds($job->delay) === 20.0);
+    }
+
+    public function test_the_wait_for_a_burst_never_goes_past_the_longest_wait(): void
+    {
+        Queue::fake([AutoPublishSite::class]);
+        config(['cms.auto_publish.debounce_seconds' => 10, 'cms.auto_publish.max_wait_seconds' => 12]);
+        $this->edit('Edit 0');
+        $this->travel(5)->seconds();
+        $this->edit('Edit 1');
+
+        // The debounce would wait 10 s more, the longest wait ends 7 s from now.
+        $burst = AutoPublishBurst::of($this->site->id);
+        self::assertNotNull($burst);
+        self::assertSame(7, $burst->secondsToSettle());
+    }
+
+    public function test_a_failed_start_counts_on_the_burst_as_it_is_now_and_loses_no_newer_change(): void
+    {
+        Queue::fake([AutoPublishSite::class]);
+        $this->edit('Edit 0');
+        $read = AutoPublishBurst::of($this->site->id);
+        self::assertNotNull($read);
+        $other = User::factory()->create();
+        $this->travel(1)->seconds();
+        $this->actingAs($other);
+        $this->edit('Edit 1');
+        $changedAt = now();
+
+        // The job read the burst before the second edit; its failure must not write that snapshot back.
+        foreach ([1, 2, 3, 4] as $count) {
+            self::assertSame($count, AutoPublishBurst::failedOnce($this->site->id, $read));
+        }
+        AutoPublishBurst::settle($this->site->id, $read);
+
+        $burst = AutoPublishBurst::of($this->site->id);
+        self::assertNotNull($burst);
+        self::assertTrue($burst->last->equalTo($changedAt));
+        self::assertSame($other->id, $burst->userId);
+    }
+
+    public function test_without_a_burst_the_job_publishes_content_the_site_does_not_have(): void
+    {
+        Queue::fake([AutoPublishSite::class]);
+        Cache::flush();
+        Http::fake([self::PUBLISHER => Http::response(['state' => 'queued'], 202)]);
+
+        $this->runJob(new AutoPublishSite($this->site->id)->withFakeQueueInteractions());
+
+        $publish = Publish::query()->sole();
+        self::assertSame([PublishTrigger::Auto, null, PublishStatus::Queued], [$publish->trigger, $publish->user_id, $publish->status]);
+
+        // The content is on its way now: another job without a burst has nothing to do.
+        $this->runJob(new AutoPublishSite($this->site->id)->withFakeQueueInteractions());
+
+        self::assertSame(1, Publish::query()->count());
+    }
+
+    public function test_without_a_burst_an_unreachable_publisher_is_tried_again(): void
+    {
+        Queue::fake([AutoPublishSite::class]);
+        Cache::flush();
+        Http::fake([self::PUBLISHER => Http::failedConnection()]);
+
+        $job = new AutoPublishSite($this->site->id)->withFakeQueueInteractions();
+        $this->runJob($job);
+
+        $job->assertReleased(AutoPublishSite::BACKOFF[0]);
+        self::assertSame(1, AutoPublishBurst::of($this->site->id)?->failures);
+    }
+
+    public function test_the_same_callback_twice_notifies_once(): void
+    {
+        $publish = Publish::query()->create(['site_id' => $this->site->id, 'user_id' => $this->editor->id, 'status' => PublishStatus::Running, 'trigger' => PublishTrigger::Auto, 'started_at' => now()]);
+
+        foreach ([1, 2] as $try) {
+            $this->withToken(Sites::CALLBACK_TOKEN)->postJson("/cms-api/v1/publishes/{$publish->id}/status", ['result' => 'SUCCESS', 'release' => 'r20261207T120000Z-abc1234'])->assertOk();
+        }
+
+        self::assertSame(['Example Site is live'], $this->editor->notifications()->get()->map(static fn ($notification): mixed => $notification->data['title'] ?? null)->all());
+
+        // A different result for the same publish is news again.
+        $this->withToken(Sites::CALLBACK_TOKEN)->postJson("/cms-api/v1/publishes/{$publish->id}/status", ['result' => 'FAILURE', 'message' => 'astro build failed'])->assertOk();
+
+        self::assertSame(2, $this->editor->notifications()->count());
+    }
+
+    public function test_a_failure_notification_keeps_the_end_of_the_build_message(): void
+    {
+        $publish = Publish::query()->create(['site_id' => $this->site->id, 'user_id' => $this->editor->id, 'status' => PublishStatus::Running, 'trigger' => PublishTrigger::Auto, 'started_at' => now()]);
+
+        $this->withToken(Sites::CALLBACK_TOKEN)->postJson("/cms-api/v1/publishes/{$publish->id}/status", ['result' => 'FAILURE', 'message' => 'FIRST-LINE ' . str_repeat('x', 800) . ' REAL-ERROR'])->assertOk();
+
+        $body = (string) ($this->editor->notifications()->sole()->data['body'] ?? '');
+        self::assertStringContainsString('REAL-ERROR', $body);
+        self::assertStringNotContainsString('FIRST-LINE', $body);
+    }
+
+    public function test_the_live_release_is_the_newest_release_not_the_last_callback(): void
+    {
+        // The callbacks of two builds arrived in the reverse order.
+        $newer = Publish::query()->create(['site_id' => $this->site->id, 'status' => PublishStatus::Success, 'trigger' => PublishTrigger::Auto, 'release' => 'r20261207T130000Z-bbbbbbb', 'started_at' => now(), 'finished_at' => now()]);
+        Publish::query()->create(['site_id' => $this->site->id, 'status' => PublishStatus::Success, 'trigger' => PublishTrigger::Auto, 'release' => 'r20261207T120000Z-aaaaaaa', 'started_at' => now(), 'finished_at' => now()->addSeconds(5)]);
+
+        self::assertSame($newer->id, app(CurrentPublish::class)->lastSuccessful($this->site->id)?->id);
+
+        Livewire::test(PublishWebsite::class)->assertSee('release r20261207T130000Z-bbbbbbb')->assertDontSee('release r20261207T120000Z-aaaaaaa');
+    }
+
+    public function test_taking_a_page_offline_says_it_is_publishing(): void
+    {
+        Queue::fake([AutoPublishSite::class]);
+        $page = Page::query()->where('slug', 'about')->sole();
+
+        Livewire::test(EditPage::class, ['record' => $page->getRouteKey()])
+            ->fillForm(['is_published' => false])
+            ->call('save')
+            ->assertNotified('Saved. Publishing…');
+
+        // Saved again as a draft: nothing a site shows changes.
+        Livewire::test(EditPage::class, ['record' => $page->getRouteKey()])
+            ->fillForm(['title' => 'About us, a draft'])
+            ->call('save')
+            ->assertNotified('Saved');
+    }
+
+    public function test_a_shared_block_says_it_is_publishing_only_when_published_pages_use_it(): void
+    {
+        Queue::fake([AutoPublishSite::class]);
+        $used = SharedBlock::query()->where('translation_key', SampleContent::CONTACT_STRIP)->where('locale', 'en')->sole();
+        $unused = SharedBlock::query()->create(['locale' => 'en', 'name' => 'Unused', 'blocks' => [['type' => 'text', 'data' => ['body' => 'Nobody shows this.']]]]);
+
+        Livewire::test(EditSharedBlock::class, ['record' => $used->getRouteKey()])->fillForm(['name' => 'Contact strip, edited'])->call('save')->assertNotified('Saved. Publishing…');
+        Livewire::test(EditSharedBlock::class, ['record' => $unused->getRouteKey()])->fillForm(['name' => 'Unused, edited'])->call('save')->assertNotified('Saved');
+        Livewire::test(CreateSharedBlock::class)
+            ->fillForm(['name' => 'Another', 'blocks' => [['type' => 'text', 'data' => ['body' => 'Not on a page yet.']]]])
+            ->call('create')
+            ->assertNotified('Created');
+    }
+
+    public function test_site_settings_say_it_is_publishing_only_when_an_exported_field_changed(): void
+    {
+        Queue::fake([AutoPublishSite::class]);
+        $settings = SiteSetting::query()->where('site_id', $this->site->id)->where('locale', 'en')->sole();
+
+        Livewire::test(EditSiteSetting::class, ['record' => $settings->getRouteKey()])
+            ->fillForm(['form_recipients' => 'forms@example.com'])
+            ->call('save')
+            ->assertNotified('Saved');
+
+        Livewire::test(EditSiteSetting::class, ['record' => $settings->getRouteKey()])
+            ->fillForm(['footer_text' => 'Example Site s.r.o., since 2026'])
+            ->call('save')
+            ->assertNotified('Saved. Publishing…');
     }
 
     public function test_content_with_export_problems_is_not_published_and_the_editor_is_told(): void

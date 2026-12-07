@@ -20,16 +20,28 @@ use Illuminate\Contracts\Queue\ShouldBeUniqueUntilProcessing;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
+use Illuminate\Queue\Jobs\SyncJob;
+use Illuminate\Support\Facades\Cache;
 
 /**
- * Publishes a site after a burst of content changes, with `DEPLOY_SCHEME=auto` (ADR-0010 Decision 9). One job per site is
- * queued at a time; it waits while the burst goes on (the last change younger than CMS_AUTO_PUBLISH_DEBOUNCE, the first
- * younger than CMS_AUTO_PUBLISH_MAX_WAIT), then:
+ * Publishes a site after a burst of content changes, with `DEPLOY_SCHEME=auto` (ADR-0010 Decision 9). Every change queues a
+ * job, delayed by the debounce; the job waits while the burst goes on (the last change younger than
+ * CMS_AUTO_PUBLISH_DEBOUNCE, the first younger than CMS_AUTO_PUBLISH_MAX_WAIT), then:
  *
  * - content with export problems is not published: the editor is told why, the site stays on its last release;
- * - content with the hash of the last successful publish is not published again;
+ * - content the site already has, or is about to have (the hash of the newest publish in progress, else of the last
+ *   successful one), is not published again;
  * - otherwise it starts a publish with the trigger `auto` and the last editor as its user. When the publisher cannot be
  *   reached it tries again after 10 s, 60 s and 5 min, then the editor and the administrators are told.
+ *
+ * Uniqueness holds only until a job starts processing, and a job that waits releases itself, so several copies of the job of
+ * one site can exist, and several workers can run them at once. Therefore the burst, not the job, is the truth: every copy
+ * reads it, and the step from the export to the end of the burst runs under a lock of the site (a copy that cannot get it
+ * releases itself for a second and looks again). The copy that settles the burst ends it; the others find it gone, or a
+ * newer burst they wait for. A change is never lost: the burst ends only if no change came after it was read.
+ *
+ * The `sync` queue connection neither delays nor re-queues: a job running on it publishes at once, and a publisher that
+ * cannot be reached is reported at once. Waiting for a burst to settle needs a real queue.
  */
 final class AutoPublishSite implements ShouldBeUniqueUntilProcessing, ShouldQueue
 {
@@ -37,6 +49,9 @@ final class AutoPublishSite implements ShouldBeUniqueUntilProcessing, ShouldQueu
 
     /** The waits before the next tries to start a publish the publisher did not accept. */
     public const array BACKOFF = [10, 60, 300];
+
+    /** Longer than the export and the call to the publisher; a crashed worker frees the site after it. */
+    private const int LOCK_SECONDS = 120;
 
     public function __construct(public readonly int $siteId) {}
 
@@ -53,13 +68,37 @@ final class AutoPublishSite implements ShouldBeUniqueUntilProcessing, ShouldQueu
 
     public function handle(CurrentPublish $publishes, PublishNotifications $notifications): void
     {
+        // One process runs a sync job: nothing to lock, and releasing it queues nothing.
+        if ($this->job instanceof SyncJob) {
+            $this->publishBurst($publishes, $notifications, true);
+
+            return;
+        }
+
+        $lock = Cache::lock("cms.auto_publish.run.{$this->siteId}", self::LOCK_SECONDS);
+
+        if ( ! $lock->get()) {
+            $this->release(1);
+
+            return;
+        }
+
+        try {
+            $this->publishBurst($publishes, $notifications, false);
+        } finally {
+            $lock->release();
+        }
+    }
+
+    private function publishBurst(CurrentPublish $publishes, PublishNotifications $notifications, bool $sync): void
+    {
         $burst = AutoPublishBurst::of($this->siteId);
 
         if ($burst === null) {
             return;
         }
 
-        if ($burst->failures === 0 && $burst->settling()) {
+        if ( ! $sync && $burst->failures === 0 && $burst->settling()) {
             $this->release($burst->secondsToSettle());
 
             return;
@@ -83,7 +122,7 @@ final class AutoPublishSite implements ShouldBeUniqueUntilProcessing, ShouldQueu
             return;
         }
 
-        if ($publishes->lastSuccessful($site->id)?->content_hash === ($export->payload['contentHash'] ?? null)) {
+        if ($publishes->newestHash($site->id) === ($export->payload['contentHash'] ?? null)) {
             AutoPublishBurst::settle($site->id, $burst);
 
             return;
@@ -106,7 +145,7 @@ final class AutoPublishSite implements ShouldBeUniqueUntilProcessing, ShouldQueu
 
         $failures = AutoPublishBurst::failedOnce($site->id, $burst);
 
-        if ($failures <= count(self::BACKOFF)) {
+        if ( ! $sync && $failures <= count(self::BACKOFF)) {
             $this->release(self::BACKOFF[$failures - 1]);
 
             return;

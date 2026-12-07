@@ -35,8 +35,15 @@ final readonly class CurrentPublish
             ->first();
     }
 
+    /** The publish that is live: the last successful one by when it finished (a start build is recorded after it ran). */
     public function lastSuccessful(int $siteId): ?Publish
     {
-        return Publish::query()->where('site_id', $siteId)->where('status', PublishStatus::Success)->latest('started_at')->latest('id')->first();
+        return Publish::query()->where('site_id', $siteId)->where('status', PublishStatus::Success)->latest('finished_at')->latest('id')->first();
+    }
+
+    /** The content hash the site has or is about to have: that of the newest publish in progress, else of the last successful one. */
+    public function newestHash(int $siteId): ?string
+    {
+        return ($this->get($siteId) ?? $this->lastSuccessful($siteId))?->content_hash;
     }
 }

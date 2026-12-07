@@ -24,6 +24,8 @@ use App\Infrastructure\Models\User;
 use Esoul\LaravelCqrs\Facades\CommandBus;
 use Esoul\LaravelCqrs\Facades\QueryBus;
 use Illuminate\Http\Client\Request;
+use Illuminate\Queue\Jobs\SyncJob;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
@@ -135,6 +137,120 @@ final class AutoPublishTest extends TestCase
         self::assertSame(1, Publish::query()->count());
     }
 
+    public function test_content_reverted_during_a_running_build_is_published_again(): void
+    {
+        Queue::fake([AutoPublishSite::class]);
+        $this->edit('About us, edited');
+        $hash = QueryBus::execute(new ExportContentQuery($this->site->id))->payload['contentHash'];
+        // The live content is what the page shows now again, while a build of other content (the edit that was reverted) runs.
+        Publish::query()->create(['site_id' => $this->site->id, 'status' => PublishStatus::Success, 'content_hash' => $hash, 'started_at' => now()->subMinute(), 'finished_at' => now()->subMinute()]);
+        Publish::query()->create(['site_id' => $this->site->id, 'status' => PublishStatus::Running, 'trigger' => PublishTrigger::Auto, 'content_hash' => 'sha256:reverted-edit', 'started_at' => now()]);
+        $this->travel(4)->seconds();
+        Http::fake([self::PUBLISHER => Http::response(['state' => 'queued'], 202)]);
+
+        $this->runJob(new AutoPublishSite($this->site->id)->withFakeQueueInteractions());
+
+        Http::assertSentCount(1);
+        self::assertSame(1, Publish::query()->where('status', PublishStatus::Queued)->where('content_hash', $hash)->count());
+    }
+
+    public function test_content_a_running_build_is_already_taking_is_not_published_again(): void
+    {
+        Queue::fake([AutoPublishSite::class]);
+        $this->edit('About us, edited');
+        $hash = QueryBus::execute(new ExportContentQuery($this->site->id))->payload['contentHash'];
+        Publish::query()->create(['site_id' => $this->site->id, 'status' => PublishStatus::Running, 'trigger' => PublishTrigger::Auto, 'content_hash' => $hash, 'started_at' => now()]);
+        $this->travel(4)->seconds();
+        Http::fake();
+
+        $this->runJob(new AutoPublishSite($this->site->id)->withFakeQueueInteractions());
+
+        Http::assertNothingSent();
+        self::assertNull(AutoPublishBurst::of($this->site->id));
+    }
+
+    public function test_the_live_publish_is_the_one_that_finished_last_not_the_one_that_started_last(): void
+    {
+        // A build started first and finished last; the publisher's start build was recorded in between, as it ran before.
+        $auto = Publish::query()->create(['site_id' => $this->site->id, 'status' => PublishStatus::Success, 'trigger' => PublishTrigger::Auto, 'content_hash' => 'sha256:auto', 'started_at' => now(), 'finished_at' => now()->addSeconds(30)]);
+        Publish::query()->create(['site_id' => $this->site->id, 'status' => PublishStatus::Success, 'trigger' => PublishTrigger::Start, 'content_hash' => 'sha256:start', 'started_at' => now()->addSeconds(10), 'finished_at' => now()->addSeconds(10)]);
+
+        self::assertSame($auto->id, app(CurrentPublish::class)->lastSuccessful($this->site->id)?->id);
+        self::assertSame('sha256:auto', app(CurrentPublish::class)->newestHash($this->site->id));
+    }
+
+    public function test_a_change_during_the_job_starts_a_new_burst_from_now(): void
+    {
+        Queue::fake([AutoPublishSite::class]);
+        $this->edit('Edit 0');
+        $read = AutoPublishBurst::of($this->site->id);
+        self::assertNotNull($read);
+        $this->travel(29)->seconds();
+        $this->edit('Edit 1');
+        $changedAt = now();
+        $this->travel(2)->seconds();
+
+        AutoPublishBurst::settle($this->site->id, $read);
+
+        $burst = AutoPublishBurst::of($this->site->id);
+        self::assertNotNull($burst);
+        self::assertTrue($burst->last->equalTo($changedAt));
+        self::assertTrue($burst->first->equalTo(now()));
+        // The longest wait of the first burst is over, but the new burst waits for its debounce again.
+        self::assertTrue($burst->settling());
+    }
+
+    public function test_the_sync_queue_publishes_at_once_and_reports_an_unreachable_publisher_at_once(): void
+    {
+        Queue::fake([AutoPublishSite::class]);
+        $this->edit('About us, edited');
+        Http::fake([self::PUBLISHER => Http::response(['state' => 'queued'], 202)]);
+
+        // No time passed: the burst is still settling, but a sync job cannot wait.
+        $job = $this->syncJob();
+        $this->runJob($job);
+
+        self::assertSame(PublishStatus::Queued, Publish::query()->sole()->status);
+        self::assertFalse($this->released($job));
+
+        $other = User::factory()->create(['is_admin' => true]);
+        Publish::query()->delete();
+        $this->edit('About us, edited again');
+        Http::fake([self::PUBLISHER => Http::failedConnection()]);
+
+        $job = $this->syncJob();
+        $this->runJob($job);
+
+        self::assertFalse($this->released($job));
+        self::assertSame(1, Publish::query()->where('status', PublishStatus::Failed)->count());
+        self::assertNull(AutoPublishBurst::of($this->site->id));
+        self::assertSame('Publishing Example Site failed', $other->notifications()->sole()->data['title'] ?? null);
+    }
+
+    public function test_a_copy_of_the_job_that_cannot_get_the_site_lock_waits_and_a_second_copy_publishes_nothing(): void
+    {
+        Queue::fake([AutoPublishSite::class]);
+        $this->edit('About us, edited');
+        $this->travel(4)->seconds();
+        Http::fake([self::PUBLISHER => Http::response(['state' => 'queued'], 202)]);
+
+        $lock = Cache::lock("cms.auto_publish.run.{$this->site->id}", 10);
+        self::assertTrue($lock->get());
+        $blocked = new AutoPublishSite($this->site->id)->withFakeQueueInteractions();
+        $this->runJob($blocked);
+        $lock->release();
+
+        $blocked->assertReleased(1);
+        self::assertSame(0, Publish::query()->count());
+
+        // The copy that did not wait runs, then the one that was released: the burst is gone, one publish was made.
+        $this->runJob(new AutoPublishSite($this->site->id)->withFakeQueueInteractions());
+        $this->runJob($blocked);
+
+        Http::assertSentCount(1);
+        self::assertSame(1, Publish::query()->count());
+    }
+
     public function test_content_with_export_problems_is_not_published_and_the_editor_is_told(): void
     {
         Queue::fake([AutoPublishSite::class]);
@@ -226,6 +342,19 @@ final class AutoPublishTest extends TestCase
     {
         $page = Page::query()->where('slug', 'about')->sole();
         CommandBus::dispatch(new SavePageCommand($page->id, ['title' => $title, 'is_published' => $published], RevisionSource::Admin, $this->editor));
+    }
+
+    private function syncJob(): AutoPublishSite
+    {
+        $job = new AutoPublishSite($this->site->id);
+        $job->setJob(new SyncJob(app(), '{}', 'sync', 'default'));
+
+        return $job;
+    }
+
+    private function released(AutoPublishSite $job): bool
+    {
+        return $job->job?->isReleased() ?? false;
     }
 
     private function runJob(AutoPublishSite $job): void

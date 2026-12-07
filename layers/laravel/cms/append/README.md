@@ -47,7 +47,7 @@ asks the publisher of a site to build it, and each site's build reads its conten
   created, deleted or restored page, an approved or restored revision, a change of a page's sites, order or menu flag, site settings and shared
   blocks, from the admin and the AI connector alike (`ContentChanges::touch()` announces `SitesChanged`). `AutoPublishSite`, one queued job per
   site, waits until no change came for `CMS_AUTO_PUBLISH_DEBOUNCE` seconds (3) but at most `CMS_AUTO_PUBLISH_MAX_WAIT` (30) after the first,
-  then publishes with the trigger `auto` and the last editor as the user, unless the content is already live (export hash). Drafts and
+  then publishes with the trigger `auto` and the last editor as the user, unless the site already has that content or a build in progress is taking it (export hash). Debouncing needs a real queue (`database`, `redis`): the `sync` connection ignores delays, so there every change publishes at once and an unreachable publisher is reported at once, without retries. Drafts and
   pending proposals change nothing the export shows. Content with export problems is not published and the editor gets a notification; an
   unreachable publisher is tried again after 10 s, 60 s and 5 min, then the editor and the administrators are told. The editor sees
   "Saved. Publishing…", then a database notification "live" or "failed" when the build reports. The Publish page shows each site live,

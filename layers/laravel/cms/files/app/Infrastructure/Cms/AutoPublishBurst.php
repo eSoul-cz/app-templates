@@ -59,14 +59,26 @@ final class AutoPublishBurst
         return $failures;
     }
 
-    /** Ends the burst, unless a change came after `$burst` was read: that one is published by the next job. */
+    /**
+     * Ends the burst, unless a change came after `$burst` was read: that change starts a new burst from now (the wait for
+     * the settling and the longest wait count from this moment, not from the first change of the old one), which the next
+     * job publishes.
+     */
     public static function settle(int $siteId, self $burst): void
     {
         $current = self::of($siteId);
 
-        if ($current !== null && $current->last->equalTo($burst->last)) {
-            Cache::forget(self::CACHE_KEY . $siteId);
+        if ($current === null) {
+            return;
         }
+
+        if ($current->last->equalTo($burst->last)) {
+            Cache::forget(self::CACHE_KEY . $siteId);
+
+            return;
+        }
+
+        self::put($siteId, new self(CarbonImmutable::now(), $current->last, $current->userId));
     }
 
     /** Still settling: the last change is younger than the debounce and the first younger than the longest wait. */
@@ -89,7 +101,7 @@ final class AutoPublishBurst
     private static function put(int $siteId, self $burst): void
     {
         Cache::put(self::CACHE_KEY . $siteId, [
-            'first' => $burst->first->toIso8601String(),
+            'first' => $burst->first->format('Y-m-d\TH:i:s.uP'),
             'last' => $burst->last->format('Y-m-d\TH:i:s.uP'),
             'user' => $burst->userId,
             'failures' => $burst->failures,

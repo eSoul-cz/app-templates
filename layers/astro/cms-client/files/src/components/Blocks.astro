@@ -1,5 +1,6 @@
 ---
-// Renders the content blocks of a page. Text is escaped by Astro (the contract never carries HTML).
+// Renders the content blocks of a page. Text is escaped by Astro (the contract never carries HTML). A block inlined from a
+// shared block that fell back to the default language carries that language as `lang`.
 import type { CmsBlock } from '../lib/cms/schema';
 
 interface Props {
@@ -18,11 +19,19 @@ const paragraphs = (body: string) =>
     {
         blocks.map((block) => {
             if (block.type === 'heading') {
-                return block.level === 2 ? <h2 class="text-2xl font-bold">{block.text}</h2> : <h3 class="text-xl font-semibold">{block.text}</h3>;
+                return block.level === 2 ? (
+                    <h2 class="text-2xl font-bold" lang={block.lang}>
+                        {block.text}
+                    </h2>
+                ) : (
+                    <h3 class="text-xl font-semibold" lang={block.lang}>
+                        {block.text}
+                    </h3>
+                );
             }
             if (block.type === 'text') {
                 return (
-                    <div class="flex flex-col gap-4 text-ink-2">
+                    <div class="flex flex-col gap-4 text-ink-2" lang={block.lang}>
                         {paragraphs(block.body).map((paragraph) => (
                             <p class="whitespace-pre-line">{paragraph}</p>
                         ))}
@@ -30,7 +39,7 @@ const paragraphs = (body: string) =>
                 );
             }
             return (
-                <figure class="flex flex-col gap-2">
+                <figure class="flex flex-col gap-2" lang={block.lang}>
                     <img
                         src={block.image.url}
                         alt={block.alt}

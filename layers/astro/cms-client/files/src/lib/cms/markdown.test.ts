@@ -1,14 +1,17 @@
 import { describe, expect, it } from 'vitest';
 
-import { markdownPath, pageToMarkdown } from './markdown';
+import { pageToMarkdown } from './markdown';
 import type { CmsPage } from './schema';
 
 const image = { url: '/_cms/43afcbd55d743fb5511a.png', mime: 'image/png', bytes: 326, sha256: 'a'.repeat(64), width: 16, height: 9 };
 
 const page: CmsPage = {
     id: 1,
+    locale: 'en',
+    translationKey: 'about',
     slug: 'about',
     isHome: false,
+    inMenu: true,
     sort: 10,
     title: 'About us',
     description: 'We write\nsmall software.',
@@ -18,6 +21,7 @@ const page: CmsPage = {
         { type: 'image', image, alt: 'A gradient', caption: 'Tiny' },
         { type: 'heading', level: 3, text: 'Details' },
     ],
+    fallback: null,
 };
 
 describe('pageToMarkdown', () => {
@@ -40,12 +44,5 @@ describe('pageToMarkdown', () => {
         expect(pageToMarkdown(bare, new URL('https://example.com'))).toBe(
             '# About us\n\n![A gradient](https://example.com/_cms/43afcbd55d743fb5511a.png)\n',
         );
-    });
-});
-
-describe('markdownPath', () => {
-    it('maps the home page to /index.md and the others to /<slug>.md', () => {
-        expect(markdownPath({ isHome: true, slug: 'home' })).toBe('/index.md');
-        expect(markdownPath({ isHome: false, slug: 'about' })).toBe('/about.md');
     });
 });

@@ -1,0 +1,68 @@
+---
+// The frame of every page of the site in one language: the layout with the language's header, menu, language switcher
+// and footer. `page` is the page shown (its language and its translations); a page without one (404) passes `locale`.
+import BaseLayout from '../layouts/BaseLayout.astro';
+import type { Alternate } from '../lib/cms/routes';
+import { loadSite } from '../lib/cms/site';
+import type { CmsPage } from '../lib/cms/schema';
+import Header from './Header.astro';
+
+interface Props {
+    page?: CmsPage;
+    locale?: string;
+    title: string;
+    description?: string | null;
+    ogImage?: string | null;
+    noindex?: boolean;
+    markdownHref?: string | null;
+    canonicalPath?: string | null;
+    alternates?: Alternate[];
+}
+
+const { page, title, description, ogImage, noindex, markdownHref, canonicalPath, alternates } = Astro.props;
+const { routes, language } = await loadSite();
+const locale = page?.locale ?? Astro.props.locale ?? routes.defaultLocale;
+const { settings, texts } = language(locale);
+const languages =
+    routes.locales.length > 1
+        ? page
+            ? routes.languages(page)
+            : routes.locales.map((code) => ({ locale: code, path: routes.homePath(code), current: code === locale, fallback: false }))
+        : [];
+---
+
+<BaseLayout
+    title={title}
+    lang={locale}
+    description={description}
+    siteName={settings.siteName}
+    ogImage={ogImage}
+    noindex={noindex}
+    markdownHref={markdownHref}
+    canonicalPath={canonicalPath}
+    alternates={alternates}
+    skipLabel={texts.skipToContent}
+>
+    <Header
+        slot="header"
+        siteName={settings.siteName}
+        homeHref={routes.homePath(locale)}
+        links={routes.menu(locale)}
+        languages={languages.map((link) => ({ ...link, label: language(link.locale).texts.languageName }))}
+        texts={texts}
+    />
+    <slot />
+    <footer slot="footer" class="border-t border-line bg-surface">
+        <div class="container-site flex flex-col gap-2 py-8 text-sm text-ink-2">
+            <p class="font-semibold text-ink">{settings.siteName}</p>
+            {settings.footerText && <p>{settings.footerText}</p>}
+            {
+                settings.contactEmail && (
+                    <p>
+                        <a href={`mailto:${settings.contactEmail}`}>{settings.contactEmail}</a>
+                    </p>
+                )
+            }
+        </div>
+    </footer>
+</BaseLayout>

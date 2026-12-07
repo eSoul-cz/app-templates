@@ -31,7 +31,7 @@ pnpm verify                    # checks dist/: titles, canonicals, CSP, sitemap 
 pnpm eslint                    # read-only; `pnpm eslint:fix` rewrites
 pnpm format:check              # read-only; `pnpm format` rewrites
 pnpm check                     # astro check + vue-tsc --noEmit
-pnpm test                      # Vitest (Markdown renderer, llms.txt, the mobile menu island)
+pnpm test                      # Vitest (routes, Markdown renderer, llms.txt, the mobile menu island)
 pnpm fixture:check             # contract/ copy of the golden export, schema version and the fixture
 pnpm test:e2e                  # Playwright smoke, SEO and CMS specs on dist/ (desktop 1440 px and mobile 390 px)
 pnpm audit                     # known advisories (accepted ones are in pnpm-workspace.yaml with reason and date)
@@ -83,6 +83,7 @@ Values are build arguments (`.env.example` lists them); the process environment 
 | `PUBLIC_NOINDEX`               | `true` while the preview is protected: `noindex` everywhere, `robots.txt` disallows everything, no sitemap.                                       |
 | `CMS_API_URL`, `CMS_API_TOKEN` | Export endpoint of the backend (`https://admin.<domain>/cms-api/v1`) and its bearer token (a Jenkins credential, never a file in the repository). |
 | `CMS_SOURCE`                   | `api` or `fixture`. Unset: `api` when a token is set, else `fixture`. In CI the fixture needs `CMS_SOURCE=fixture` in the process environment.    |
+| `SITE_KEY`                     | The key of the site this frontend builds (`[a-z0-9-]`); a build of the export of another site fails. Set by the publisher's stack; unset locally. |
 
 ## Contract with the backend
 
@@ -97,13 +98,23 @@ is generated from them.
 
 ## Pages and SEO
 
-- Every page of the export is rendered by `src/pages/[...slug].astro`; `noindex` pages (a field in the backend) stay out of the sitemap, `llms.txt` and the
-  Markdown versions. The sitemap `lastmod` is the `updatedAt` of the page in the export, never the build time.
-- Markdown versions are `/index.md` and `/<slug>.md`, advertised with `<link rel="alternate" type="text/markdown">`; `llms.txt` is generated from the export.
-- Titles are at most 60 characters and descriptions 110-155 characters (checked by `e2e/seo.spec.ts`); the page image falls back to the site image of the
-  backend settings, then to `public/og-default.png` (1200x630: replace it).
+- Every page of the export is rendered by `src/pages/[...slug].astro`, in every language of the site: the default language at `/` and `/<slug>/`, the
+  others at `/<code>/` and `/<code>/<slug>/`. `src/lib/cms/routes.ts` is the one module the URLs, the menu (pages with `inMenu`), the language switcher,
+  `hreflang`, canonical links, Markdown versions, the sitemap and `llms.txt` come from.
+- `noindex` pages (a field in the backend) stay out of the sitemap, `llms.txt` and the Markdown versions. The sitemap `lastmod` is the `updatedAt` of the
+  page in the export, never the build time; a page with translations lists them as `hreflang` links and sitemap alternates (`x-default`: the default
+  language).
+- A page without a translation is shown from the default language (`fallback` in the export): the interface of its language, `lang` of the default
+  language on the content, a notice above it and a canonical link to the original. It has no Markdown version and no `hreflang`, and is not in the
+  sitemap or `llms.txt`.
+- Interface texts (menu, skip link, the fallback notice, the 404 page) are in `src/i18n/<code>.ts`, one typed file per language, listed in
+  `src/i18n/locales.ts`. A language the CMS adds needs its file first: the build fails and names it. Each language has its 404 page (`/404.html`,
+  `/<code>/404.html`); the stack's NGINX serves it under the prefix (manifest key `locales`).
+- Markdown versions are `/index.md` and `/<slug>.md` (under `/<code>/` in the other languages), advertised with `<link rel="alternate" type="text/markdown">`.
+- Titles are at most 60 characters and descriptions 110-155 characters (checked by `e2e/seo.spec.ts`); the page image falls back to the image of the
+  language's settings, then to `public/og-default.png` (1200x630: replace it).
 - The mobile menu (`src/components/MobileMenu.vue`) is the one Vue island: its links are in the server HTML, the island only folds them behind a button.
-- Forms post to the backend (`<backend>/forms/contact`, see the contract); the site has no server code.
+- Forms post to the backend (`<backend>/forms/contact`, see the contract) with the page's language as `locale`; the site has no server code.
 
 ## Delivery
 

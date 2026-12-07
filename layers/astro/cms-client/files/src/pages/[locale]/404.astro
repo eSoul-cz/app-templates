@@ -1,0 +1,15 @@
+---
+// The error page of each language besides the default one, `/<code>/404.html` (the CMS integration moves it there from
+// `/<code>/404/index.html`); the web server serves it for a missing page under the language's prefix.
+import NotFound from '../../components/NotFound.astro';
+import { loadSite } from '../../lib/cms/site';
+
+export async function getStaticPaths() {
+    const { routes } = await loadSite();
+    return routes.locales.filter((code) => code !== routes.defaultLocale).map((locale) => ({ params: { locale } }));
+}
+
+const { locale } = Astro.params;
+---
+
+<NotFound locale={locale} />

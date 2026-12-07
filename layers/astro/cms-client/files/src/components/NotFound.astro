@@ -1,0 +1,20 @@
+---
+// The 404 page of one language, with its menu and texts.
+import { loadSite } from '../lib/cms/site';
+import SiteFrame from './SiteFrame.astro';
+
+interface Props {
+    locale: string;
+}
+
+const { locale } = Astro.props;
+const { routes, language } = await loadSite();
+const { texts } = language(locale);
+---
+
+<SiteFrame locale={locale} title={texts.notFoundTitle} noindex>
+    <div class="container-site py-16 md:py-24">
+        <h1 class="text-4xl font-bold">{texts.notFoundTitle}</h1>
+        <p class="mt-4 text-ink-2"><a href={routes.homePath(locale)}>{texts.backHome}</a></p>
+    </div>
+</SiteFrame>

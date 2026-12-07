@@ -33,6 +33,8 @@ export const cmsEnv = {
     /** E.g. https://example.com/cms-api/v1 (locally http://127.0.0.1:8000/cms-api/v1). */
     apiUrl: (readEnv('CMS_API_URL') ?? '').replace(/\/+$/, ''),
     token,
+    /** The site this frontend builds (`[a-z0-9-]`, ADR-0011): the export's `site.key` must be it. Unset: any site (local builds). */
+    siteKey: readEnv('SITE_KEY'),
     /** `api`: live export (CMS_SOURCE=api, or a token is set). `fixture`: committed src/lib/cms/fixture.json. */
     source: readSource(),
     /** Cache of the last build (source.json for verify-dist, media files of the fixture). Outside git. */

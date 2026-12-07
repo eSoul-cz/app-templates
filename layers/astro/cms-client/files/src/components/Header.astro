@@ -1,26 +1,27 @@
 ---
-// Site header: the pages of the export as links. The desktop navigation is plain HTML; the mobile menu is the one Vue
-// island of the template (MobileMenu.vue): its links are in the server HTML too, the island only folds them behind a button.
-import { getCollection } from 'astro:content';
-
+// Site header of one language: its menu (the pages with `inMenu`) and, on a site with several languages, the language
+// switcher. The desktop navigation is plain HTML; the mobile menu is the one Vue island of the template (MobileMenu.vue):
+// its links are in the server HTML too, the island only folds them behind a button.
+import type { Dictionary } from '../i18n/locales';
+import type { LanguageLink, MenuLink } from '../lib/cms/routes';
 import MobileMenu from './MobileMenu.vue';
 
 interface Props {
     siteName: string;
+    homeHref: string;
+    links: MenuLink[];
+    /** Empty on a site with one language. */
+    languages: (LanguageLink & { label: string })[];
+    texts: Dictionary;
 }
 
-const { siteName } = Astro.props;
-const links = (await getCollection('pages'))
-    .map((entry) => entry.data)
-    .filter((page) => !page.noindex)
-    .sort((a, b) => a.sort - b.sort || a.id - b.id)
-    .map((page) => ({ href: page.isHome ? '/' : `/${page.slug}/`, label: page.title }));
+const { siteName, homeHref, links, languages, texts } = Astro.props;
 ---
 
 <header class="border-b border-line bg-bg">
     <div class="container-site flex flex-wrap items-center justify-between gap-4 py-4">
-        <a href="/" class="font-semibold text-ink no-underline">{siteName}</a>
-        <nav aria-label="Main" class="hidden md:block">
+        <a href={homeHref} class="font-semibold text-ink no-underline">{siteName}</a>
+        <nav aria-label={texts.mainNavigation} class="hidden md:block">
             <ul class="flex gap-6">
                 {
                     links.map((link) => (
@@ -31,6 +32,21 @@ const links = (await getCollection('pages'))
                 }
             </ul>
         </nav>
-        <MobileMenu client:visible links={links} />
+        <MobileMenu client:visible links={links} label={texts.menu} />
+        {
+            languages.length > 0 && (
+                <nav aria-label={texts.languages}>
+                    <ul class="flex gap-3 text-sm">
+                        {languages.map((link) => (
+                            <li>
+                                <a href={link.path} hreflang={link.locale} lang={link.locale} aria-current={link.current ? 'page' : undefined}>
+                                    {link.label}
+                                </a>
+                            </li>
+                        ))}
+                    </ul>
+                </nav>
+            )
+        }
     </div>
 </header>

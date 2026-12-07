@@ -6,5 +6,6 @@
         {"layer": "common"},
         {"layer": "astro/static"}
     ],
+    "defaultAddons": ["design-system"],
     "ci": {"kind": "astro"}
 }

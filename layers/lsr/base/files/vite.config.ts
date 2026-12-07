@@ -1,5 +1,4 @@
 import nette from '@nette/vite-plugin';
-import tailwindcss from '@tailwindcss/vite';
 import vue from '@vitejs/plugin-vue';
 import path from 'path';
 import { defineConfig } from 'vite';
@@ -22,7 +21,6 @@ export default defineConfig({
         nette({
             entry: ['assets/js/app.ts', 'assets/css/tailwind.css'],
         }),
-        tailwindcss(),
         vueDevTools(),
         // @esoul-slot vite-plugins
         vue({

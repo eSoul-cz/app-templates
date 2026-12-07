@@ -9,5 +9,6 @@
         {"layer": "laravel/inertia-vue"},
         {"layer": "laravel/filament"}
     ],
+    "defaultAddons": ["design-system"],
     "ci": {"kind": "laravel", "wayfinder": true, "js": "full"}
 }

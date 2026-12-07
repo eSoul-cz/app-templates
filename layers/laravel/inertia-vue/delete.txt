@@ -2,3 +2,5 @@
 resources/js/app.js
 vite.config.js
 resources/views/welcome.blade.php
+# The skeleton's Tailwind entry: the styling addon (design-system or tailwind-shadcn) creates this file.
+resources/css/app.css

@@ -2,7 +2,6 @@
 import { defineConfig, fontProviders } from 'astro/config';
 import sitemap from '@astrojs/sitemap';
 import vue from '@astrojs/vue';
-import tailwindcss from '@tailwindcss/vite';
 
 import cms from './src/lib/cms/integration';
 import { readEnv as env } from './src/lib/cms/env';
@@ -72,7 +71,9 @@ export default defineConfig({
     ],
 
     vite: {
-        plugins: [tailwindcss()],
+        plugins: [
+            // @esoul-slot astro-vite-plugins
+        ],
         server: { proxy: { '/_cms': { target: backend, changeOrigin: false } } },
     },
 });

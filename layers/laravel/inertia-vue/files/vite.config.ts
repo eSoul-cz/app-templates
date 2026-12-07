@@ -1,6 +1,5 @@
 import inertia from '@inertiajs/vite';
 import { wayfinder } from '@laravel/vite-plugin-wayfinder';
-import tailwindcss from '@tailwindcss/vite';
 import vue from '@vitejs/plugin-vue';
 import laravel from 'laravel-vite-plugin';
 import { globSync } from 'node:fs';
@@ -38,7 +37,6 @@ export default defineConfig(({ mode }) => {
                 refresh: true,
             }),
             inertia(),
-            tailwindcss(),
             // @esoul-slot vite-plugins
             vue({
                 template: {

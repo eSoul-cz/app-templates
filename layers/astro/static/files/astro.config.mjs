@@ -1,7 +1,6 @@
 // @ts-check
 import { defineConfig, fontProviders } from 'astro/config';
 import sitemap from '@astrojs/sitemap';
-import tailwindcss from '@tailwindcss/vite';
 import { existsSync, readFileSync } from 'node:fs';
 
 import { pageByPath } from './src/lib/site-pages';
@@ -84,6 +83,8 @@ export default defineConfig({
     ],
 
     vite: {
-        plugins: [tailwindcss()],
+        plugins: [
+            // @esoul-slot astro-vite-plugins
+        ],
     },
 });

@@ -74,6 +74,22 @@ final class PrunePublicMediaTest extends TestCase
         $disk->assertExists('old.png');
     }
 
+    public function test_a_site_without_a_recorded_publish_stops_the_pruning(): void
+    {
+        $disk = Storage::fake(PublicMediaStore::DISK);
+        $disk->put('old.png', 'a');
+        touch($disk->path('old.png'), now()->subDays(20)->getTimestamp());
+        Publish::query()->create(['site_id' => Sites::main()->id, 'status' => PublishStatus::Success, 'started_at' => now()->subDays(10), 'finished_at' => now()->subDays(10)]);
+        // Built and deployed long ago, but its result never arrived: it may still use old.png.
+        Sites::create('other');
+
+        $this->artisan('cms:prune-public-media')
+            ->expectsOutputToContain('No successful publish older than 7 days of other, nothing to prune.')
+            ->assertSuccessful();
+
+        $disk->assertExists('old.png');
+    }
+
     public function test_the_media_name_is_content_addressed_and_only_images_are_served(): void
     {
         $hash = hash('sha256', 'x');

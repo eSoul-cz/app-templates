@@ -8,6 +8,7 @@ use App\Application\Cms\CmsSettings;
 use App\Domain\Cms\ContentLocale;
 use App\Domain\Cms\SiteKey;
 use App\Domain\Cms\SiteVariable;
+use App\Infrastructure\Cms\FormOrigins;
 use App\Infrastructure\Models\Site;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
@@ -48,6 +49,14 @@ final class CreateSite extends Command
 
         if (filter_var($url, FILTER_VALIDATE_URL) === false || ! in_array(parse_url($url, PHP_URL_SCHEME), ['http', 'https'], true)) {
             $this->error('The URL must be an http(s) origin, e.g. https://example.com.');
+
+            return self::FAILURE;
+        }
+
+        $other = resolve(FormOrigins::class)->claimedBy($url);
+
+        if ($other !== null) {
+            $this->error("The origin of {$url} belongs to the site {$other->key}: give this site its own --url.");
 
             return self::FAILURE;
         }

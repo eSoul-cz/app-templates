@@ -64,7 +64,10 @@ final readonly class PageContent
             $locale = null;
         }
 
-        if ($locale !== null && (array_key_exists('locale', $attributes) || array_key_exists('sites', $attributes))) {
+        // A published page (a restored revision too) must be in a language its sites still have.
+        $publishing = ($attributes['is_published'] ?? false) === true;
+
+        if ($locale !== null && (array_key_exists('locale', $attributes) || array_key_exists('sites', $attributes) || $publishing)) {
             $problems = [...$problems, ...$this->localeOnSites($locale, $siteIds)];
         }
 

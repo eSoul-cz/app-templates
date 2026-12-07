@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Application\Cms;
 
 use App\Domain\Cms\SiteVariable;
+use RuntimeException;
 
 /**
  * The per-site secrets `CMS_SITE_<KEY>_*` (`cms.site_env`, collected from the environment by config/cms.php). They live in
@@ -21,24 +22,31 @@ final readonly class SiteSecrets
     }
 
     /**
-     * The key of the site whose `$variable` equals `$given`, compared in constant time; null when none does.
+     * The key of the site whose `$variable` equals `$given`, compared in constant time; null when none does, and when more
+     * than one does: a token two sites share cannot say which site asks.
      *
      * @param  iterable<string>  $siteKeys
      */
     public function siteKeyFor(SiteVariable $variable, string $given, iterable $siteKeys): ?string
     {
-        $match = null;
+        $matches = [];
 
         // Every site is compared, so the time does not tell which site matched.
         foreach ($siteKeys as $siteKey) {
             $expected = $this->value($siteKey, $variable);
 
             if ($expected !== null && hash_equals($expected, $given)) {
-                $match ??= $siteKey;
+                $matches[] = $siteKey;
             }
         }
 
-        return $match;
+        if (count($matches) > 1) {
+            report(new RuntimeException('Sites ' . implode(', ', $matches) . " share one {$variable->value}: it is refused for every one of them."));
+
+            return null;
+        }
+
+        return $matches[0] ?? null;
     }
 
     /**

@@ -32,8 +32,11 @@ return new class extends Migration
         /** @var array<int, int> $sorts page id => sort */
         $sorts = DB::table('pages')->pluck('sort', 'id')->map(static fn (mixed $sort): int => is_numeric($sort) ? (int) $sort : 0)->all();
 
-        foreach (array_keys($sorts) as $pageId) {
-            DB::table('pages')->where('id', $pageId)->update(['locale' => $locale, 'translation_key' => (string) Str::uuid()]);
+        // After a rollback of this migration alone the pages keep their language and translation key.
+        DB::table('pages')->whereNull('locale')->update(['locale' => $locale]);
+
+        foreach (DB::table('pages')->whereNull('translation_key')->pluck('id') as $pageId) {
+            DB::table('pages')->where('id', $pageId)->update(['translation_key' => (string) Str::uuid()]);
         }
 
         Schema::table('pages', function (Blueprint $table): void {
@@ -65,6 +68,13 @@ return new class extends Migration
 
     public function down(): void
     {
+        // The single-site schema has one page per slug: refuse before the first change rather than half-way.
+        $shared = DB::table('pages')->select('slug')->groupBy('slug')->havingRaw('count(*) > 1')->orderBy('slug')->pluck('slug');
+
+        if ($shared->isNotEmpty()) {
+            throw new \RuntimeException('Rolling back needs one page per slug: rename or delete the pages with the slugs ' . $shared->implode(', ') . ' first (they are on other sites or in other languages).');
+        }
+
         // The first site's order and default home page go back to the pages; a page on no site keeps 0 and false.
         $site = DB::table('sites')->orderBy('id')->first();
         $sorts = $site === null ? [] : DB::table('page_site')->where('site_id', $site->id)->pluck('sort', 'page_id')->all();
@@ -100,7 +110,12 @@ return new class extends Migration
         DB::table('pages')->where('id', $home)->update(['is_home' => true]);
     }
 
-    /** @param  array<int, int>  $sorts  page id => sort */
+    /**
+     * Site 1 and what moves onto it. It may exist already (this migration alone was rolled back and runs again): then it is
+     * reused, and only rows without a site move onto it.
+     *
+     * @param  array<int, int>  $sorts  page id => sort
+     */
     private function createSiteOne(string $locale, ?int $home, array $sorts): void
     {
         $settings = DB::table('site_settings')->orderBy('id')->first();
@@ -108,8 +123,9 @@ return new class extends Migration
         $key = Str::limit(Str::slug((string) (config('cms.site_key') ?: config('app.name'))), 40, '') ?: 'site';
         $name = is_object($settings) && is_string($settings->site_name) && $settings->site_name !== '' ? $settings->site_name : (string) config('app.name');
         $now = now();
+        $existing = DB::table('sites')->where('key', $key)->value('id');
 
-        $siteId = DB::table('sites')->insertGetId([
+        $siteId = is_numeric($existing) ? (int) $existing : DB::table('sites')->insertGetId([
             'key' => $key,
             'name' => $name,
             // The site's origin was the first allowed form origin; without one the application's URL is a placeholder to correct in the admin.
@@ -119,35 +135,40 @@ return new class extends Migration
             'updated_at' => $now,
         ]);
 
-        DB::table('site_locales')->insert([
-            'site_id' => $siteId,
-            'locale' => $locale,
-            'position' => 0,
-            'home_page_id' => $home,
-            'created_at' => $now,
-            'updated_at' => $now,
-        ]);
+        if (DB::table('site_locales')->where('site_id', $siteId)->where('locale', $locale)->exists()) {
+            DB::table('site_locales')->where('site_id', $siteId)->where('locale', $locale)->whereNull('home_page_id')->update(['home_page_id' => $home]);
+        } else {
+            DB::table('site_locales')->insert([
+                'site_id' => $siteId,
+                'locale' => $locale,
+                'position' => 0,
+                'home_page_id' => $home,
+                'created_at' => $now,
+                'updated_at' => $now,
+            ]);
+        }
 
         // `SiteSetting::current()` read the first row; any other row was never used.
-        if (is_object($settings)) {
+        if (is_object($settings) && $settings->site_id === null) {
             DB::table('site_settings')->where('id', $settings->id)->update(['site_id' => $siteId, 'locale' => $locale]);
-            DB::table('site_settings')->whereNull('site_id')->delete();
-        } else {
+        } elseif ( ! DB::table('site_settings')->where('site_id', $siteId)->exists()) {
             DB::table('site_settings')->insert(['site_id' => $siteId, 'locale' => $locale, 'site_name' => $name, 'created_at' => $now, 'updated_at' => $now]);
         }
 
+        DB::table('site_settings')->whereNull('site_id')->delete();
+
         foreach (array_chunk($sorts, 500, true) as $chunk) {
-            DB::table('page_site')->insert(array_map(
+            DB::table('page_site')->insertOrIgnore(array_map(
                 static fn (int $pageId, int $sort): array => ['page_id' => $pageId, 'site_id' => $siteId, 'sort' => $sort, 'in_menu' => true],
                 array_keys($chunk),
                 $chunk,
             ));
         }
 
-        DB::table('publishes')->update(['site_id' => $siteId]);
-        DB::table('form_submissions')->update(['site_id' => $siteId]);
+        DB::table('publishes')->whereNull('site_id')->update(['site_id' => $siteId]);
+        DB::table('form_submissions')->whereNull('site_id')->update(['site_id' => $siteId]);
 
-        DB::table('site_user')->insertUsing(
+        DB::table('site_user')->insertOrIgnoreUsing(
             ['site_id', 'user_id'],
             DB::table('users')->where('is_admin', true)->select([DB::raw((int) $siteId), 'id']),
         );

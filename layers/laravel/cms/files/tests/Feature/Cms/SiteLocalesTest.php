@@ -8,6 +8,7 @@ use App\Application\Contract\Cms\PublicMediaStore;
 use App\Domain\Cms\InvalidPageContent;
 use App\Domain\Cms\InvalidSiteLocales;
 use App\Domain\Cms\RevisionSource;
+use App\Domain\CQRS\Command\Cms\RestorePageRevisionCommand;
 use App\Domain\CQRS\Command\Cms\SavePageCommand;
 use App\Domain\CQRS\Command\Cms\SaveSiteLocalesCommand;
 use App\Domain\CQRS\Query\Cms\ExportContentQuery;
@@ -74,6 +75,47 @@ final class SiteLocalesTest extends TestCase
         }
 
         self::assertSame(['en', 'cs'], $site->locales()->pluck('locale')->all());
+    }
+
+    #[Test]
+    public function a_published_revision_in_a_removed_language_is_not_restored(): void
+    {
+        $site = Sites::create('main', ['en', 'cs']);
+        $page = PageFixtures::page('uvod', 'Úvod', site: $site, locale: 'cs');
+        $published = $page->revisions()->sole();
+        CommandBus::dispatch(new SavePageCommand($page->id, ['is_published' => false], RevisionSource::Admin, null));
+        CommandBus::dispatch(new SaveSiteLocalesCommand($site->id, [['locale' => 'en']]));
+
+        $this->expectException(InvalidPageContent::class);
+        $this->expectExceptionMessage('The language cs is not a language of the site main.');
+
+        CommandBus::dispatch(new RestorePageRevisionCommand($published->id, RevisionSource::Admin, null));
+    }
+
+    #[Test]
+    public function a_page_in_another_language_is_no_longer_the_home_page_of_the_former_one(): void
+    {
+        $site = Sites::create('main', ['en', 'cs']);
+        $page = PageFixtures::page('home', 'Home', home: true, site: $site);
+
+        CommandBus::dispatch(new SavePageCommand($page->id, ['locale' => 'cs'], RevisionSource::Admin, null));
+
+        self::assertNull($site->defaultLocale()->value('home_page_id'));
+        self::assertSame('cs', $page->refresh()->locale);
+    }
+
+    #[Test]
+    public function a_revision_whose_slug_another_language_uses_is_restored(): void
+    {
+        $site = Sites::create('main', ['en', 'cs']);
+        $page = PageFixtures::page('contact', 'Contact', site: $site);
+        PageFixtures::page('contact', 'Kontakt', site: $site, locale: 'cs');
+        $first = $page->revisions()->sole();
+        CommandBus::dispatch(new SavePageCommand($page->id, ['title' => 'Contact us'], RevisionSource::Admin, null));
+
+        CommandBus::dispatch(new RestorePageRevisionCommand($first->id, RevisionSource::Admin, null));
+
+        self::assertSame('Contact', $page->refresh()->title);
     }
 
     #[Test]

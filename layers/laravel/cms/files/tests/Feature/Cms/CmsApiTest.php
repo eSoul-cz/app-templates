@@ -81,6 +81,24 @@ final class CmsApiTest extends TestCase
             ->assertJsonPath('pages.0.slug', 'start');
     }
 
+    public function test_a_numeric_site_key_and_a_token_shared_by_two_sites(): void
+    {
+        $numeric = Sites::create('123', ['en'], 'https://numeric.example.com');
+        $main = Sites::main();
+        PageFixtures::page('home', 'Numeric home', home: true, site: $numeric);
+        PageFixtures::page('home', 'Main home', home: true, site: $main);
+        Sites::tokens('123', 'numeric-export');
+        Sites::tokens('main', 'main-export');
+
+        $this->withToken('main-export')->getJson('/cms-api/v1/export')->assertOk()->assertJsonPath('site.key', 'main');
+        $this->withToken('numeric-export')->getJson('/cms-api/v1/export')->assertOk()->assertJsonPath('site.key', '123');
+
+        // A token two sites share cannot say which site asks: it is refused for both.
+        Sites::tokens('123', 'shared-export');
+        Sites::tokens('main', 'shared-export');
+        $this->withToken('shared-export')->getJson('/cms-api/v1/export')->assertUnauthorized();
+    }
+
     public function test_the_export_refuses_content_that_breaks_the_contract(): void
     {
         Sites::main();

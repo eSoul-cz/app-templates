@@ -7,6 +7,7 @@ namespace App\Infrastructure\Console\Commands;
 use App\Application\Contract\Cms\PublicMediaStore;
 use App\Domain\Cms\PublishStatus;
 use App\Infrastructure\Models\Publish;
+use App\Infrastructure\Models\Site;
 use Carbon\CarbonImmutable;
 use Illuminate\Console\Command;
 
@@ -16,8 +17,8 @@ use Illuminate\Console\Command;
  * site. The anchor of a site is its last successful publish older than `--days`, and the oldest anchor of the sites is the
  * limit: files that dropped out of every site by then are deleted. A page opened before a deploy keeps its images for at
  * least `--days` days, and the images of a deployed site are never deleted (it was built from an export made after its
- * publish). A site without such a publish limits nothing: its files were exported after the others' anchors. Scheduled
- * daily by CmsServiceProvider.
+ * publish). While a site has no such publish nothing is pruned: it may be live from a build whose result never arrived, and
+ * its files may be older than the others' anchors. Scheduled daily by CmsServiceProvider.
  */
 final class PrunePublicMedia extends Command
 {
@@ -36,18 +37,26 @@ final class PrunePublicMedia extends Command
         }
 
         // The latest old enough successful publish of each site, then the oldest of them.
-        $anchor = Publish::query()
+        $anchors = Publish::query()
             ->where('status', PublishStatus::Success)
             ->where('started_at', '<=', now()->subDays($days))
             ->groupBy('site_id')
-            ->selectRaw('max(started_at) as anchor')
-            ->pluck('anchor')
+            ->selectRaw('site_id, max(started_at) as anchor')
+            ->pluck('anchor', 'site_id')
             ->map(static fn (mixed $anchor): ?CarbonImmutable => is_string($anchor) ? CarbonImmutable::parse($anchor) : null)
-            ->filter()
-            ->min();
+            ->filter();
+        $unanchored = Site::query()->whereKeyNot($anchors->keys()->all())->orderBy('key')->pluck('key');
+
+        if ($unanchored->isNotEmpty()) {
+            $this->info("No successful publish older than {$days} days of {$unanchored->implode(', ')}, nothing to prune.");
+
+            return self::SUCCESS;
+        }
+
+        $anchor = $anchors->min();
 
         if ( ! $anchor instanceof CarbonImmutable) {
-            $this->info("No successful publish older than {$days} days, nothing to prune.");
+            $this->info('There is no site, nothing to prune.');
 
             return self::SUCCESS;
         }

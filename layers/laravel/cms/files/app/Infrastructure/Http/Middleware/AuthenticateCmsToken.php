@@ -39,21 +39,25 @@ final readonly class AuthenticateCmsToken
     public function handle(Request $request, Closure $next, string $variable): Response
     {
         $variable = SiteVariable::from($variable);
-        $sites = Site::query()->get()->keyBy('key');
-        $configured = $sites->keys()->filter(fn (string $key): bool => $this->secrets->value($key, $variable) !== null);
+        $sites = Site::query()->get();
+        // The `key` attributes, not collection keys: PHP turns an array key "123" into an int.
+        $configured = array_values(array_filter(
+            $sites->map(static fn (Site $site): string => $site->key)->all(),
+            fn (string $key): bool => $this->secrets->value($key, $variable) !== null,
+        ));
 
-        if ($configured->isEmpty()) {
+        if ($configured === []) {
             return response()->json(['message' => 'not found'], 404);
         }
 
         $given = $request->bearerToken();
-        $siteKey = is_string($given) && $given !== '' ? $this->secrets->siteKeyFor($variable, $given, $configured->all()) : null;
+        $siteKey = is_string($given) && $given !== '' ? $this->secrets->siteKeyFor($variable, $given, $configured) : null;
 
         if ($siteKey === null) {
             return response()->json(['message' => 'unauthorized'], 401);
         }
 
-        $request->attributes->set(self::ATTRIBUTE, $sites->get($siteKey));
+        $request->attributes->set(self::ATTRIBUTE, $sites->firstWhere('key', $siteKey));
 
         return $next($request);
     }

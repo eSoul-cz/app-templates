@@ -9,8 +9,10 @@ use App\Infrastructure\Models\Site;
 use App\Infrastructure\Models\SiteLocale;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use PHPUnit\Framework\Attributes\Test;
+use RuntimeException;
 use Tests\TestCase;
 
 /**
@@ -92,6 +94,56 @@ final class SiteDataMigrationTest extends TestCase
         $row = DB::table('pages')->where('id', $page->id)->first();
         self::assertNotNull($row);
         self::assertSame([3, 1], [(int) $row->sort, (int) $row->is_home]);
+    }
+
+    #[Test]
+    public function the_data_migration_runs_again_after_rolling_back_only_itself(): void
+    {
+        config(['cms.site_key' => 'main', 'cms.content_locale' => 'en']);
+        $site = Site::query()->create(['key' => 'main', 'name' => 'Main', 'url' => 'https://main.example.com']);
+        $site->addLocale('en');
+        $other = Site::query()->create(['key' => 'other', 'name' => 'Other', 'url' => 'https://other.example.com']);
+        $page = new Page(['locale' => 'en', 'slug' => 'home', 'title' => 'Home', 'blocks' => []]);
+        $page->save();
+        $page->sites()->attach($site->id, ['sort' => 3]);
+        $site->defaultLocale()->update(['home_page_id' => $page->id]);
+        $key = $page->translation_key;
+        DB::table('publishes')->insert(['site_id' => $other->id, 'status' => 'success', 'started_at' => now(), 'created_at' => now(), 'updated_at' => now()]);
+
+        $migrations = DB::table('migrations')->where('migration', '>=', '2026_12_07_000002_move_content_onto_sites')->count();
+        Artisan::call('migrate:rollback', ['--step' => $migrations]);
+        self::assertSame(0, Artisan::call('migrate'));
+
+        self::assertSame(['main', 'other'], Site::query()->orderBy('id')->pluck('key')->all());
+        self::assertSame($page->id, $site->defaultLocale()->value('home_page_id'));
+        self::assertSame([$site->id], $page->refresh()->siteIds());
+        self::assertSame($key, $page->translation_key);
+        self::assertSame([$other->id], DB::table('publishes')->pluck('site_id')->map(static fn (mixed $id): int => (int) $id)->all());
+    }
+
+    #[Test]
+    public function rolling_back_refuses_slugs_the_single_site_schema_cannot_hold(): void
+    {
+        $site = Site::query()->create(['key' => 'main', 'name' => 'Main', 'url' => 'https://main.example.com']);
+        $site->addLocale('en');
+        $site->addLocale('cs');
+
+        foreach (['en', 'cs'] as $locale) {
+            $page = new Page(['locale' => $locale, 'slug' => 'contact', 'title' => 'Contact', 'blocks' => []]);
+            $page->save();
+            $page->sites()->attach($site->id);
+        }
+
+        try {
+            Artisan::call('migrate:rollback', ['--step' => 2]);
+            self::fail('The rollback merged two pages into one slug.');
+        } catch (RuntimeException $refused) {
+            self::assertStringContainsString('rename or delete the pages with the slugs contact first', $refused->getMessage());
+        }
+
+        // Nothing was changed: the site model is still in place.
+        self::assertTrue(Schema::hasColumn('pages', 'locale'));
+        self::assertFalse(Schema::hasColumn('pages', 'is_home'));
     }
 
     /**

@@ -6,6 +6,7 @@ namespace App\Infrastructure\Cms;
 
 use App\Infrastructure\Models\Site;
 use Illuminate\Database\QueryException;
+use RuntimeException;
 
 /**
  * The sites that may post to the form endpoint, and which site a post came from: the origins of the sites (`sites.url` and
@@ -83,7 +84,25 @@ final class FormOrigins
         return $scheme . '://' . strtolower($parts['host']) . (isset($parts['port']) ? ':' . $parts['port'] : '');
     }
 
-    /** @return array<string, int|null> */
+    /** Another site than `$exceptSiteId` that has `$origin` (any URL on it) as its URL or another origin; for the site forms. */
+    public function claimedBy(string $origin, ?int $exceptSiteId = null): ?Site
+    {
+        $origin = $this->originOf($origin);
+
+        foreach ($this->sites() as $site) {
+            if ($site->id !== $exceptSiteId && $origin !== null && in_array($origin, array_map($this->originOf(...), $site->origins()), true)) {
+                return $site;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * An origin two sites claim is refused: it cannot say which site a post belongs to (whose recipients, whose record).
+     *
+     * @return array<string, int|null>
+     */
     private function origins(): array
     {
         if ($this->origins !== null) {
@@ -91,21 +110,33 @@ final class FormOrigins
         }
 
         $origins = [];
+        $ambiguous = [];
 
         foreach ($this->sites() as $site) {
             foreach ($site->origins() as $configured) {
                 $origin = $this->originOf($configured);
 
-                if ($origin !== null && ! array_key_exists($origin, $origins)) {
-                    $origins[$origin] = $site->id;
+                if ($origin === null) {
+                    continue;
                 }
+
+                if (array_key_exists($origin, $origins) && $origins[$origin] !== $site->id) {
+                    $ambiguous[$origin] = true;
+                }
+
+                $origins[$origin] ??= $site->id;
             }
+        }
+
+        foreach (array_keys($ambiguous) as $origin) {
+            unset($origins[$origin]);
+            report(new RuntimeException("The origin {$origin} belongs to more than one site: its form posts are refused until one site keeps it."));
         }
 
         foreach (config()->array('cms.forms.allowed_origins') as $configured) {
             $origin = is_string($configured) ? $this->originOf($configured) : null;
 
-            if ($origin !== null && ! array_key_exists($origin, $origins)) {
+            if ($origin !== null && ! array_key_exists($origin, $origins) && ! array_key_exists($origin, $ambiguous)) {
                 $origins[$origin] = null;
             }
         }

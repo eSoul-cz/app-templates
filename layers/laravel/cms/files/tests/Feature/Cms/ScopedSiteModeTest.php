@@ -6,36 +6,24 @@ namespace Tests\Feature\Cms;
 
 use App\Domain\Cms\InvalidPageContent;
 use App\Domain\Cms\RevisionSource;
+use App\Domain\Cms\SiteMode;
 use App\Domain\CQRS\Command\Cms\SavePageCommand;
 use App\Infrastructure\Models\Page;
 use App\Infrastructure\Models\User;
 use Esoul\LaravelCqrs\Facades\CommandBus;
-use Illuminate\Contracts\Console\Kernel;
-use Illuminate\Foundation\Application;
-use Illuminate\Foundation\Bootstrap\LoadConfiguration;
 use PHPUnit\Framework\Attributes\Test;
+use Tests\Support\InSiteMode;
 use Tests\Support\PageFixtures;
 use Tests\Support\Sites;
 use Tests\TestCase;
 
 /**
  * CMS_SITE_MODE=scoped: each site is a tenant of the admin, a page belongs to exactly one site, a member edits only the sites
- * they belong to. The mode is read when the panel is built, so it is set on the configuration as soon as it is loaded: an
- * environment variable would lose to CMS_SITE_MODE of `.env`, which Dotenv sets again for every application after the first.
+ * they belong to.
  */
 final class ScopedSiteModeTest extends TestCase
 {
-    public function createApplication(): Application
-    {
-        $app = require Application::inferBasePath() . '/bootstrap/app.php';
-        $app->afterBootstrapping(LoadConfiguration::class, static function (Application $app): void {
-            $app->make('config')->set('cms.site_mode', 'scoped');
-        });
-        $this->traitsUsedByTest = class_uses_recursive(self::class);
-        $app->make(Kernel::class)->bootstrap();
-
-        return $app;
-    }
+    use InSiteMode;
 
     #[Test]
     public function a_member_opens_the_admin_of_their_site_only(): void
@@ -114,5 +102,10 @@ final class ScopedSiteModeTest extends TestCase
             ->expectsOutputToContain('The CMS is in the scoped mode.')
             ->assertSuccessful();
         self::assertSame(1, Page::query()->count());
+    }
+
+    protected static function siteMode(): SiteMode
+    {
+        return SiteMode::Scoped;
     }
 }

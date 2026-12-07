@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Feature\Cms;
 
 use App\Application\Contract\Cms\PublicMediaStore;
+use App\Domain\Cms\SiteMode;
 use App\Infrastructure\Filament\Resources\Pages\Pages\CreatePage;
 use App\Infrastructure\Filament\Resources\Pages\Pages\EditPage;
 use App\Infrastructure\Filament\Resources\Sites\Pages\CreateSite;
@@ -14,6 +15,7 @@ use App\Infrastructure\Models\Site;
 use App\Infrastructure\Models\User;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
+use Tests\Support\InSiteMode;
 use Tests\Support\PageFixtures;
 use Tests\Support\Sites;
 use Tests\TestCase;
@@ -21,6 +23,8 @@ use Tests\TestCase;
 /** The admin of several sites in the `shared` mode: the Sites resource and a page on more than one site. */
 final class SiteAdminTest extends TestCase
 {
+    use InSiteMode;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -44,6 +48,27 @@ final class SiteAdminTest extends TestCase
         $site = Site::query()->where('key', 'shadow-garden')->sole();
         self::assertSame(['cs', 'en'], $site->locales()->pluck('locale')->all());
         self::assertSame(2, $site->settings()->count());
+    }
+
+    public function test_an_origin_of_another_site_is_refused(): void
+    {
+        Sites::create('main', url: 'https://main.test');
+
+        Livewire::test(CreateSite::class)
+            ->fillForm([
+                'key' => 'other',
+                'name' => 'Other',
+                'url' => 'https://other.test',
+                'extra_origins' => ['https://MAIN.test/contact'],
+                'locales' => [['locale' => 'en', 'home_page_id' => null]],
+            ])
+            ->call('create')
+            ->assertHasFormErrors(['extra_origins']);
+
+        $this->artisan('cms:site:create other --url=https://main.test')
+            ->expectsOutputToContain('The origin of https://main.test belongs to the site main')
+            ->assertFailed();
+        self::assertSame(1, Site::query()->count());
     }
 
     public function test_an_administrator_sets_the_home_page_and_order_of_the_languages(): void
@@ -102,5 +127,10 @@ final class SiteAdminTest extends TestCase
 
         self::assertSame([$alpha->id], $page->siteIds());
         self::assertNull($beta->defaultLocale()->home_page_id);
+    }
+
+    protected static function siteMode(): SiteMode
+    {
+        return SiteMode::Shared;
     }
 }

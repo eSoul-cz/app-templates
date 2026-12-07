@@ -52,10 +52,16 @@ final readonly class PageWriter
         }
 
         $attributes = $this->content->check($attributes, $page);
+        $previousLocale = $page->exists ? $page->locale : null;
         // A new page is always written.
         $written = $this->fill($page, $attributes);
         /** @var array<int, Placement>|null $placements */
         $placements = $attributes['sites'] ?? null;
+
+        // A page in another language is no longer the home page of its former language.
+        if ($previousLocale !== null && $previousLocale !== $page->locale) {
+            SiteLocale::query()->where('home_page_id', $page->id)->where('locale', '!=', $page->locale)->update(['home_page_id' => null]);
+        }
 
         if (is_array($placements)) {
             $this->place($page, $placements);

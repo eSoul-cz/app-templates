@@ -7,6 +7,7 @@ namespace App\Infrastructure\Filament\Resources\Sites;
 use App\Domain\Cms\ContentLocale;
 use App\Domain\Cms\SiteKey;
 use App\Domain\Cms\SiteVariable;
+use App\Infrastructure\Cms\FormOrigins;
 use App\Infrastructure\Filament\CmsAdmin;
 use App\Infrastructure\Filament\Resources\Sites\Pages\CreateSite;
 use App\Infrastructure\Filament\Resources\Sites\Pages\EditSite;
@@ -15,6 +16,7 @@ use App\Infrastructure\Models\Page;
 use App\Infrastructure\Models\Site;
 use App\Infrastructure\Models\SiteLocale;
 use BackedEnum;
+use Closure;
 use Filament\Actions\EditAction;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Select;
@@ -68,10 +70,12 @@ final class SiteResource extends Resource
                     ->required()
                     ->url()
                     ->maxLength(255)
+                    ->rule(static fn (?Site $record): Closure => self::originsOfNoOtherSite($record))
                     ->helperText('The canonical origin, e.g. https://example.com: links, and the form endpoint accepts posts from it.'),
                 TagsInput::make('extra_origins')
                     ->label('Other origins')
                     ->placeholder('https://www.example.com')
+                    ->rule(static fn (?Site $record): Closure => self::originsOfNoOtherSite($record))
                     ->helperText('Further origins whose forms post to this CMS (www, an old domain).'),
             ]),
             Section::make('Languages')
@@ -176,5 +180,25 @@ final class SiteResource extends Resource
             'create' => CreateSite::route('/create'),
             'edit' => EditSite::route('/{record}/edit'),
         ];
+    }
+
+    /**
+     * A validation rule: the origin (or each one of a list) belongs to no other site, so a form post says its site.
+     *
+     * @return Closure(string, mixed, Closure(string): mixed): void
+     */
+    private static function originsOfNoOtherSite(?Site $record): Closure
+    {
+        return static function (string $attribute, mixed $value, Closure $fail) use ($record): void {
+            $origins = resolve(FormOrigins::class);
+
+            foreach (is_array($value) ? $value : [$value] as $origin) {
+                $other = is_string($origin) ? $origins->claimedBy($origin, $record?->id) : null;
+
+                if ($other !== null) {
+                    $fail("The origin {$origin} belongs to the site {$other->name}.");
+                }
+            }
+        };
     }
 }

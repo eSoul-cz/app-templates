@@ -53,7 +53,7 @@ final readonly class AddonInstaller
             $commands[] = ['composer', 'update', ...$packages, '-W'];
         }
         if ($this->needsPnpm($project, $report)) {
-            $commands[] = ['pnpm', 'install'];
+            $commands[] = ['pnpm', 'install', '--no-frozen-lockfile'];
         }
         if (is_file($project . '/' . Builder::GUIDELINES_CONFIG)) {
             $own = $project . '/vendor/bin/esoul-guidelines';

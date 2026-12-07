@@ -364,7 +364,7 @@ unless `--no-install` is given runs (with `--no-install` it prints the commands 
 | Condition | Command, run in the project |
 | --- | --- |
 | `composer.lock` exists and the merge added keys to `require` / `require-dev` of `composer.json`, or the addon asks for a package the lock does not hold yet | `composer update <packages> -W` (the added keys plus the addon's packages missing from `composer.lock`, so a repeated run finishes an install that failed; never a package the project already has locked; platform requirements such as `php` are left out) |
-| `pnpm-lock.yaml` exists and `package.json` changed, or the addon asks for a dependency the lock's root importer does not hold | `pnpm install` |
+| `pnpm-lock.yaml` exists and `package.json` changed, or the addon asks for a dependency the lock's root importer does not hold | `pnpm install --no-frozen-lockfile` (the command changed `package.json` on purpose, so a shell with `CI=true` must not install frozen) |
 | `esoul-guidelines.json` exists | `esoul-guidelines sync --no-interaction` (the project's `vendor/bin/esoul-guidelines`, else this repository's) |
 
 It prints a report grouped as created, merged, appended, inserted, formatted, kept (differs) and skipped, then the manifest's `steps`. An addon never runs scripts

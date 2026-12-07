@@ -33,6 +33,13 @@ Affects: every variant with ESLint or Prettier / `astro/ssr`, `astro/static`, `a
 `.agents/` and `.claude/` (where `npx skills add` installs a project's agent skills) and `.codex/` are excluded from ESLint and Prettier, and `skills-lock.json` from Prettier, so `eslint .` and `prettier --check .` no longer read the skills. The templates ship no stylelint.
 
 Migration: add `.agents/`, `.claude/` and `.codex/` to the ignores of `eslint.config.js` and add `.agents`, `.claude`, `.codex` and `skills-lock.json` to `.prettierignore` (and to the ignores of stylelint, if the project added it).
+### 2026-12-07: The CMS publisher: a Go listener that builds and installs the site on publish
+
+Affects: `astro-cms-frontend` / `astro/cms-client` (new `publisher/` with its `Dockerfile`, new `scripts/publish-build.sh`, `README.md`); `astro-cms` / `astro-cms/root` (`README.md`, `docs/contract.md` section 7 "Publisher API")
+
+The frontend ships the publisher of ADR-0010 (esoul-infrastructure): a static Go binary, process 1 of its own image (`publisher/Dockerfile`, built from the repository root), that idles at a few MB and, when the CMS posts `POST /publishes`, runs `scripts/publish-build.sh` (`astro build` from the export, read over FastCGI from the CMS container, `verify-dist`, `static-site-release.sh install`), then reports the release id and content hash back to the CMS. Publishes during a build are coalesced, the state survives restarts, a build over 10 minutes is killed, and the publisher builds the current content at start. The contract's new section 7 is the wire contract with the CMS. The `Jenkinsfile` and the root `Dockerfile` are unchanged until `astroPipeline` has its publisher mode, so nothing changes for a deployed site yet.
+
+Migration: none required now. A project that will move to the publisher copies `publisher/` and `scripts/publish-build.sh` from the template and the "Publisher" section of `README.md`; the move itself (stack shape `static-publisher`, the CMS's `CMS_BUILD_TRIGGER=publisher`, the publisher mode of the `Jenkinsfile`) comes with the later entries of this programme.
 
 ### 2026-12-07: Instance slots survive Symfony Process and log a missing slot
 

@@ -6,6 +6,8 @@ export interface LlmsPage {
     title: string;
     description: string | null;
     noindex?: boolean;
+    /** Heading of the group the page is listed under (a site in several languages groups by language); default "Pages". */
+    section?: string;
 }
 
 export interface LlmsInput {
@@ -20,9 +22,13 @@ export function buildLlmsTxt({ siteName, description, pages }: LlmsInput): strin
     const lines = [`# ${oneLine(siteName)}`, ''];
     if (description) lines.push(`> ${oneLine(description)}`, '');
 
-    const listed = pages.filter((page) => !page.noindex);
-    if (listed.length > 0) {
-        lines.push('## Pages', '');
+    const sections = new Map<string, LlmsPage[]>();
+    for (const page of pages.filter((candidate) => !candidate.noindex)) {
+        const section = page.section ?? 'Pages';
+        sections.set(section, [...(sections.get(section) ?? []), page]);
+    }
+    for (const [section, listed] of sections) {
+        lines.push(`## ${oneLine(section)}`, '');
         for (const page of listed) {
             const text = page.description ? `: ${oneLine(page.description)}` : '';
             lines.push(`- [${oneLine(page.title)}](${page.url})${text}`);

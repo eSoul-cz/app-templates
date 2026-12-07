@@ -5,9 +5,10 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 
 import type { AstroIntegrationLogger } from 'astro';
+import { dictionaries } from '../../i18n/locales';
 import { cmsEnv, cmsPaths } from './env';
 import { resolveMedia } from './media';
-import { exportSchema, type CmsExport } from './schema';
+import { exportSchema, SCHEMA_VERSION, type CmsExport } from './schema';
 
 let loading: Promise<CmsExport> | undefined;
 
@@ -58,7 +59,19 @@ async function load(logger: AstroIntegrationLogger): Promise<CmsExport> {
     const parsed = exportSchema.safeParse(raw);
     if (!parsed.success) {
         const issues = parsed.error.issues.map((issue) => `  - ${issue.path.join('.') || '(export)'}: ${issue.message}`).join('\n');
-        throw new Error(`The export does not match contract v1 (docs/contract.md):\n${issues}`);
+        throw new Error(`The export does not match contract v${SCHEMA_VERSION} (docs/contract.md):\n${issues}`);
+    }
+
+    // The export token chooses the site in the CMS; SITE_KEY makes sure it is the site of this stack (the fixture is the example site).
+    if (cmsEnv.source === 'api' && cmsEnv.siteKey && parsed.data.site.key !== cmsEnv.siteKey) {
+        throw new Error(`The export is of the site "${parsed.data.site.key}", but this build is SITE_KEY=${cmsEnv.siteKey}: check the export token.`);
+    }
+    // Every language of the site needs the interface texts of the frontend.
+    const missing = parsed.data.locales.map((locale) => locale.code).filter((code) => !(code in dictionaries));
+    if (missing.length > 0) {
+        throw new Error(
+            `The site has the language(s) ${missing.join(', ')}, which the frontend has no interface texts for: add src/i18n/<code>.ts and list it in src/i18n/locales.ts.`,
+        );
     }
 
     // scripts/verify-extra.mjs compares dist with the export the build was really made from.
@@ -66,7 +79,9 @@ async function load(logger: AstroIntegrationLogger): Promise<CmsExport> {
     await writeFile(cmsPaths.sourceInfo, JSON.stringify({ source: cmsEnv.source, export: raw }));
 
     await resolveMedia(parsed.data, logger, cmsEnv.source);
-    logger.info(`CMS (${cmsEnv.source}): ${parsed.data.pages.length} pages (${parsed.data.contentHash.slice(0, 19)}).`);
+    logger.info(
+        `CMS (${cmsEnv.source}): site ${parsed.data.site.key}, ${parsed.data.locales.map((locale) => locale.code).join(', ')}, ${parsed.data.pages.length} pages (${parsed.data.contentHash.slice(0, 19)}).`,
+    );
 
     return parsed.data;
 }

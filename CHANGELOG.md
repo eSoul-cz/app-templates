@@ -26,6 +26,14 @@ Migration: what an existing project must do (or "none").
 
 ## Unreleased
 
+### 2026-12-07: The CMS frontend on contract v2: one site, its languages and fallback pages
+
+Affects: `astro-cms-frontend` / `astro/cms-client` (`src/lib/cms/schema.ts`, `routes.ts`, `site.ts`, `loader.ts`, `client.ts`, `env.ts`, `sitemap.ts`, `markdown.ts`, `integration.ts`, `src/content.config.ts`, `src/i18n/`, `src/pages/[...slug].astro`, `[...slug].md.ts`, `404.astro`, `[locale]/404.astro`, `llms.txt.ts`, `src/components/SiteFrame.astro`, `Header.astro`, `NotFound.astro`, `Blocks.astro`, `scripts/verify-extra.mjs`, `contract/`, `src/lib/cms/fixture.json`, `e2e/cms.spec.ts`, `astro.config.mjs`, `.env.example`, `README.md`); `astro-static` / `astro/static` (`src/layouts/BaseLayout.astro`, `src/lib/site-pages.ts`, `src/pages/index.astro`, `src/pages/404.astro`, `src/lib/seo/llms.ts`, `scripts/verify-dist.mjs`, `e2e/serve.mjs`); `astro-cms` / `astro-cms/root` (`docs/contract.md` v2, `README.md`)
+
+The frontend accepts only contract v2 (ADR-0011 and ADR-0012 of esoul-infrastructure): the export of one site (`site`, checked against `SITE_KEY` when set) with its languages (`locales[]`, settings per language) and pages per language (`translationKey`, `inMenu`, `fallback`). The default language is at the root and every other one under `/<code>/`; one routes module (`src/lib/cms/routes.ts`) gives the URLs, the menu (pages with `inMenu`), the language switcher, `hreflang` with `x-default`, canonical links, Markdown versions, sitemap alternates and `llms.txt` grouped by language. A page shown in place of a missing translation keeps its language's interface, marks its content with `lang`, shows a notice and names the original as canonical, and stays out of `hreflang`, the sitemap and `llms.txt`. Interface texts are typed dictionaries per language (`src/i18n/`); a language without one fails the build. Each language has its 404 page (`/<code>/404.html`). `astro/static`: `BaseLayout` takes `lang` (no more hard-coded `en`), `canonicalPath`, `alternates` and `skipLabel`, `llms.txt` can group pages by section, and `verify-dist` treats `<prefix>/404` as an error page and keeps pages whose canonical is another page out of the sitemap and `llms.txt`.
+
+Migration: an `astro-cms-frontend` project moves together with its backend, in the same template update (contract v2 needs the `laravel-cms` exporter v2): take the files listed above from the template, keep your own components and texts, add `src/i18n/<code>.ts` for each language of your site and run `pnpm contract:sync`. An `astro-static` project passes `lang` to `BaseLayout` (`siteLocale` of `src/lib/site-pages.ts`) on every page and takes `scripts/verify-dist.mjs`, `src/lib/seo/llms.ts` and `e2e/serve.mjs`.
+
 ### 2026-12-07: The CMS frontend deploys its publisher (astroPipeline publisher mode)
 
 Affects: `astro-cms-frontend` / `astro/cms-client` (`Jenkinsfile`, `Dockerfile` comment, `README.md`), `variants/astro-cms-frontend.json` (description)
@@ -840,6 +848,7 @@ Affects: `laravel-inertia`, `laravel-filament`, `laravel-inertia-filament`, `lar
 The `repositories` entry for `https://packages.esoul.cz` is gone: `esoul-cz/laravel-cqrs`, `esoul-cz/cqrs` and `esoul-cz/guidelines` resolve from Packagist (the Satis repository only mirrored them). A project adds the entry back when it takes a private package.
 
 Migration: remove the `repositories` entry from `composer.json` and run `composer update --lock`.
+
 ### 2026-11-23: New variant `astro-ssr`
 
 Affects: new variant `astro-ssr` / layer `astro/ssr`, `variants/astro-ssr.json`.
@@ -853,6 +862,7 @@ existing steps (a one-call `astroPipeline` is planned), Vitest and Playwright sp
 image handling: a project adds those itself.
 
 Migration: none, new variant.
+
 ### 2026-11-23: `astro-laravel-cms` is split into `laravel-cms`, `astro-cms-frontend` and `astro-cms`; new `astro-static`
 
 Affects: variants `laravel-cms` (new), `astro-cms-frontend` (new), `astro-cms` (new, the thin root), `astro-static` (new); variant `astro-laravel-cms` is removed /

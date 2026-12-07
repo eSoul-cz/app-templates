@@ -1,4 +1,4 @@
-// Markdown version of a page (`/<slug>.md`, `/index.md` for the home page), advertised with
+// Markdown version of a page (its path comes from routes.ts: `/<slug>.md`, `/index.md`, `/<code>/<slug>.md`), advertised with
 // `<link rel="alternate" type="text/markdown">`. It carries the same facts as the HTML page and nothing else.
 import type { CmsBlock, CmsPage } from './schema';
 
@@ -19,9 +19,6 @@ function renderBlock(block: CmsBlock, origin: URL): string {
         }
     }
 }
-
-/** Path of the Markdown version, relative to the site root. */
-export const markdownPath = (page: Pick<CmsPage, 'isHome' | 'slug'>): string => (page.isHome ? '/index.md' : `/${page.slug}.md`);
 
 export function pageToMarkdown(page: CmsPage, origin: URL): string {
     const parts = [`# ${page.title}`];

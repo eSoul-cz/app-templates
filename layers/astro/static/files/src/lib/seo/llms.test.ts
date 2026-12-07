@@ -42,6 +42,34 @@ describe('buildLlmsTxt', () => {
         expect(text).not.toContain('thanks');
     });
 
+    it('groups the pages under their section, in the order the sections first appear', () => {
+        const text = buildLlmsTxt({
+            siteName: 'Example',
+            description: null,
+            pages: [
+                { url: 'https://example.com/', title: 'Home', description: null, section: 'English' },
+                { url: 'https://example.com/cs/', title: 'Úvod', description: null, section: 'Čeština' },
+                { url: 'https://example.com/about/', title: 'About', description: null, section: 'English' },
+            ],
+        });
+
+        expect(text).toBe(
+            [
+                '# Example',
+                '',
+                '## English',
+                '',
+                '- [Home](https://example.com/)',
+                '- [About](https://example.com/about/)',
+                '',
+                '## Čeština',
+                '',
+                '- [Úvod](https://example.com/cs/)',
+                '',
+            ].join('\n'),
+        );
+    });
+
     it('omits the page section when nothing is indexable', () => {
         expect(buildLlmsTxt({ siteName: 'Example', description: null, pages: [] })).toBe('# Example\n');
     });

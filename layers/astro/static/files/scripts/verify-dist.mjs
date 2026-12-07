@@ -4,12 +4,15 @@
 // Astro and the sitemap integration only log many of their errors and the build still finishes, so the output is
 // checked here and the script exits 1 on any problem:
 //   - every page has <title>, canonical, a Content-Security-Policy without 'unsafe-inline' / 'unsafe-eval' scripts,
+//   - error pages (404.html, and <prefix>/404.html of a site in several languages) and pages whose canonical is another page
+//     (a page shown in place of a missing translation) are left out of the sitemap and llms.txt,
 //   - no admin / localhost addresses leak into the HTML, no `TODO` placeholders in visible text,
 //   - robots.txt exists; with PUBLIC_NOINDEX=true it disallows everything, every page is noindex and there is no
 //     sitemap; otherwise the sitemap lists exactly the indexable pages (no noindex page) and every entry has `lastmod`,
 //   - llms.txt exists and, outside the staging gate, lists every indexable page and no noindex page.
 //
-// Layers may add checks: an optional `scripts/verify-extra.mjs` default-exports `async ({ dist, pages, fail, noindex, sitemap, stagingGate })`
+// Layers may add checks: an optional `scripts/verify-extra.mjs` default-exports
+// `async ({ dist, pages, fail, noindex, nonCanonical, sitemap, stagingGate })`
 // (`sitemap` maps the path of every sitemap entry to its `lastmod`; `stagingGate` is PUBLIC_NOINDEX=true).
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
@@ -57,12 +60,19 @@ const attr = (html, pattern) => html.match(pattern)?.[1] ?? null;
 if (!pages.has('/')) fail('Missing the home page (index.html).');
 if (!pages.has('/404')) fail('Missing 404.html.');
 
+/** 404.html, and <prefix>/404.html of a site in several languages. */
+const isErrorPage = (path) => path === '/404' || path.endsWith('/404');
+
 // --- head -------------------------------------------------------------------------------
 const noindex = new Set();
+/** Pages whose canonical link names another page: neither the sitemap nor llms.txt lists them. */
+const nonCanonical = new Set();
 for (const [path, html] of pages) {
     if (attr(html, /<meta\s+name="robots"\s+content="([^"]*)"/i)?.includes('noindex')) noindex.add(path);
     if (!/<title>[^<]+<\/title>/.test(html)) fail(`${path}: missing <title>.`);
-    if (!attr(html, /<link\s+rel="canonical"\s+href="([^"]+)"/i)) fail(`${path}: missing canonical.`);
+    const canonical = attr(html, /<link\s+rel="canonical"\s+href="([^"]+)"/i);
+    if (!canonical) fail(`${path}: missing canonical.`);
+    else if (!isErrorPage(path) && trim(new URL(canonical).pathname) !== path) nonCanonical.add(path);
 
     const csp = attr(html, /<meta\s+http-equiv="content-security-policy"\s+content="([^"]+)"/i);
     if (!csp) {
@@ -121,10 +131,12 @@ if (stagingGate) {
     for (const [path, lastmod] of sitemap) {
         if (lastmod === null || Number.isNaN(Date.parse(lastmod))) fail(`sitemap entry without a valid lastmod: ${path}`);
         if (noindex.has(path)) fail(`noindex page in the sitemap: ${path}`);
+        else if (nonCanonical.has(path)) fail(`page with another canonical in the sitemap: ${path}`);
         else if (!pages.has(path)) fail(`sitemap lists a page that the build does not produce: ${path}`);
     }
     for (const path of pages.keys())
-        if (path !== '/404' && !noindex.has(path) && !sitemap.has(path)) fail(`indexable page missing from the sitemap: ${path}`);
+        if (!isErrorPage(path) && !noindex.has(path) && !nonCanonical.has(path) && !sitemap.has(path))
+            fail(`indexable page missing from the sitemap: ${path}`);
     console.log(`verify-dist: sitemap ${sitemap.size} URLs, noindex ${noindex.size} pages.`);
 }
 
@@ -136,11 +148,13 @@ if (!existsSync(llmsPath)) {
     if (!/^# .+/m.test(llms)) fail('llms.txt has no title line ("# <site name>").');
     const listed = new Set([...llms.matchAll(/\]\(([^)\s]+)\)/g)].map((match) => trim(new URL(match[1], siteOrigin).pathname)));
     for (const path of listed) if (noindex.has(path)) fail(`noindex page in llms.txt: ${path}`);
+    for (const path of listed) if (nonCanonical.has(path)) fail(`page with another canonical in llms.txt: ${path}`);
     if (stagingGate) {
         if (listed.size > 0) fail('PUBLIC_NOINDEX=true but llms.txt lists pages.');
     } else {
         for (const path of pages.keys())
-            if (path !== '/404' && !noindex.has(path) && !listed.has(path)) fail(`indexable page missing from llms.txt: ${path}`);
+            if (!isErrorPage(path) && !noindex.has(path) && !nonCanonical.has(path) && !listed.has(path))
+                fail(`indexable page missing from llms.txt: ${path}`);
     }
 }
 
@@ -148,7 +162,7 @@ if (!existsSync(llmsPath)) {
 const extra = join(root, 'scripts/verify-extra.mjs');
 if (existsSync(extra)) {
     const { default: run } = await import(pathToFileURL(extra).href);
-    await run({ dist, pages, fail, noindex, sitemap, stagingGate });
+    await run({ dist, pages, fail, noindex, nonCanonical, sitemap, stagingGate });
 }
 
 if (problems.length > 0) {

@@ -1,0 +1,9 @@
+---
+// The error page of the default language (`/404.html`); every other language has its own (`[locale]/404.astro`).
+import NotFound from '../components/NotFound.astro';
+import { loadSite } from '../lib/cms/site';
+
+const { routes } = await loadSite();
+---
+
+<NotFound locale={routes.defaultLocale} />

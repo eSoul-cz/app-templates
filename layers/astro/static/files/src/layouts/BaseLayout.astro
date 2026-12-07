@@ -1,11 +1,13 @@
 ---
-// Shared <head> (SEO, Open Graph, robots switch) and page frame. Pages pass `title`; everything else is optional.
+// Shared <head> (SEO, Open Graph, robots switch) and page frame. Pages pass `title` and `lang`; everything else is optional.
 import { Font } from 'astro:assets';
 
 import '../styles/global.css';
 
 interface Props {
     title: string;
+    /** Language of the page (`<html lang>`), from the site's routes: `src/lib/site-pages.ts`, or the page's route on a CMS site. */
+    lang: string;
     description?: string | null;
     /** Site name for og:site_name and the title suffix. */
     siteName?: string;
@@ -15,20 +17,37 @@ interface Props {
     noindex?: boolean;
     /** Site-relative path of the Markdown version of this page, advertised with `<link rel="alternate" type="text/markdown">`. */
     markdownHref?: string | null;
+    /** Site-relative path of the canonical page when it is not this one (a page shown in place of a missing translation). */
+    canonicalPath?: string | null;
+    /** `hreflang` alternates of the page, with site-relative paths: the page itself and each of its real translations. */
+    alternates?: { hreflang: string; path: string }[];
+    /** Text of the skip link, in the page's language. */
+    skipLabel?: string;
 }
 
-const { title, description, siteName, ogImage = '/og-default.png', noindex = false, markdownHref = null } = Astro.props;
+const {
+    title,
+    lang,
+    description,
+    siteName,
+    ogImage = '/og-default.png',
+    noindex = false,
+    markdownHref = null,
+    canonicalPath = null,
+    alternates = [],
+    skipLabel = 'Skip to content',
+} = Astro.props;
 
 const site = Astro.site ?? new URL('http://localhost:4321');
 const stagingGate = import.meta.env.PUBLIC_NOINDEX === 'true';
 const robots = stagingGate || noindex ? 'noindex,nofollow' : 'index,follow';
-const canonical = new URL(Astro.url.pathname, site).href;
+const canonical = new URL(canonicalPath ?? Astro.url.pathname, site).href;
 const fullTitle = siteName && !title.includes(siteName) ? `${title} | ${siteName}` : title;
 const ogImageUrl = ogImage ? new URL(ogImage, site).href : null;
 ---
 
 <!doctype html>
-<html lang="en">
+<html lang={lang}>
     <head>
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -36,6 +55,7 @@ const ogImageUrl = ogImage ? new URL(ogImage, site).href : null;
         {description && <meta name="description" content={description} />}
         <meta name="robots" content={robots} />
         <link rel="canonical" href={canonical} />
+        {alternates.map((alternate) => <link rel="alternate" hreflang={alternate.hreflang} href={new URL(alternate.path, site).href} />)}
         <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
         <meta name="generator" content={Astro.generator} />
 
@@ -54,7 +74,7 @@ const ogImageUrl = ogImage ? new URL(ogImage, site).href : null;
     </head>
     <body class="flex min-h-dvh flex-col">
         <a href="#main" class="sr-only z-50 rounded-md bg-white px-4 py-2 font-semibold focus:not-sr-only focus:fixed focus:top-2 focus:left-2">
-            Skip to content
+            {skipLabel}
         </a>
         <slot name="header" />
         <main id="main" class="flex-1">

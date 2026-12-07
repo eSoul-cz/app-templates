@@ -83,6 +83,7 @@ layers/<group>/<name>/   a layer, or layers/<name>/ for top-level ones (e.g. `co
   delete.txt             globs removed from the target before this layer's files are applied
 variants/<variant>.json  ordered layer list
 addons/<name>.json       manifest of an addon (its layers live under layers/addons/<name>/, see "Addons")
+e2e/astro-cms-publish/   end-to-end test of the CMS publisher (run on `main`, see "Publishing flow"; run.sh has its usage)
 build/                   output (gitignored)
 ```
 
@@ -393,13 +394,15 @@ There are no template version tags: **the `main` HEAD of a variant repository is
 2. A PR build runs the builder checks and `bin/templates build --all` (every variant must build); it runs no variant checks and
    publishes nothing.
 3. On `main` the `Jenkinsfile` has a second part after the builder checks (stages `Publish: checkout`, `Publish: prepare`, `Check <variant>`,
-   `Addons: list`, `Check <variant> + <addon>`, `Publish variants`): for each variant that declares `ci` in its manifest (`bin/templates variants --json`,
+   `E2E astro-cms publish`, `Addons: list`, `Check <variant> + <addon>`, `Publish variants`): for each variant that declares `ci` in its manifest (`bin/templates variants --json`,
    read in `Publish: prepare`, in the order of the variant names: every variant today) it
    builds the variant and runs the checks the variant's own CI runs. Then, for each addon of `addons/*.json` (`bin/templates addons --json`) and each variant
    it declares that is in that list, it builds the variant with the addon (`bin/templates build <variant> --addon=<addon>`) and runs the same checks of the
    variant's `kind` (stage `Check <variant> + <addon>`); each addon alone, never combinations. Only when **every** check passed it runs
-   `bin/templates publish <variant>` for each variant; a failure of an addon stage blocks it like a failure of a variant. The `Jenkinsfile` holds
-   no check of its own: the checks are the step `templateVariantChecks` of the shared Jenkins libraries (`pipelines`), which an external
+   `bin/templates publish <variant>` for each variant; a failure of an addon stage blocks it like a failure of a variant. The only check of the
+   `Jenkinsfile` itself is `E2E astro-cms publish`: `e2e/astro-cms-publish/run.sh` publishes through the real publisher image of a built
+   `astro-cms-frontend` (Docker on the node; the release script comes from the `deploy` library). The variant checks are the step
+   `templateVariantChecks` of the shared Jenkins libraries (`pipelines`), which an external
    addon's CI (`templateAddonPipeline`) runs on the variants it declares as well, so a variant is checked the same way wherever it is built. They
    depend on the variant's `kind` (the `ci` key of `variants/<name>.json`, see "Layout"; pnpm installs with `--no-frozen-lockfile`
    because a template has no lock file):

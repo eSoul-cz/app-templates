@@ -214,6 +214,7 @@ The addons of this repository: Laravel Pulse (`addons/pulse.json`), internationa
   in a variant built with the addon after its prepare commands and before the PHP checks (`laravel` and `lsr` variants): what the addon adds to the
   project's `extraPrepareCommands` in the Jenkinsfile, such as a compile whose output the tests and the JS build read. No double quote, dollar sign or
   backtick.
+- `whenAddon` is not a key of the manifest but of a layer's own `layer.json` (see "Conditional layers" below).
 - `conflicts` (optional): names of addons a project cannot have together with this one (the relation holds in both directions). `description` is a string; any other key is an error. Addons declare no other relations.
 
 **Default addons and conflicts.** A variant file may list `defaultAddons` (addons of this repository, each declaring the variant). `build` and `publish` apply them, in that order, before the addons asked for with `--addon`, and record them in `.esoul/template.json` like any other. An addon asked for that conflicts with a default **replaces** it (`--addon=tailwind-shadcn` builds without `design-system`); two asked-for addons that conflict, or two defaults that conflict, are an error; `--no-default-addons` builds the neutral base. `addon:apply` refuses an addon that conflicts with one the project has recorded, before writing anything. The variants that had a styling system default to `design-system`; the published `template-*` repositories are the default build (the Jenkins publisher calls `build <variant>` and `publish <variant>` and needs no change). `merge/.prettierrc` is accepted like a `.json` file.
@@ -244,6 +245,21 @@ list order: `files/`, `merge/`, `append/`, then `insert/`.
   markers"). A missing file, a missing slot or a slot on more than one line is an error that names the slot and the file; for a missing slot it says the
   project has to be updated first, and names the changelog entry whose text mentions ``slot `<slot>` `` when there is one. An addon inserts one block per slot
   and file: two layers of one variant with the same `insert/<slot>/<path>` are an error when the addon is loaded (put the text in one layer).
+
+### Conditional layers
+
+A layer of an addon whose `layer.json` has `"whenAddon": "<addon name>"` (lowercase letters, digits and `-`; any other value is an error when the addon is loaded) is applied
+only to a project that **has that addon**. This is how an addon follows the choice between the two styling addons: it lists one layer per styling addon for a variant, each with
+its own `whenAddon` (`design-system`, `tailwind-shadcn`), and the project gets the one that matches (the other keys of `layer.json` are descriptions and are not read).
+
+- **A project has an addon** when it is in the build's selection (the variant's default addons and the ones asked for with `--addon`, whichever is applied first) or, for `addon:apply`, when
+  `.esoul/template.json` records it or it is the addon being applied. The condition is checked for every addon of every build, also an external addon by path or URL.
+- **A layer that waits for an addon the project does not have is skipped, not an error.** `addon:apply` lists it under "Skipped" (`layer <name> (needs the addon "...", which the project does not have)`),
+  `build` prints a `skipped layer` line, and the unconditional layers of the addon (and the layers whose condition holds) still apply, also when none of the conditional ones does. The addon is recorded
+  either way. A skipped layer is not applied later by itself: apply the addon again after the project has taken the addon it waited for.
+- **Inserts.** The rule "one `insert/<slot>/<path>` per addon and variant" holds for layers that can apply together: layers with different `whenAddon` values may have the same insert file (they
+  are checked again against the addons the project really has, and two that both apply are an error before the first write), but two layers with the same condition, or one unconditional layer and a
+  conditional one, may not.
 
 Every path an addon produces must stay inside the project: a path with a `..` segment (also one written with a backslash), an absolute path, a symlink of
 the project that leads out of it, and a file where the project or the addon needs a directory (or the other way round) are errors during planning, before the
@@ -538,7 +554,7 @@ project's; the skill resolves conflicts with them, it does not overwrite them.
   switches the catalog on a page visit whose answer says another locale, before Inertia renders it. The root view has no slot, so the hreflang links are set by the client (docs/i18n.md has the Blade snippet).
 - Styling addons (ADR-0009, amended): the base layers carry no styling system. `design-system` (the default) has the parts `core` (registry line in `.npmrc`, `minimumReleaseAgeExclude`, the guideline layer, `docs/design-system/`), `vue`, `vue-welcome`, `vue-auth`, `lsr`, `astro`, `astro-vue`, `astro-static` and `astro-cms`: the CSS entry (kit layers, contract, `tokens.css`), the token file, Storybook, stylelint, the kit's ESLint preset, and the sample, sign-in and layout files composed from kit components, layout primitives and semantic elements (the composite `AppSkipLink` is the only `<style>`). The token is user-level (pnpm 12 ignores credentials with environment variables in a project `.npmrc`); image builds mount it as the BuildKit secret `npmrc`. `tailwind-shadcn` is exactly the earlier baseline moved into parts (`core`, `vue`, `vue-vite`, `vue-welcome`, `vue-auth`, `lsr`, `astro`, `astro-static`, `astro-cms`): its files are the old files, its Vite, ESLint, Prettier and pnpm lines go in through slots, so a project made from the earlier template already has everything and `addon:apply tailwind-shadcn` only records it (the changelog entry "Styling is an addon" has the migration). A Filament panel theme is a Tailwind build of its own in either case: `inertia-vue`'s Vite config loads the plugin only when `resources/css/filament/*/theme.css` exists and `laravel/filament` installs the packages. `laravel-filament` and `laravel-cms` keep the skeleton's Tailwind (no styling choice, their Vite config is `laravel/base`'s); `astro-ssr` has plain CSS and no default. The neutral base (`--no-default-addons`) has no pages, layouts or CSS entry, so it builds but is not a runnable project and its page tests fail; vitest runs with `passWithNoTests`. The checks of a published variant need the kit (merge blockers: guidelines release G1, kit published, Jenkins npm authentication J1); the `Check <variant> + <addon>` stage of a default addon is skipped because `Check <variant>` builds it.
 - A layer directory is valid even when empty or without `layer.json`; only a missing directory is an "unknown layer". No schema
-  validation of `layer.json`.
+  validation of `layer.json`: the builder reads only `whenAddon` of the layers an addon lists.
 - Glob matching is a small own implementation (no braces, no negation). `delete.txt` globs apply to the target relative to `into`.
 - Appended blank lines are collapsed, and `# comments` are deduplicated like any other line.
 - JSON written by the builder is always re-encoded with 4-space indentation (also `package.json`); Prettier/Pint-style formatting in

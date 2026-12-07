@@ -3,7 +3,8 @@
 // The CMS side of the publisher contract for the end-to-end test (run.sh), behind real PHP-FPM: the export and the two
 // callbacks of docs/contract.md of the `astro-cms` template, nothing else. The export is the golden export of the frontend;
 // run.sh changes it between publishes through files in /e2e:
-//   about-title    the title of the page `about`
+//   title-<slug>   the title of the English page <slug> (`about` is in the menu, `terms` is not)
+//   site-name      the name of the site in the English settings
 //   export-fails   the export answers 500 while it exists
 //   export-hold    the export waits while it exists (and creates export-waiting meanwhile), so a test can hold a build
 // Every report is appended to /e2e/reports.log (one line, for run.sh) and /e2e/reports.jsonl (the whole body).
@@ -41,14 +42,16 @@ if ($method === 'GET' && $path === '/cms-api/v1/export') {
         respond(500, ['message' => 'Server Error']);
     }
     $export = json_decode((string) file_get_contents(STATE . '/golden.json'), true, flags: JSON_THROW_ON_ERROR)['export'];
-    $title = @file_get_contents(STATE . '/about-title');
-    if ($title !== false) {
-        foreach ($export['pages'] as &$page) {
-            if ($page['slug'] === 'about') {
-                $page['title'] = trim($title);
-            }
+    foreach ($export['pages'] as &$page) {
+        $title = $page['locale'] === 'en' ? @file_get_contents(STATE . '/title-' . $page['slug']) : false;
+        if ($title !== false) {
+            $page['title'] = trim($title);
         }
-        unset($page);
+    }
+    unset($page);
+    $siteName = @file_get_contents(STATE . '/site-name');
+    if ($siteName !== false) {
+        $export['locales'][0]['settings']['siteName'] = trim($siteName);
     }
     $export['contentHash'] = 'sha256:' . hash('sha256', json_encode([$export['site'], $export['locales'], $export['pages']], JSON_THROW_ON_ERROR));
     respond(200, $export);

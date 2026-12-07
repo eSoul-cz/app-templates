@@ -89,11 +89,13 @@ def publishVariants() {
 
                 // The publisher of the `astro-cms` set end to end (e2e/astro-cms-publish/run.sh): its image from the built
                 // `astro-cms-frontend`, a CMS behind PHP-FPM, the server's release script (a resource of the `deploy` library)
-                // and NGINX. A failure blocks `Publish variants` like a failing variant check.
+                // and NGINX, once with full builds and once with incremental builds compared with forced ones. A failure blocks
+                // `Publish variants` like a failing variant check.
                 stage('E2E astro-cms publish') {
                     runCommandInTest(image: phpImage, command: "php bin/templates build astro-cms-frontend --out=build/e2e --commit=${sourceCommit}".toString())
                     writeFile(file: 'build/e2e/static-site-release.sh', text: libraryResource('esoul/static-site-release.sh'))
                     sh 'STATIC_SITE_RELEASE="$WORKSPACE/build/e2e/static-site-release.sh" bash e2e/astro-cms-publish/run.sh build/e2e/astro-cms-frontend'
+                    sh 'E2E_INCREMENTAL=1 STATIC_SITE_RELEASE="$WORKSPACE/build/e2e/static-site-release.sh" bash e2e/astro-cms-publish/run.sh build/e2e/astro-cms-frontend'
                 }
 
                 // Each addon of this repository alone (combinations are not checked) on every variant it declares that is published

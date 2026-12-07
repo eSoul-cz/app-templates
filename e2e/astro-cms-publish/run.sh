@@ -13,6 +13,10 @@
 # STATIC_SITE_RELEASE is the release script of the Jenkins libraries (`deploy/resources/esoul/static-site-release.sh`), which
 # the server installs in /usr/local/lib/esoul. Needs Docker and bash; nothing else runs on the host. E2E_KEEP=1 leaves the
 # containers running for a look after the test.
+#
+# E2E_INCREMENTAL=1 runs the same steps with incremental builds (PUBLISHER_INCREMENTAL=1, ADR-0010 Decision 10): the
+# publisher compares each incremental release with a forced build of the same content, and the test requires every
+# comparison to find them identical, after a change of a page in the menu, of a page outside it and of the settings.
 set -euo pipefail
 
 here=$(cd "$(dirname "$0")" && pwd)
@@ -92,6 +96,7 @@ docker run -d --name "$run-client" --network "$run" --entrypoint sleep "$CURL_IM
 start_publisher() {
     # No --init: the publisher is process 1 and reaps the build's orphans itself (publisher/process.go).
     docker run -d --name "$run-publisher" --network "$run" --network-alias publisher-e2e --memory 1g --cpus 2 \
+        -e PUBLISHER_INCREMENTAL="${E2E_INCREMENTAL:-}" -e PUBLISHER_COMPARE_INTERVAL=1s \
         -e PUBLISHER_TOKEN=$PUBLISHER_TOKEN -e CMS_API_TOKEN=e2e-export-token -e CMS_CALLBACK_TOKEN=e2e-callback-token \
         -e CMS_HOST=admin.e2e.test -e SITE_KEY=example -e SITE_URL=http://www.e2e.test -e PUBLIC_NOINDEX=false \
         -v "$run-site:/site" -v "$run-cache:/app/node_modules/.astro" \
@@ -142,6 +147,19 @@ state_is() {
     [[ $body == *"\"state\":\"$2\""* ]]
 }
 about_says() { page /about/ | grep -q "$1"; }
+publisher_log() { docker logs "$run-publisher" 2>&1; }
+# logged PATTERN: the publisher logged a line matching the extended regex (no pipe into grep -q: pipefail and SIGPIPE).
+logged() { grep -q -E "$1" <<<"$(publisher_log)"; }
+
+# settle RELEASE: with incremental builds, wait for the publisher's comparison of RELEASE with a forced build (it runs when
+# the publisher is idle), and require it to be identical.
+verdict() { logged "incremental release (is identical|differs).*\"release\":\"$1\""; }
+settle() {
+    [ "${E2E_INCREMENTAL:-}" = 1 ] || return 0
+    wait_until 300 "the comparison of $1 with a forced build" verdict "$1"
+    logged "is identical to a forced build.*\"release\":\"$1\"" || fail "the incremental release $1 differs from a forced build"
+    echo "incremental release $1 is identical to a forced build"
+}
 
 # --- 1. the build at start ------------------------------------------------------------------------------------------------
 
@@ -160,6 +178,9 @@ page /cs/thanks/ | grep -q '<link rel="canonical" href="http://www.e2e.test/than
 missing=$(docker exec "$run-client" curl -sS -o /dev/null -w '%{http_code}' http://web/cs/neexistuje/)
 [ "$missing" = 404 ] && docker exec "$run-client" curl -sS http://web/cs/neexistuje/ | grep -q 'Stránka nenalezena' || fail "/cs/ has no Czech 404 page"
 echo "live: $start_release"
+if [ "${E2E_INCREMENTAL:-}" = 1 ]; then
+    logged '"kind":"start".*"force":true' || fail "the build at start was not forced"
+fi
 
 log "2. The API refuses another token and answers its health check without one"
 TOKEN=wrong api POST /publishes '{"publishId":99}'
@@ -177,7 +198,7 @@ fi
 # --- 3. a publish ---------------------------------------------------------------------------------------------------------
 
 log "3. A publish of changed content is live when the CMS gets its result"
-echo "About the publisher" >"$state/about-title"
+echo "About the publisher" >"$state/title-about"
 started=$SECONDS
 publish 1
 wait_until 120 "publish 1" reported /cms-api/v1/publishes/1/status SUCCESS
@@ -188,16 +209,17 @@ about_says "About the publisher" || fail "/about/ does not show the published ti
 [ "$(report_of /cms-api/v1/publishes/1/status | field hash)" != "$(field hash <<<"$start_report")" ] || fail "the content hash did not change"
 state_is 1 success || fail "GET /publishes/1: $body"
 [[ $body == *"\"release\":\"$release1\""* ]] || fail "GET /publishes/1 names no release: $body"
+settle "$release1"
 
 # --- 4. coalescing --------------------------------------------------------------------------------------------------------
 
 log "4. Publishes that arrive during a build share the next build"
 # The export of build 2 waits until publishes 3 and 4 are in, so they cannot catch that build.
 touch "$state/export-hold"
-echo "About version three" >"$state/about-title"
+echo "About version three" >"$state/title-about"
 publish 2
 wait_until 60 "build 2 to read the export" held
-echo "About version four" >"$state/about-title"
+echo "About version four" >"$state/title-about"
 publish 3
 publish 4
 rm "$state/export-hold"
@@ -210,12 +232,13 @@ release4=$(report_of /cms-api/v1/publishes/4/status | field release)
 [ "$release3" = "$release4" ] && [ "$release2" != "$release3" ] || fail "releases $release2, $release3, $release4: 3 and 4 were not one build"
 [ "$(live_release)" = "$release4" ] || fail "NGINX serves $(live_release), not $release4"
 about_says "About version four" || fail "the latest content did not win"
+settle "$release4"
 
 # --- 5. a failed build ----------------------------------------------------------------------------------------------------
 
 log "5. A failed build reports the failure and leaves the previous release live"
 touch "$state/export-fails"
-echo "About version five" >"$state/about-title"
+echo "About version five" >"$state/title-about"
 publish 5
 wait_until 120 "publish 5 to fail" reported /cms-api/v1/publishes/5/status FAILURE
 grep '"/cms-api/v1/publishes/5/status"' "$state/reports.jsonl" | grep -q 'The previous release stays live' || fail "the failure message"
@@ -229,7 +252,7 @@ rm "$state/export-fails"
 log "6. A publisher stopped during a build builds the publish again after its restart"
 # The export of build 6 waits until the publisher was restarted, so the restart always cuts the build off.
 touch "$state/export-hold"
-echo "About version six" >"$state/about-title"
+echo "About version six" >"$state/title-about"
 publish 6
 wait_until 60 "build 6 to read the export" held
 docker restart -t 20 "$run-publisher" >/dev/null
@@ -239,6 +262,21 @@ wait_until 600 "publish 6 after the restart" reported /cms-api/v1/publishes/6/st
 [ "$(reports | grep -c '^/cms-api/v1/publishes ')" = 1 ] || fail "the restart built twice (an extra build at start)"
 [ "$(live_release)" = "$(report_of /cms-api/v1/publishes/6/status | field release)" ] || fail "NGINX does not serve the release of publish 6"
 about_says "About version six" || fail "/about/ after the restart"
+
+if [ "${E2E_INCREMENTAL:-}" = 1 ]; then
+    log "7. Incremental builds stay identical to forced ones after a page outside the menu and the settings change"
+    echo "Terms of the site" >"$state/title-terms"
+    publish 7
+    wait_until 120 "publish 7" reported /cms-api/v1/publishes/7/status SUCCESS
+    page /terms/ | grep -q "Terms of the site" || fail "/terms/ does not show its new title"
+    settle "$(report_of /cms-api/v1/publishes/7/status | field release)"
+
+    echo "Example Site Renamed" >"$state/site-name"
+    publish 8
+    wait_until 120 "publish 8" reported /cms-api/v1/publishes/8/status SUCCESS
+    page /about/ | grep -q "Example Site Renamed" || fail "/about/ does not show the new site name"
+    settle "$(report_of /cms-api/v1/publishes/8/status | field release)"
+fi
 
 log "Idle publisher"
 sleep 2

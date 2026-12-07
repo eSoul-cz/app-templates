@@ -1,8 +1,8 @@
 # Site (frontend)
 
 Static website built with Astro 7 and Tailwind 4 from the content of a headless CMS (the Laravel + Filament `backend`, its own repository).
-The build fetches the content export, the result is a `FROM scratch` image with `dist/` only, and the Komodo stack unpacks it into
-`releases/<id>/` and switches `current`. This file is about running and operating the frontend; the engineering rules are in
+The site is built by its publisher (`publisher/`, "Publisher"), a container of the Komodo stack that builds the content export
+into a new release (`releases/<id>/`, `current`) whenever the CMS publishes. This file is about running and operating the frontend; the engineering rules are in
 `docs/project_guidelines/`, the contract with the backend is `docs/contract.md` of the monorepo (`astro-cms` template) and the golden
 file in `contract/`.
 
@@ -107,14 +107,19 @@ is generated from them.
 
 ## Delivery
 
-`Jenkinsfile`: one call of `astroPipeline` (image mode): checks on the fixture for pull requests; on the deploy branches the real export is built once,
-verified (`pnpm verify`) and tested in the browser, `esoul-guidelines check` runs in its own stage (Docker image, see "Guidelines"), then `dockerBuildMultiArch` builds the image from that exact `dist/` and `deployKomodoStack` rolls it out.
-A publish from the backend starts it with `CMS_PUBLISH_ID` and the result goes back to the backend. The `Dockerfile` is `FROM scratch` + `COPY dist/ /dist/`: no
-build stage, no build argument, no token in the image build. Rollback is redeploying the previous image. NGINX (one site definition with the backend, see the
-`astro-cms` template) serves `current` and `/_cms/` media from the backend's bind-mounted directory.
+`Jenkinsfile`: one call of `astroPipeline` in publisher mode. Every build runs the checks on the fixture (no credential) and the
+Playwright specs on that build, and `esoul-guidelines check` runs in its own stage (Docker image, see "Guidelines"). On the deploy
+branches Jenkins then builds the publisher image from `publisher/Dockerfile` with the commit as `GIT_COMMIT`, pushes it and deploys the
+Komodo stack (shape `static-publisher`); the new publisher builds the current content at start, and the stack's hook waits until that
+release is live. Publishing content never goes through Jenkins. Rollback: `rollbackStaticSite` (or the release script's `rollback`)
+for the files, the previous image for the code. NGINX serves `site/current` of the stack and `/_cms/` media from the backend's
+directory.
+
+Jenkins fallback (`CMS_BUILD_TRIGGER=jenkins` in the backend, a `static-image` stack): `mode: 'image'` in the same `Jenkinsfile`. A
+publish then starts the job with `CMS_PUBLISH_ID`, the build reads the real export with the export token, and the root `Dockerfile`
+(`FROM scratch` + `COPY dist/ /dist/`) carries the verified `dist/` to the stack.
 
 - Preview URL: _TBD_ (HTTP basic auth in the web server; the password is a Komodo variable, never in the repository).
-- Build agent address (has to be in `CMS_API_ALLOWED_IPS` of the backend): _TBD_.
 - Deliberate deviations from the design: _none yet_.
 
 ## Publisher
@@ -162,8 +167,7 @@ server.
 Logs are JSON lines on stdout (Loki). Change the publisher with its tests: `cd publisher && go test ./...` (Go 1.27). The
 end-to-end test of the publisher runs in the CI of the templates (`e2e/astro-cms-publish/` of eSoul-cz/app-templates).
 
-Until `astroPipeline` builds and deploys this image (its publisher mode), the `Jenkinsfile` still builds the `FROM scratch` image of
-the root `Dockerfile`; a site moves to the publisher with that change.
+Jenkins builds and deploys this image (`astroPipeline`, publisher mode; "Delivery").
 
 ## Addons
 

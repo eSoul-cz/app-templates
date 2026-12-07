@@ -26,6 +26,14 @@ Migration: what an existing project must do (or "none").
 
 ## Unreleased
 
+### 2026-12-07: Instance slots survive Symfony Process and log a missing slot
+
+Affects: every Laravel variant / `laravel/base` (`app/Infrastructure/Telemetry/ServiceInstanceSlot.php`, `README.md`, `tests/Unit/Infrastructure/Telemetry`)
+
+`ServiceInstanceSlot` sets `OTEL_RESOURCE_ATTRIBUTES` and `OTEL_RESOURCE_ATTRIBUTES_WITHOUT_SLOT` in `$_SERVER` as well as with `putenv()`, so a command the scheduler starts through Symfony Process takes `<instance>-1` instead of nesting the slot (`<instance>-0-1`) when `variables_order` has no `E`. A process that cannot take a slot logs `OpenTelemetry: no instance slot in …` with `error_log()`.
+
+Migration: copy `app/Infrastructure/Telemetry/ServiceInstanceSlot.php` and its test from the template, and add the README paragraph on a missing slot under "OpenTelemetry".
+
 ### 2026-12-06: Delta metrics with a `service.instance.id` slot per PHP process
 
 Affects: every Laravel variant / `laravel/base` (`app/Infrastructure/Telemetry/ServiceInstanceSlot.php`, `bootstrap/telemetry.php`, `composer.json` `autoload.files`, `.env.example`, `README.md`, `tests/Unit/Infrastructure/Telemetry`)

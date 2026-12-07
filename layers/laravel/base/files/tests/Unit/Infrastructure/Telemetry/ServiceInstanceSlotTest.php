@@ -41,6 +41,20 @@ final class ServiceInstanceSlotTest extends TestCase
         ];
     }
 
+    /** @return iterable<string, array{list<string>, string}> */
+    public static function children(): iterable
+    {
+        $child = 'require "vendor/autoload.php"; echo getenv("OTEL_RESOURCE_ATTRIBUTES");';
+        yield 'a shell command' => [[], 'passthru(' . var_export(escapeshellarg(PHP_BINARY) . ' -r ' . escapeshellarg($child), true) . ');'];
+        foreach (['GPCS', 'EGPCS'] as $order) {
+            yield 'Symfony Process, as the scheduler starts a command, variables_order=' . $order => [
+                ['-d', 'variables_order=' . $order],
+                '$child = new Symfony\Component\Process\Process([PHP_BINARY, "-r", ' . var_export($child, true) . ']);'
+                . ' $child->mustRun(); echo $child->getOutput();',
+            ];
+        }
+    }
+
     public function test_each_holder_gets_the_lowest_free_slot_and_a_freed_slot_is_taken_again(): void
     {
         $first = ServiceInstanceSlot::claim($this->directory);
@@ -87,17 +101,31 @@ final class ServiceInstanceSlotTest extends TestCase
         );
     }
 
-    /** The scheduler starts each command as a process of its own, which inherits the environment of the scheduler. */
-    public function test_a_process_started_by_a_process_with_a_slot_takes_its_own_slot_of_the_same_instance(): void
+    /**
+     * The scheduler starts each command as a process of its own, which inherits the environment of the scheduler.
+     *
+     * @param  list<string>  $options
+     */
+    #[DataProvider('children')]
+    public function test_a_process_started_by_a_process_with_a_slot_takes_its_own_slot_of_the_same_instance(array $options, string $code): void
     {
-        $inner = escapeshellarg(PHP_BINARY) . ' -r ' . escapeshellarg('require "vendor/autoload.php"; echo getenv("OTEL_RESOURCE_ATTRIBUTES");');
-        $process = $this->php('passthru(' . var_export($inner, true) . ');');
+        $process = $this->php($code, [], $options);
         $process->mustRun();
 
         self::assertSame(
             'deployment.environment.name=test,service.instance.id=web,service.instance.id=web-1',
             $process->getOutput(),
         );
+    }
+
+    public function test_a_process_without_a_slot_keeps_the_instance_of_the_container_and_says_so(): void
+    {
+        $missing = $this->directory . '/missing';
+        $process = $this->php('echo getenv("OTEL_RESOURCE_ATTRIBUTES");', ['TMPDIR' => $missing], ['-d', 'error_log=']);
+        $process->mustRun();
+
+        self::assertSame('deployment.environment.name=test,service.instance.id=web', $process->getOutput());
+        self::assertStringContainsString('OpenTelemetry: no instance slot in ' . $missing, $process->getErrorOutput());
     }
 
     public function test_nothing_changes_while_the_sdk_does_not_autoload(): void
@@ -119,11 +147,12 @@ final class ServiceInstanceSlotTest extends TestCase
      * A PHP process in the project root that loads Composer's autoloader first, as public/index.php and artisan do.
      *
      * @param  array<string, string|false>  $environment  false removes a variable
+     * @param  list<string>  $options  options of the PHP binary
      */
-    private function php(string $code, array $environment = []): Process
+    private function php(string $code, array $environment = [], array $options = []): Process
     {
         return new Process(
-            [PHP_BINARY, '-r', 'require "vendor/autoload.php"; ' . $code],
+            [PHP_BINARY, ...$options, '-r', 'require "vendor/autoload.php"; ' . $code],
             dirname(__DIR__, 4),
             [
                 'TMPDIR' => $this->directory,

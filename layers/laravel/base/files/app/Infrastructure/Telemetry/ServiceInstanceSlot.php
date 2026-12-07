@@ -38,16 +38,24 @@ final class ServiceInstanceSlot
             return;
         }
 
+        error_clear_last();
         $slot = self::claim(sys_get_temp_dir());
         if ($slot === null) {
-            // No lock file: the process shares the container's instance, as it would without slots.
+            // The process shares the container's instance, as it would without slots, so its delta points can collide again.
+            error_log(sprintf(
+                'OpenTelemetry: no instance slot in %s (%s); this process exports under the instance of the container,'
+                . ' which other processes can share, and the collector drops delta points that arrive out of order.',
+                sys_get_temp_dir(),
+                error_get_last()['message'] ?? 'flock() failed',
+            ));
+
             return;
         }
 
         self::$held = $slot;
         $inherited = self::env(self::INHERITED_ATTRIBUTES) ?? self::env('OTEL_RESOURCE_ATTRIBUTES') ?? '';
-        putenv(self::INHERITED_ATTRIBUTES . '=' . $inherited);
-        putenv('OTEL_RESOURCE_ATTRIBUTES=' . self::resourceAttributes($inherited, (string) gethostname(), $slot->number));
+        self::export(self::INHERITED_ATTRIBUTES, $inherited);
+        self::export('OTEL_RESOURCE_ATTRIBUTES', self::resourceAttributes($inherited, (string) gethostname(), $slot->number));
     }
 
     /**
@@ -108,5 +116,15 @@ final class ServiceInstanceSlot
         $server = $_SERVER[$name] ?? null;
 
         return is_string($server) ? $server : null;
+    }
+
+    /**
+     * Sets a variable for this process and the processes it starts. Symfony Process (the scheduler's commands) passes a
+     * child only the variables of the process environment that are in $_SERVER, besides $_ENV.
+     */
+    private static function export(string $name, string $value): void
+    {
+        putenv($name . '=' . $value);
+        $_SERVER[$name] = $value;
     }
 }

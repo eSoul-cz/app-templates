@@ -56,7 +56,34 @@ final readonly class Catalog
             $entries[] = $this->entry($raw, sprintf('%s: layers[%d]', $file, $index));
         }
 
-        return new Variant($variantName, $package, $description, $entries, property_exists($data, 'ci') ? $this->checks($data->ci, $file) : null);
+        return new Variant(
+            $variantName,
+            $package,
+            $description,
+            $entries,
+            property_exists($data, 'ci') ? $this->checks($data->ci, $file) : null,
+            $this->defaultAddons($data->defaultAddons ?? [], $file),
+        );
+    }
+
+    /** @return list<string> */
+    private function defaultAddons(mixed $raw, string $file): array {
+        if ( ! is_array($raw) || ! array_is_list($raw)) {
+            throw new TemplateException(sprintf('%s: "defaultAddons" must be a list of addon names.', $file));
+        }
+
+        $names = [];
+        foreach ($raw as $name) {
+            if ( ! is_string($name) || preg_match('/^[a-z0-9][a-z0-9-]*$/D', $name) !== 1) {
+                throw new TemplateException(sprintf('%s: "defaultAddons" holds addon names (lowercase letters, digits and "-").', $file));
+            }
+            if (in_array($name, $names, true)) {
+                throw new TemplateException(sprintf('%s: "defaultAddons" lists "%s" twice.', $file, $name));
+            }
+            $names[] = $name;
+        }
+
+        return $names;
     }
 
     /** Absolute path of a layer directory; throws when the layer does not exist. */

@@ -17,7 +17,10 @@ final class AddonLoader
 {
     public const string EXTERNAL_MANIFEST = 'addon.json';
 
-    private const array MANIFEST_KEYS = ['name', 'description', 'variants', 'steps', 'ci'];
+    private const array MANIFEST_KEYS = ['name', 'description', 'variants', 'steps', 'ci', 'conflicts'];
+
+    /** Files of `merge/` that are JSON although their name does not end in `.json`. */
+    private const array EXTENSIONLESS_JSON = ['.prettierrc'];
 
     /** @var list<string> */
     private array $temporary = [];
@@ -164,7 +167,27 @@ final class AddonLoader
             $steps[] = $step;
         }
 
-        $addon = new Addon($name, $description, $this->variants($data, $file, $layerRoot), $steps, $layerRoot, $source, $commit, self::prepareCommands($data, $file));
+        $conflicts = self::list($data->conflicts ?? [], $file, 'conflicts');
+        foreach ($conflicts as $conflict) {
+            if ( ! self::isName($conflict)) {
+                throw new TemplateException(sprintf('%s: "conflicts" holds addon names (lowercase letters, digits and "-"), got "%s".', $file, $conflict));
+            }
+            if ($conflict === $name) {
+                throw new TemplateException(sprintf('%s: an addon cannot conflict with itself.', $file));
+            }
+        }
+
+        $addon = new Addon(
+            $name,
+            $description,
+            $this->variants($data, $file, $layerRoot),
+            $steps,
+            $layerRoot,
+            $source,
+            $commit,
+            self::prepareCommands($data, $file),
+            array_values(array_unique($conflicts)),
+        );
         $this->validateLayers($addon);
 
         return $addon;
@@ -215,8 +238,8 @@ final class AddonLoader
             }
 
             foreach (LayerFiles::list($path . '/merge') as $relative => $source) {
-                if ( ! str_ends_with($relative, '.json')) {
-                    throw new TemplateException(sprintf('%s: only .json files can be merged, found %s.', $where, $source));
+                if ( ! str_ends_with($relative, '.json') && ! in_array(basename($relative), self::EXTENSIONLESS_JSON, true)) {
+                    throw new TemplateException(sprintf('%s: only .json files can be merged (and %s, which is JSON too), found %s.', $where, implode(', ', self::EXTENSIONLESS_JSON), $source));
                 }
                 $overlay = JsonMerger::decode((string) file_get_contents($source), $source);
                 FillMerger::assertNoNull($overlay, $source);

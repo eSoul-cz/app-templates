@@ -31,8 +31,8 @@ final class AddonsCommandTest extends AddonTestCase
         self::assertSame(Command::SUCCESS, $tester->getStatusCode());
         self::assertSame(
             [
-                ['name' => 'pulse', 'description' => 'Demo addon.', 'variants' => ['demo', 'other']],
-                ['name' => 'zeta', 'description' => 'Demo addon.', 'variants' => ['other']],
+                ['name' => 'pulse', 'description' => 'Demo addon.', 'variants' => ['demo', 'other'], 'defaultFor' => [], 'conflicts' => []],
+                ['name' => 'zeta', 'description' => 'Demo addon.', 'variants' => ['other'], 'defaultFor' => [], 'conflicts' => []],
             ],
             json_decode($tester->getDisplay(), true, 512, JSON_THROW_ON_ERROR),
         );
@@ -45,7 +45,29 @@ final class AddonsCommandTest extends AddonTestCase
         $tester = $this->runCommand(['--json' => true]);
 
         self::assertSame(
-            [['name' => 'pulse', 'description' => 'Demo addon.', 'variants' => ['demo'], 'ci' => ['extraPrepareCommands' => ['php artisan pulse:compile']]]],
+            [
+                [
+                    'name' => 'pulse',
+                    'description' => 'Demo addon.',
+                    'variants' => ['demo'],
+                    'defaultFor' => [],
+                    'conflicts' => [],
+                    'ci' => ['extraPrepareCommands' => ['php artisan pulse:compile']],
+                ],
+            ],
+            json_decode($tester->getDisplay(), true, 512, JSON_THROW_ON_ERROR),
+        );
+    }
+
+    public function test_json_names_the_variants_an_addon_is_a_default_of_and_the_addons_it_conflicts_with(): void {
+        $this->variant([['layer' => 'base']], 'other', ['defaultAddons' => ['pulse']]);
+        $this->put('layers/addons/pulse/core/files/a.txt', 'a');
+        $this->manifest('pulse', ['demo' => ['addons/pulse/core'], 'other' => ['addons/pulse/core']], ['conflicts' => ['zeta']]);
+
+        $tester = $this->runCommand(['--json' => true]);
+
+        self::assertSame(
+            [['name' => 'pulse', 'description' => 'Demo addon.', 'variants' => ['demo', 'other'], 'defaultFor' => ['other'], 'conflicts' => ['zeta']]],
             json_decode($tester->getDisplay(), true, 512, JSON_THROW_ON_ERROR),
         );
     }

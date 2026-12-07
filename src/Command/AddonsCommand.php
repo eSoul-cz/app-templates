@@ -27,20 +27,33 @@ final class AddonsCommand extends Command
             'json',
             null,
             InputOption::VALUE_NONE,
-            'Print a JSON list of {"name", "description", "variants": [variant, ...], "ci"?: {"extraPrepareCommands": [...]}} instead of a table (the CI reads it)',
+            'Print a JSON list of {"name", "description", "variants": [variant, ...], "defaultFor": [variant, ...], "conflicts": [addon, ...], "ci"?: {"extraPrepareCommands": [...]}} instead of a table (the CI reads it)',
         );
     }
 
     protected function execute(InputInterface $input, OutputInterface $output): int {
         $io = new SymfonyStyle($input, $output);
-        $loader = new AddonLoader(new Catalog($this->root));
+        $catalog = new Catalog($this->root);
+        $loader = new AddonLoader($catalog);
 
         try {
-            /** @var list<array{name: string, description: string, variants: list<string>, ci?: array{extraPrepareCommands: list<string>}}> $addons */
+            /** @var list<array{name: string, description: string, variants: list<string>, defaultFor: list<string>, conflicts: list<string>, ci?: array{extraPrepareCommands: list<string>}}> $addons */
             $addons = [];
             foreach ($loader->names() as $name) {
                 $addon = $loader->inRepository($name);
-                $entry = ['name' => $addon->name, 'description' => $addon->description, 'variants' => array_keys($addon->variants)];
+                $defaultFor = [];
+                foreach (array_keys($addon->variants) as $variant) {
+                    if (in_array($addon->name, $catalog->variant($variant)->defaultAddons, true)) {
+                        $defaultFor[] = $variant;
+                    }
+                }
+                $entry = [
+                    'name' => $addon->name,
+                    'description' => $addon->description,
+                    'variants' => array_keys($addon->variants),
+                    'defaultFor' => $defaultFor,
+                    'conflicts' => $addon->conflicts,
+                ];
                 if ($addon->prepareCommands !== []) {
                     $entry['ci'] = ['extraPrepareCommands' => $addon->prepareCommands];
                 }
@@ -59,8 +72,11 @@ final class AddonsCommand extends Command
         }
 
         $io->table(
-            ['Addon', 'Variants', 'Description'],
-            array_map(static fn ($addon): array => [$addon['name'], implode(', ', $addon['variants']), $addon['description']], $addons),
+            ['Addon', 'Variants', 'Default for', 'Conflicts with', 'Description'],
+            array_map(
+                static fn ($addon): array => [$addon['name'], implode(', ', $addon['variants']), implode(', ', $addon['defaultFor']), implode(', ', $addon['conflicts']), $addon['description']],
+                $addons,
+            ),
         );
 
         return self::SUCCESS;

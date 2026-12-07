@@ -13,8 +13,8 @@ use Symfony\Component\Finder\Finder;
  *
  * Per layer (inside the entry's `into` directory): `delete.txt`, then `files/`, then `merge/`, then `append/`.
  * `merge/esoul-guidelines.json` always merges into the variant root, so a monorepo has one guideline config.
- * Afterwards the root `composer.json` is stamped with the variant's package name, then the requested addons are applied (see
- * {@see AddonApplier}, strict: they may only add), the guidelines are rendered and the record is written.
+ * Afterwards the root `composer.json` is stamped with the variant's package name, then the variant's default addons and the requested addons
+ * are applied (see {@see AddonSelection} and {@see AddonApplier}, strict: they may only add), the guidelines are rendered and the record is written.
  */
 final readonly class Builder
 {
@@ -36,6 +36,8 @@ final readonly class Builder
 
     private AddonApplier $addons;
 
+    private AddonSelection $selection;
+
     /**
      * @param GuidelinesRenderer|null $guidelines renders the project guidelines after layering; null skips it (builder tests only)
      * @param PhpFormatter|null       $formatter  formats the PHP files that addons inserted into, with the build's own pint.json; null skips it
@@ -43,24 +45,36 @@ final readonly class Builder
     public function __construct(private Catalog $catalog, private ?GuidelinesRenderer $guidelines = null, private ?PhpFormatter $formatter = null) {
         $this->fs = new Filesystem();
         $this->addons = new AddonApplier($catalog);
+        $this->selection = new AddonSelection($catalog);
+    }
+
+    /**
+     * The addons a build of the variant applies, in order: its default addons (unless `$defaultAddons` is false), minus the ones an asked-for
+     * addon conflicts with, then the asked-for ones (see {@see AddonSelection}).
+     *
+     * @param list<Addon> $addons addons asked for
+     *
+     * @return list<Addon>
+     */
+    public function addonsFor(string $variantName, array $addons = [], bool $defaultAddons = true): array {
+        return $this->selection->resolve($this->catalog->variant($variantName), $addons, $defaultAddons);
     }
 
     /**
      * Build one variant into `<outDir>/<variant name>` (cleaned first) and return that path.
      *
-     * @param string|null $commit app-templates source commit the variant is built from; when set,
-     *                            `.esoul/template.json` {variant, commit, declined: []} is written into the result
-     * @param list<Addon> $addons addons applied on top of the variant (each must declare it); they are recorded in `.esoul/template.json`,
-     *                            so a source commit is required
+     * @param string|null $commit        app-templates source commit the variant is built from; when set,
+     *                                   `.esoul/template.json` {variant, commit, declined: [], addons: [...]} is written into the result
+     * @param list<Addon> $addons        addons applied on top of the variant (each must declare it); they are recorded in `.esoul/template.json`,
+     *                                   so a source commit is required
+     * @param bool        $defaultAddons whether the variant's default addons are applied as well (an asked-for addon that conflicts with one replaces it)
      */
-    public function build(string $variantName, string $outDir, ?string $commit = null, array $addons = []): string {
+    public function build(string $variantName, string $outDir, ?string $commit = null, array $addons = [], bool $defaultAddons = true): string {
         $variant = $this->catalog->variant($variantName);
         if ($addons !== [] && $commit === null) {
             throw new TemplateException('A build with addons records them in .esoul/template.json, which needs a source commit: pass --commit or build from a git checkout.');
         }
-        foreach ($addons as $addon) {
-            $addon->layersFor($variant->name);
-        }
+        $addons = $this->selection->resolve($variant, $addons, $defaultAddons);
 
         // Resolve every layer first so an unknown layer fails before anything is deleted.
         $paths = [];

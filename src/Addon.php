@@ -17,6 +17,7 @@ final readonly class Addon
      * @param string|null                 $commit    commit of the external addon's repository when it is a git checkout
      * @param list<string>                $prepareCommands `ci.extraPrepareCommands`: commands the CI runs in a project with the addon
      *                                                     after its prepare commands (the compiles the addon adds to the Jenkinsfile)
+     * @param list<string>                $conflicts names of the addons this one cannot share a project with (the relation holds in both directions)
      */
     public function __construct(
         public string $name,
@@ -27,11 +28,18 @@ final readonly class Addon
         public ?string $source = null,
         public ?string $commit = null,
         public array $prepareCommands = [],
+        public array $conflicts = [],
     ) {
     }
 
     public function isExternal(): bool {
         return $this->source !== null;
+    }
+
+    /** Whether a project can have only one of the two: either of them names the other in `conflicts`. */
+    public function conflictsWith(self $other): bool {
+        return $this->name !== $other->name
+            && (in_array($other->name, $this->conflicts, true) || in_array($this->name, $other->conflicts, true));
     }
 
     /** @return list<string> */

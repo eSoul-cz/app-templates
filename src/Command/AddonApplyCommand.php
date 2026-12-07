@@ -79,7 +79,7 @@ final class AddonApplyCommand extends Command
 
             // Everything is planned (and so validated) before the first write; the record goes in with the files.
             $workspace = new AddonWorkspace($project);
-            $report = new AddonApplier($catalog)->apply($addon, $variant, $workspace, false);
+            $report = new AddonApplier($catalog)->apply($addon, $variant, $workspace, false, [...$record->addonNames(), $addon->name]);
             $workspace->write(ProjectRecord::PATH, $record->withAddon($addon)->encode());
             $workspace->flush();
 

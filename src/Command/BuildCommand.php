@@ -118,6 +118,9 @@ final class BuildCommand extends Command
                 $path = $builder->build($name, $out, $commit, $addons, $defaults);
                 $applied = array_map(static fn (Addon $addon): string => $addon->name, $plans[$name]);
                 $io->writeln(sprintf('Built <info>%s</info> → %s%s', $name, $path, $applied === [] ? '' : ' with ' . implode(', ', $applied)));
+                foreach (Builder::skippedLayers($name, $plans[$name]) as $skipped) {
+                    $io->writeln(sprintf('  skipped layer %s of %s: needs the addon "%s", which the build does not have', $skipped['layer'], $skipped['addon'], $skipped['needs']));
+                }
             }
         } catch (TemplateException $e) {
             $io->error($e->getMessage());

@@ -177,16 +177,18 @@ final class AddonLoader
             }
         }
 
+        $variants = $this->variants($data, $file, $layerRoot);
         $addon = new Addon(
             $name,
             $description,
-            $this->variants($data, $file, $layerRoot),
+            $variants,
             $steps,
             $layerRoot,
             $source,
             $commit,
             self::prepareCommands($data, $file),
             array_values(array_unique($conflicts)),
+            $this->layerConditions($layerRoot, $variants),
         );
         $this->validateLayers($addon);
 
@@ -223,9 +225,43 @@ final class AddonLoader
         return $variants;
     }
 
+    /**
+     * `whenAddon` of the `layer.json` of each layer a variant lists: the layer applies only to a project that has that addon. The other keys of
+     * `layer.json` are descriptions for people and are not read.
+     *
+     * @param array<string, list<string>> $variants
+     *
+     * @return array<string, string> layer => addon name
+     */
+    private function layerConditions(string $layerRoot, array $variants): array {
+        $conditions = [];
+        foreach (array_unique(array_merge(...array_values($variants))) as $layer) {
+            $manifest = $layerRoot . '/' . $layer . '/layer.json';
+            if ( ! is_file($manifest)) {
+                continue;
+            }
+
+            $data = JsonMerger::decode((string) file_get_contents($manifest), $manifest);
+            if ( ! $data instanceof stdClass) {
+                throw new TemplateException(sprintf('%s must contain a JSON object.', $manifest));
+            }
+            if ( ! property_exists($data, 'whenAddon')) {
+                continue;
+            }
+            if ( ! is_string($data->whenAddon) || ! self::isName($data->whenAddon)) {
+                throw new TemplateException(sprintf('%s: "whenAddon" must be an addon name (lowercase letters, digits and "-").', $manifest));
+            }
+            $conditions[$layer] = $data->whenAddon;
+        }
+
+        return $conditions;
+    }
+
     /** Checks that need no project: the restrictions of an addon layer. */
     private function validateLayers(Addon $addon): void {
-        $this->validateInsertsAreUnique($addon);
+        foreach ($addon->variants as $variant => $layers) {
+            $addon->ensureOneInsertPerSlot($variant, $layers, true);
+        }
 
         $layers = array_unique(array_merge(...array_values($addon->variants)));
 
@@ -257,31 +293,6 @@ final class AddonLoader
                 $parts = explode('/', $relative, 2);
                 if (count($parts) !== 2 || ! SlotInserter::isValidSlotName($parts[0])) {
                     throw new TemplateException(sprintf('%s: insert/%s must be insert/<slot>/<path>, with a slot made of letters, digits, "_" and "-".', $where, $relative));
-                }
-            }
-        }
-    }
-
-    /**
-     * Two layers of one variant that insert into the same slot of the same file would produce two blocks of the same addon, and the second
-     * would only be skipped as "block exists". One slot gets one insert file per addon: the layers are to be merged into one.
-     */
-    private function validateInsertsAreUnique(Addon $addon): void {
-        foreach ($addon->variants as $variant => $layers) {
-            $seen = [];
-            foreach ($layers as $layer) {
-                foreach (array_keys(LayerFiles::list($addon->layerPath($layer) . '/insert')) as $key) {
-                    if (isset($seen[$key])) {
-                        throw new TemplateException(sprintf(
-                            'Addon "%s", variant "%s": layers "%s" and "%s" both have insert/%s. An addon inserts one block per slot and file; put the text in one layer.',
-                            $addon->name,
-                            $variant,
-                            $seen[$key],
-                            $layer,
-                            $key,
-                        ));
-                    }
-                    $seen[$key] = $layer;
                 }
             }
         }

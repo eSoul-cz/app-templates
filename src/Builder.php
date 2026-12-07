@@ -14,7 +14,8 @@ use Symfony\Component\Finder\Finder;
  * Per layer (inside the entry's `into` directory): `delete.txt`, then `files/`, then `merge/`, then `append/`.
  * `merge/esoul-guidelines.json` always merges into the variant root, so a monorepo has one guideline config.
  * Afterwards the root `composer.json` is stamped with the variant's package name, then the variant's default addons and the requested addons
- * are applied (see {@see AddonSelection} and {@see AddonApplier}, strict: they may only add), the guidelines are rendered and the record is written.
+ * are applied (see {@see AddonSelection} and {@see AddonApplier}, strict: they may only add; a layer of an addon that waits for another addon, `whenAddon`,
+ * is applied when the build has that addon, whichever is applied first), the guidelines are rendered and the record is written.
  */
 final readonly class Builder
 {
@@ -61,6 +62,25 @@ final readonly class Builder
     }
 
     /**
+     * The layers of the selected addons that a build leaves out because the addon they wait for (`whenAddon`) is not in the selection.
+     *
+     * @param list<Addon> $selected the result of {@see addonsFor()}
+     *
+     * @return list<array{addon: string, layer: string, needs: string}>
+     */
+    public static function skippedLayers(string $variantName, array $selected): array {
+        $present = array_map(static fn (Addon $addon): string => $addon->name, $selected);
+        $skipped = [];
+        foreach ($selected as $addon) {
+            foreach ($addon->skippedLayers($variantName, $present) as $layer => $needs) {
+                $skipped[] = ['addon' => $addon->name, 'layer' => $layer, 'needs' => $needs];
+            }
+        }
+
+        return $skipped;
+    }
+
+    /**
      * Build one variant into `<outDir>/<variant name>` (cleaned first) and return that path.
      *
      * @param string|null $commit        app-templates source commit the variant is built from; when set,
@@ -95,10 +115,11 @@ final readonly class Builder
         $this->stampComposer($variant, $target, $this->nestedComposerDirs($variant, $target));
 
         $record = $commit === null ? null : ProjectRecord::create($variant->name, $commit);
+        $present = array_map(static fn (Addon $addon): string => $addon->name, $addons);
         $inserted = [];
         foreach ($addons as $addon) {
             $workspace = new AddonWorkspace($target);
-            $report = $this->addons->apply($addon, $variant->name, $workspace, true);
+            $report = $this->addons->apply($addon, $variant->name, $workspace, true, $present);
             $workspace->flush();
             $inserted = [...$inserted, ...$report->insertedFiles()];
             $record = $record?->withAddon($addon);

@@ -10,7 +10,8 @@ use stdClass;
  * Applies the layers an addon declares for a variant to a project directory, in the variant's list order. Used by `addon:apply` (an
  * existing project) and by `build --addon` (a fresh build, strict), so both do the same thing.
  *
- * Per layer, relative to the project root: `files/` (new files only), `merge/` (fill only), `append/`, `insert/<slot>/<path>`.
+ * Per layer, relative to the project root: `files/` (new files only), `merge/` (fill only), `append/`, `insert/<slot>/<path>`. A layer whose `layer.json`
+ * has `whenAddon` is applied only to a project that has that addon (see {@see Addon::appliedLayers()}); the others are listed in the report as skipped.
  * Everything is planned against an {@see AddonWorkspace} first; the caller flushes it, so an error never leaves a half-applied addon.
  */
 final readonly class AddonApplier
@@ -19,12 +20,19 @@ final readonly class AddonApplier
     }
 
     /**
-     * @param bool $strict build mode: a file the addon would create that already exists on disk (it comes from the variant) is an error
+     * @param bool         $strict  build mode: a file the addon would create that already exists on disk (it comes from the variant) is an error
+     * @param list<string> $present names of the addons the project has, the addon itself included (the build's selection; the project's record and the addon for `addon:apply`)
      */
-    public function apply(Addon $addon, string $variant, AddonWorkspace $workspace, bool $strict): AddonReport {
+    public function apply(Addon $addon, string $variant, AddonWorkspace $workspace, bool $strict, array $present): AddonReport {
         $report = new AddonReport();
 
-        foreach ($addon->layersFor($variant) as $layer) {
+        $layers = $addon->appliedLayers($variant, $present);
+        $addon->ensureOneInsertPerSlot($variant, $layers, false);
+        foreach ($addon->skippedLayers($variant, $present) as $layer => $needs) {
+            $report->add(ChangeKind::Skipped, 'layer ' . $layer, sprintf('needs the addon "%s", which the project does not have', $needs));
+        }
+
+        foreach ($layers as $layer) {
             $path = $addon->layerPath($layer);
             $where = sprintf('Addon "%s", layer "%s"', $addon->name, $layer);
 

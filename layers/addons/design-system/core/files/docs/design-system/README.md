@@ -6,7 +6,7 @@ templates (`.esoul/template.json` lists it) wired it in. The rules are in the pr
 - The kit is the private npm package `@esoul-cz/ui` (GitHub Packages): the components, the layout primitives, the CSS layer skeleton and the token contract, the polyfill loader and the lint presets.
   Its public entry points are `@esoul-cz/ui/vue`, `@esoul-cz/ui/astro/<Name>.astro`, `@esoul-cz/ui/css/layers.css`, `@esoul-cz/ui/css/contract.css`, `@esoul-cz/ui/polyfills`,
   `@esoul-cz/ui/stylelint`, `@esoul-cz/ui/eslint/vue`, `@esoul-cz/ui/eslint/astro` and `@esoul-cz/ui/stories/*`. Nothing else of it is imported.
-- This project owns its tokens (`tokens.css`), its composites (components composed from kit components) and the stories of those.
+- This project owns its tokens (`tokens.css`), its components (composites made of kit components, and components of its own, see [Components of the project](#components-of-the-project)) and the stories of those.
 
 ## What the addon gives a project
 
@@ -18,7 +18,7 @@ Tailwind baseline has the addon `tailwind-shadcn` instead; the two exclude each 
 | Token file | `resources/css/tokens.css` | `assets/css/tokens.css` | `src/styles/tokens.css` |
 | CSS entry | `resources/css/app.css` | `assets/css/app.css` | `src/styles/global.css` |
 | Design-system entry | `@/design-system` (`resources/js/design-system/index.ts`) | `@/design-system` (`assets/js/design-system/index.ts`) | `src/components/ui/index.ts` (and `vue.ts` for Vue islands) |
-| Project composites | `resources/js/design-system/` | `assets/js/design-system/` | `src/components/ui/` |
+| Project components | `resources/js/design-system/` | `assets/js/design-system/` | `src/components/ui/` |
 | Stories | beside each composite (`*.stories.ts`) | the same | the same |
 
 What it adds:
@@ -27,12 +27,72 @@ What it adds:
 - the scripts `stylelint`, `storybook` and `storybook:build`;
 - `.storybook/` (`main.ts`, `preview.ts`; the Laravel and LSR variants also have `vite.config.ts`, a Vite config of its own for Storybook), which loads the stories of the project and the kit's (`@esoul-cz/ui/stories`);
 - `stylelint.config.mjs` (the kit's preset; the kit's `contract.css` and the project's `tokens.css` are its reference files, so a `var(--x)` without a definition is an error);
-- the CSS entry (the kit's layers, the contract, then `tokens.css`; nothing else) and the token file with the contract's neutral values: **placeholders until the design is read**;
+- the CSS entry (the kit's layers, the contract, then `tokens.css`; nothing else, see [CSS](#css)) and the token file with the contract's neutral values: **placeholders until the design is read**;
 - the sample files, composed only from kit components, layout primitives and semantic elements: the Welcome page and `AppLayout` (the Inertia variants without the sign-in), the sign-in pages, layouts and account menu of `laravel-inertia`, the Home page of LSR, the layout, the 404 page and the home page of the Astro sites and the header, blocks, mobile menu and page of the CMS frontend. A small composite, `AppSkipLink`, is the one place with a `<style>` block;
 - the kit's ESLint preset in `eslint.config.js` (the slots `eslint-imports` and `eslint-configs`);
 - the registry line in `.npmrc`, `minimumReleaseAgeExclude: ['@esoul-cz/*']` in `pnpm-workspace.yaml` (the kit's releases install at once; every other package still waits a day), `storybook-static/` in `.gitignore` and the guideline layer `package/design-system` in `esoul-guidelines.json` (run `esoul-guidelines sync`).
 
 A Filament panel is a separate UI with its own Tailwind build of its theme (`resources/css/filament/*/theme.css`): in `laravel-inertia-filament` the Vite config loads the Tailwind plugin only for it, and the application's CSS stays the kit's.
+
+## Components of the project
+
+A project may define any component the design needs, up to a fully interactive one with its own keyboard control, focus management and ARIA. The order of choice is the guideline's (`frontend.md` › Design system):
+a native element first, then kit components composed (a composite), and only when neither fits a component of its own that follows the WAI-ARIA Authoring Practices pattern of its widget: the keyboard map, focus management and its return,
+roles, states and properties, the accessible name, a visible focus, disabled and invalid states, reduced motion and no state told by colour alone. `reka-ui` stays private to the kit: a project component does not import it
+(`esoul-ui/no-kit-internals` fails the lint); what a widget needs and the kit lacks becomes a component or a variant in the kit.
+
+Variants are as in the kit: the class names the component (`.app-button`), and `data-*` attributes name its variants and states (`data-variant="primary"`, `data-state="open"`).
+
+**Tests** (`testing.md` › Design-system tests). The kit's own suite tests the kit's widgets, so a project writes no keyboard or axe test for a component that only composes kit components or native elements.
+A project component with its own interactive behaviour gets a keyboard test of its APG pattern and an axe scan, like any code that does something. Stories are the catalogue, not tests, and the 390 and 1440 px screenshots of
+[Review material](#review-material) are material for the review, not tests.
+
+## CSS
+
+Two kinds of CSS, loaded in different ways:
+
+- **The global entry** (the table above has its path) holds what every page needs, in this order: the kit's `layers.css` (the layer order `@layer reset, tokens, base, layout, components, utilities;`, then the reset, the base styles, the layout primitives and the utilities),
+  the kit's `contract.css`, then this project's `tokens.css`. The first `@layer` statement fixes the order for every chunk that comes after it, so the entry is loaded before any component CSS. Nothing else belongs in it except what the design needs (fonts).
+- **Component CSS** is not in the entry. The kit ships each component's CSS beside the component and the component imports it, so the bundler (Vite in Laravel and LSR, Astro per page) loads a component's CSS only on the pages where the component is used; Inertia's lazy pages load it with the page.
+  A composite's `<style>` block is split by the bundler the same way. Import nothing of it yourself, and write no `@import` of a component's CSS into the entry.
+
+A section with its own page shell (an area with a login-only or admin layout) **may** have an entry of its own. It starts with the same three imports, so the layer order and the tokens are the same, then adds only what the section needs:
+
+```css
+/* resources/css/auth.css */
+@import '@esoul-cz/ui/css/layers.css';
+@import '@esoul-cz/ui/css/contract.css';
+@import './tokens.css';
+```
+
+Laravel with Inertia: a second Vite entry and a root view of its own, used for the section's pages (`Inertia::setRootView('auth')` in the section's middleware). A visitor of the sign-in then loads `auth.css` and only the CSS of the components the sign-in uses:
+
+```ts
+// resources/js/auth.ts: the same createInertiaApp(...) as app.ts, with this import instead of '../css/app.css'
+import '../css/auth.css';
+```
+
+```ts
+// vite.config.ts
+laravel({ input: ['resources/js/app.ts', 'resources/js/auth.ts', ...filamentThemes], refresh: true }),
+```
+
+```blade
+{{-- resources/views/auth.blade.php: the view of app.blade.php with this line --}}
+@vite(['resources/js/auth.ts', "resources/js/pages/{$page['component']}.vue"])
+```
+
+Astro: the layout of the section imports the section's entry instead of `global.css`, so the pages that use that layout load the section's entry and no other:
+
+```astro
+---
+// src/layouts/AuthLayout.astro (the layout of the section, instead of BaseLayout.astro's import of global.css)
+import '../styles/auth.css';
+---
+```
+
+Rules for a section entry: it never reorders or redeclares the layers; it imports the project's one `tokens.css` (a section does not fork the tokens; a different look is a theme inside `tokens.css`); and Storybook loads the global entry (`.storybook/preview.ts`).
+Add a section entry only when the section's pages load measurably less with it; a project with one page shell needs only the global entry.
 
 ## Token
 

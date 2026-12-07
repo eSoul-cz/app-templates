@@ -18,7 +18,7 @@ const { t } = useTranslations();
             <AppCenter width="wide">
                 <AppCluster justify="between">
                     <AppLink :as="Link" :href="dashboard().url">{{ page.props.name }}</AppLink>
-                    <UserMenu v-if="page.props.auth.user" :user="page.props.auth.user" />
+                    <UserMenu v-if="page.props.auth.user" />
                 </AppCluster>
             </AppCenter>
         </header>

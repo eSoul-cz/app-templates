@@ -1,18 +1,16 @@
 <script setup lang="ts">
-import { router } from '@inertiajs/vue3';
+import { router, usePage } from '@inertiajs/vue3';
 import { computed } from 'vue';
 
 import { useTranslations } from '@/composables/useTranslations';
 import { AppMenu } from '@/design-system';
-import type { AuthUser } from '@/payload/types';
+import type { SharedData } from '@/payload/types';
 import { logout } from '@/routes';
 import passwordRoutes from '@/routes/password';
 
-defineProps<{
-    user: AuthUser;
-}>();
-
 const { t } = useTranslations();
+// The menu is the signed-in user's. An addon's entry at the slot can depend on a shared prop, read from `page.props`.
+const page = usePage<SharedData>();
 
 function signOut(): void {
     // Drops the cached pages of this user, so Back after the sign-out shows nothing of the application.
@@ -33,5 +31,5 @@ function choose(id: string): void {
 </script>
 
 <template>
-    <AppMenu :label="user.name" align="end" :items="entries.map(({ id, label }) => ({ id, label }))" @select="choose" />
+    <AppMenu :label="page.props.auth.user?.name ?? ''" align="end" :items="entries.map(({ id, label }) => ({ id, label }))" @select="choose" />
 </template>

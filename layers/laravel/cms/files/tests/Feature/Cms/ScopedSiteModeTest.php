@@ -8,7 +8,9 @@ use App\Domain\Cms\InvalidPageContent;
 use App\Domain\Cms\RevisionSource;
 use App\Domain\Cms\SiteMode;
 use App\Domain\CQRS\Command\Cms\SavePageCommand;
+use App\Infrastructure\Filament\Resources\SharedBlocks\SharedBlockResource;
 use App\Infrastructure\Models\Page;
+use App\Infrastructure\Models\SharedBlock;
 use App\Infrastructure\Models\User;
 use Esoul\LaravelCqrs\Facades\CommandBus;
 use PHPUnit\Framework\Attributes\Test;
@@ -102,6 +104,25 @@ final class ScopedSiteModeTest extends TestCase
             ->expectsOutputToContain('The CMS is in the scoped mode.')
             ->assertSuccessful();
         self::assertSame(1, Page::query()->count());
+    }
+
+    #[Test]
+    public function a_member_changes_a_shared_block_only_when_they_edit_every_site_that_uses_it(): void
+    {
+        $alpha = Sites::create('alpha');
+        $beta = Sites::create('beta');
+        $block = SharedBlock::query()->create(['name' => 'Contact', 'locale' => 'en', 'blocks' => [['type' => 'text', 'data' => ['body' => 'Call us.']]]]);
+        $shared = [['type' => 'shared', 'data' => ['shared_block' => $block->translation_key]]];
+        PageFixtures::page('contact', 'Contact', blocks: $shared, site: $alpha);
+        PageFixtures::page('contact', 'Contact', blocks: $shared, site: $beta);
+        $member = User::factory()->create();
+        $member->sites()->attach($alpha);
+
+        $this->actingAs($member);
+        self::assertFalse(SharedBlockResource::canEdit($block));
+
+        $member->sites()->attach($beta);
+        self::assertTrue(SharedBlockResource::canEdit($block));
     }
 
     protected static function siteMode(): SiteMode

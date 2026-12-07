@@ -156,7 +156,7 @@ final class PageQueriesTest extends TestCase
         $catalogue = QueryBus::execute(new ListBlockTypesQuery());
 
         self::assertInstanceOf(BlockCatalogue::class, $catalogue);
-        self::assertSame(['heading', 'text', 'image'], array_column($catalogue->describe(), 'type'));
+        self::assertSame(['heading', 'text', 'image', 'shared'], array_column($catalogue->describe(), 'type'));
 
         $fields = array_column($catalogue->describe(), 'fields', 'type');
         self::assertSame([

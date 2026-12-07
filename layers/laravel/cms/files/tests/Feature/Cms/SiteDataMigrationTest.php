@@ -33,7 +33,7 @@ final class SiteDataMigrationTest extends TestCase
     public function the_content_of_a_single_site_cms_moves_onto_site_one(): void
     {
         config(['cms.site_key' => 'Shadow Garden', 'cms.content_locale' => 'cs', 'cms.forms.allowed_origins' => ['https://shadow-garden.test', 'https://www.shadow-garden.test']]);
-        Artisan::call('migrate:rollback', ['--step' => 2]);
+        $this->rollBackTheSiteModel();
 
         $now = now();
         $adminId = DB::table('users')->insertGetId(['name' => 'Alpha', 'email' => 'alpha@shadow-garden.test', 'password' => 'x', 'is_admin' => true, 'created_at' => $now, 'updated_at' => $now]);
@@ -73,7 +73,7 @@ final class SiteDataMigrationTest extends TestCase
     #[Test]
     public function a_clean_database_gets_no_site(): void
     {
-        Artisan::call('migrate:rollback', ['--step' => 2]);
+        $this->rollBackTheSiteModel();
         Artisan::call('migrate');
 
         self::assertSame(0, Site::query()->count());
@@ -89,7 +89,7 @@ final class SiteDataMigrationTest extends TestCase
         $page->sites()->attach($site->id, ['sort' => 3]);
         $site->defaultLocale()->update(['home_page_id' => $page->id]);
 
-        Artisan::call('migrate:rollback', ['--step' => 2]);
+        $this->rollBackTheSiteModel();
 
         $row = DB::table('pages')->where('id', $page->id)->first();
         self::assertNotNull($row);
@@ -135,7 +135,7 @@ final class SiteDataMigrationTest extends TestCase
         }
 
         try {
-            Artisan::call('migrate:rollback', ['--step' => 2]);
+            $this->rollBackTheSiteModel();
             self::fail('The rollback merged two pages into one slug.');
         } catch (RuntimeException $refused) {
             self::assertStringContainsString('rename or delete the pages with the slugs contact first', $refused->getMessage());
@@ -154,5 +154,11 @@ final class SiteDataMigrationTest extends TestCase
     protected function connectionsToTransact(): array
     {
         return [];
+    }
+
+    /** Back to the schema of a single-site CMS: the site model's migrations and every later one. */
+    private function rollBackTheSiteModel(): void
+    {
+        Artisan::call('migrate:rollback', ['--step' => DB::table('migrations')->where('migration', '>=', '2026_12_07_000001_create_sites_tables')->count()]);
     }
 }

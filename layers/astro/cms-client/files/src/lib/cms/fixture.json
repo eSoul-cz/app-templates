@@ -1,7 +1,7 @@
 {
     "schemaVersion": 2,
     "generatedAt": "2026-11-18T08:00:00+00:00",
-    "contentHash": "sha256:f94d5743d2ec170ba240088e17abbf99386d1f6b718572d49b448a7b508acbfb",
+    "contentHash": "sha256:69278ace4ed8725ea8680e631667a5558dffcb064a2880173cbe07feb6cff587",
     "site": {
         "key": "example",
         "name": "Example Site",
@@ -104,9 +104,13 @@
                 {
                     "type": "text",
                     "body": "We write small, boring, reliable software."
+                },
+                {
+                    "type": "text",
+                    "body": "Write to hello@example.com, we answer within a day."
                 }
             ],
-            "updatedAt": "2026-11-12T10:30:00+00:00",
+            "updatedAt": "2026-11-14T08:00:00+00:00",
             "noindex": false,
             "ogImage": {
                 "url": "fixture-media/43afcbd55d743fb5511a.png",
@@ -200,6 +204,11 @@
                 {
                     "type": "text",
                     "body": "Náš příběh."
+                },
+                {
+                    "type": "text",
+                    "body": "Write to hello@example.com, we answer within a day.",
+                    "lang": "en"
                 }
             ],
             "updatedAt": "2026-11-17T10:00:00+00:00",

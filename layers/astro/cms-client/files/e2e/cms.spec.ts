@@ -78,7 +78,8 @@ test('the sitemap carries the updatedAt of the pages as lastmod and their transl
     test.skip(process.env.PUBLIC_NOINDEX === 'true', 'A protected preview publishes no sitemap.');
 
     const sitemap = await (await request.get('/sitemap-0.xml')).text();
-    expect(sitemap).toMatch(/<loc>[^<]*\/about\/<\/loc>\s*<lastmod>2026-11-12T/);
+    // The page's own save or that of a shared block it includes, whichever is later (the Contact strip, 2026-11-14).
+    expect(sitemap).toMatch(/<loc>[^<]*\/about\/<\/loc>\s*<lastmod>2026-11-14T/);
     expect(sitemap).toMatch(/<loc>[^<]*\/about\/<\/loc>[\s\S]*?hreflang="cs" href="[^"]*\/cs\/o-nas\/"/);
 });
 

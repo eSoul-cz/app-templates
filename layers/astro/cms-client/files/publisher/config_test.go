@@ -47,6 +47,19 @@ func TestTheConfigurationDefaultsMatchTheContainer(t *testing.T) {
 	}
 }
 
+func TestAbsolutePathsOfTheEnvironmentStayAbsolute(t *testing.T) {
+	cfg, err := loadConfig(envOf(map[string]string{
+		"PUBLISHER_TOKEN": "a", "CMS_CALLBACK_TOKEN": "b", "CMS_API_TOKEN": "c",
+		"CMS_CACHE_DIR": "/var/cache/cms", "PUBLISHER_STATE": "/var/lib/publisher/state.json",
+	}), "/app")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.sourceInfo != "/var/cache/cms/source.json" || cfg.stateFile != "/var/lib/publisher/state.json" {
+		t.Errorf("%q %q", cfg.sourceInfo, cfg.stateFile)
+	}
+}
+
 func TestAnInvalidCommitOrTimeoutIsRefused(t *testing.T) {
 	for key, value := range map[string]string{"PUBLISHER_COMMIT": "main", "PUBLISHER_BUILD_TIMEOUT": "ten minutes", "GATEWAY_ADDR": "8788"} {
 		_, err := loadConfig(envOf(map[string]string{"PUBLISHER_TOKEN": "a", "CMS_CALLBACK_TOKEN": "b", "CMS_API_TOKEN": "c", key: value}), "/app")

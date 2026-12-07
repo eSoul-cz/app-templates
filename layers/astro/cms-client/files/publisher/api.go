@@ -3,6 +3,8 @@ package main
 import (
 	"crypto/subtle"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"regexp"
@@ -40,8 +42,9 @@ func (p *publisher) postPublish(w http.ResponseWriter, r *http.Request) {
 		Trigger   string `json:"trigger"`
 		PageIDs   []int  `json:"pageIds"`
 	}
-	if err := json.NewDecoder(io.LimitReader(r.Body, 64<<10)).Decode(&body); err != nil {
-		writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"message": "The body is not a JSON object of the publisher API."})
+	decoder := json.NewDecoder(io.LimitReader(r.Body, 64<<10))
+	if err := decoder.Decode(&body); err != nil || decoder.Decode(&struct{}{}) != io.EOF {
+		writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"message": "The body is not one JSON object of the publisher API."})
 		return
 	}
 	if body.PublishID == nil || *body.PublishID < 1 || *body.PublishID > 1<<31-1 {
@@ -54,7 +57,15 @@ func (p *publisher) postPublish(w http.ResponseWriter, r *http.Request) {
 	}
 
 	id := int(*body.PublishID)
-	state := p.enqueue(id, body.Trigger)
+	state, err := p.enqueue(id, body.Trigger)
+	switch {
+	case errors.Is(err, errFinished):
+		writeJSON(w, http.StatusConflict, map[string]any{"message": fmt.Sprintf("Publish %d is finished (%s); a new attempt is a new publish.", id, state)})
+		return
+	case err != nil:
+		writeJSON(w, http.StatusServiceUnavailable, map[string]any{"message": "The publisher cannot save its state; the publish was not accepted."})
+		return
+	}
 	// The changed pages are for the log only: the build decides by content what changed (ADR-0010, Decision 10).
 	p.log.Info("publish received", "publishId", id, "trigger", body.Trigger, "pageIds", body.PageIDs[:min(len(body.PageIDs), 50)], "state", state)
 	writeJSON(w, http.StatusAccepted, map[string]any{"publishId": id, "state": state})

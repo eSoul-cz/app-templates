@@ -6,7 +6,7 @@
 //   - PUBLISHER_ADDR (:8787), on the project network: the publisher API (api.go).
 //   - GATEWAY_ADDR (127.0.0.1:8788), inside the container only: the build's CMS_API_URL (gateway.go).
 //
-// `publisher health` is the image's health check.
+// `publisher health` is the image's health check. The publisher is process 1 of its container (process.go).
 package main
 
 import (
@@ -38,8 +38,22 @@ func main() {
 		os.Exit(2)
 	}
 	log = log.With("site", cfg.siteKey)
+	if err := hideFromBuild(); err != nil {
+		log.Error("cannot hide the publisher from the build", "error", err.Error())
+		os.Exit(1)
+	}
 
 	p := newPublisher(cfg, cfg.cms, log)
+	if os.Getpid() == 1 {
+		p.children.reap = true
+		exited := make(chan os.Signal, 1)
+		signal.Notify(exited, syscall.SIGCHLD)
+		go func() {
+			for range exited {
+				p.children.childExited()
+			}
+		}()
+	}
 	if err := p.restore(); err != nil {
 		log.Error("cannot read the state; starting without it", "error", err.Error())
 	}
@@ -77,17 +91,20 @@ func main() {
 	log.Info("stopped")
 }
 
-// health asks the API's /healthz on the loopback, for the image's HEALTHCHECK.
+// health asks the API's /healthz (on the loopback when the API listens on every address), for the image's HEALTHCHECK.
 func health(addr string) int {
 	if addr == "" {
 		addr = ":8787"
 	}
-	_, port, err := net.SplitHostPort(addr)
+	host, port, err := net.SplitHostPort(addr)
 	if err != nil {
 		return 1
 	}
+	if host == "" || host == "0.0.0.0" || host == "::" {
+		host = "127.0.0.1"
+	}
 	client := http.Client{Timeout: 3 * time.Second}
-	response, err := client.Get("http://" + net.JoinHostPort("127.0.0.1", port) + "/healthz")
+	response, err := client.Get("http://" + net.JoinHostPort(host, port) + "/healthz")
 	if err != nil {
 		return 1
 	}

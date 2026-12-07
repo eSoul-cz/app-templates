@@ -39,5 +39,6 @@ RUN find /app -path /app/node_modules -prune -o -exec chmod a+rX {} + \
     && chown node:node /app node_modules/.astro /site
 USER node
 EXPOSE 8787
+# Process 1 without an init process (no `init: true` in the stack): publisher/process.go.
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s CMD ["/usr/local/bin/publisher", "health"]
 ENTRYPOINT ["/usr/local/bin/publisher"]

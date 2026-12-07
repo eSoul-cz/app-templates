@@ -67,6 +67,15 @@ func TestAPublishIsQueuedOnceAndCanBeAskedFor(t *testing.T) {
 	}
 }
 
+func TestAFinishedPublishIsRefusedWithConflict(t *testing.T) {
+	p, _ := newTestPublisher(t, `true`)
+	p.publishes[9] = &record{State: stateFailed}
+	status, body := call(t, p, "POST", "/publishes", "publisher-token", `{"publishId":9}`)
+	if status != http.StatusConflict || !strings.Contains(body["message"].(string), "a new attempt is a new publish") {
+		t.Errorf("%d %v", status, body)
+	}
+}
+
 func TestAnInvalidPublishIsRefused(t *testing.T) {
 	p, _ := newTestPublisher(t, `true`)
 	for _, body := range []string{
@@ -80,6 +89,8 @@ func TestAnInvalidPublishIsRefused(t *testing.T) {
 		`{"publishId":99999999999}`,
 		`{"publishId":5,"trigger":"Rebuild now"}`,
 		`{"publishId":5,"pageIds":"all"}`,
+		`{"publishId":5} {"publishId":6}`,
+		`{"publishId":5} junk`,
 	} {
 		if status, _ := call(t, p, "POST", "/publishes", "publisher-token", body); status != http.StatusUnprocessableEntity {
 			t.Errorf("body %q: %d", body, status)

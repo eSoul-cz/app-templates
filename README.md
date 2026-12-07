@@ -399,9 +399,10 @@ There are no template version tags: **the `main` HEAD of a variant repository is
    builds the variant and runs the checks the variant's own CI runs. Then, for each addon of `addons/*.json` (`bin/templates addons --json`) and each variant
    it declares that is in that list, it builds the variant with the addon (`bin/templates build <variant> --addon=<addon>`) and runs the same checks of the
    variant's `kind` (stage `Check <variant> + <addon>`); each addon alone, never combinations. Only when **every** check passed it runs
-   `bin/templates publish <variant>` for each variant; a failure of an addon stage blocks it like a failure of a variant. The only check of the
-   `Jenkinsfile` itself is `E2E astro-cms publish`: `e2e/astro-cms-publish/run.sh` publishes through the real publisher image of a built
-   `astro-cms-frontend` (Docker on the node; the release script comes from the `deploy` library). The variant checks are the step
+   `bin/templates publish <variant>` for each variant; a failure of an addon stage blocks it like a failure of a variant. Besides the variant
+   checks the `Jenkinsfile` runs one test of its own, `E2E astro-cms publish`: `e2e/astro-cms-publish/run.sh` tests the CMS publisher, publishing
+   through the real publisher image of a built `astro-cms-frontend` (Docker on the node; the release script comes from the `deploy` library); it
+   does not test the `Jenkinsfile` or the variants' pipelines. The variant checks are the step
    `templateVariantChecks` of the shared Jenkins libraries (`pipelines`), which an external
    addon's CI (`templateAddonPipeline`) runs on the variants it declares as well, so a variant is checked the same way wherever it is built. They
    depend on the variant's `kind` (the `ci` key of `variants/<name>.json`, see "Layout"; pnpm installs with `--no-frozen-lockfile`

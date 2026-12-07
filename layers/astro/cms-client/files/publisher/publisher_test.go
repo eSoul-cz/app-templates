@@ -93,8 +93,8 @@ while [ ! -e go ]; do sleep 0.02; done
 	eventually(t, "the first build", func() bool { return p.stateOf(1) == stateRunning })
 	p.enqueue(2, "auto")
 	p.enqueue(3, "auto")
-	if state := p.enqueue(2, "auto"); state != stateQueued {
-		t.Errorf("a publish posted twice is %q", state)
+	if state, err := p.enqueue(2, "auto"); state != stateQueued || err != nil {
+		t.Errorf("a publish posted twice is %q (%v)", state, err)
 	}
 	if err := os.WriteFile(filepath.Join(p.cfg.workDir, "go"), nil, 0o600); err != nil {
 		t.Fatal(err)
@@ -267,5 +267,52 @@ func TestOnlyTheNewestFinishedPublishesAreKept(t *testing.T) {
 	}
 	if len(p.publishes) != keptPublishes+1 {
 		t.Errorf("%d publishes kept", len(p.publishes))
+	}
+}
+
+func TestAFinishedPublishIsNotBuiltAgain(t *testing.T) {
+	p, cms := newTestPublisher(t, `echo "$1" >> builds.txt`)
+	start(t, p)
+
+	p.enqueue(1, "manual")
+	cms.waitFor(t, "/cms-api/v1/publishes/1/status")
+	if state, err := p.enqueue(1, "manual"); !errors.Is(err, errFinished) || state != stateSuccess {
+		t.Fatalf("posting a finished publish again: %q, %v", state, err)
+	}
+	time.Sleep(100 * time.Millisecond)
+	if builds := strings.Fields(readFile(t, filepath.Join(p.cfg.workDir, "builds.txt"))); len(builds) != 1 {
+		t.Errorf("builds %v", builds)
+	}
+}
+
+func TestAPublishIsAcceptedOnlyWhenTheStateIsSaved(t *testing.T) {
+	p, _ := newTestPublisher(t, `true`)
+	// The state's directory is a file: the state cannot be written.
+	if err := os.WriteFile(filepath.Dir(p.cfg.stateFile), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.enqueue(1, "manual"); err == nil {
+		t.Fatal("accepted without a saved state")
+	}
+	if _, ok := p.lookup(1); ok {
+		t.Error("the refused publish stays in memory")
+	}
+}
+
+func TestTheMessageOfALargeFailedBatchFitsTheCMS(t *testing.T) {
+	batch := make([]int, 60)
+	for index := range batch {
+		batch[index] = 1_000_000_001 + index
+	}
+	out := outcome{message: "The build failed (exit status 1). The previous release stays live.", log: strings.Repeat("ž log line\n", 400)}
+	message := out.messageFor(batch)
+	if length := len([]rune(message)); length > maxMessage {
+		t.Errorf("%d characters", length)
+	}
+	if !strings.HasPrefix(message, out.message+" Built together with 60 publishes (1000000001 to 1000000060).\n") || !strings.HasSuffix(message, "ž log line") {
+		t.Errorf("message %q", message[:200])
+	}
+	if got := (outcome{message: "Release r1."}).messageFor([]int{2, 3}); got != "Release r1. Built together with publishes [2 3]." {
+		t.Errorf("message %q", got)
 	}
 }

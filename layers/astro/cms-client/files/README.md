@@ -132,6 +132,10 @@ and spawns the build only when the CMS asks for one:
 3. The result goes to the CMS: `POST /cms-api/v1/publishes/<id>/status` with the release id and the content hash, or the end of
    the build log on failure. The CMS's **Refresh status** asks `GET /publishes/<id>`.
 
+The publisher is process 1 of its container, with no init process: it reaps the orphans of builds itself, and it makes itself not
+dumpable, so the build (third-party code, the same user) can read neither its environment nor its memory. The build's own environment
+has neither `PUBLISHER_TOKEN` nor `CMS_CALLBACK_TOKEN`.
+
 At start the publisher builds the current content once and reports it to the CMS (`POST /cms-api/v1/publishes`, trigger `start`):
 this is how a code deploy reaches the site. A publish cut off by a restart is built again after it. The release ids are
 `r<UTC time>-<7 hex of the commit>`, and `/.well-known/release` of the site names the live one. The API is in `docs/contract.md`
@@ -144,16 +148,16 @@ secret. The stack provides the rest: `/site` (the release root), a volume at `no
 publisher's state), `/usr/local/lib/esoul/static-site-release.sh` and the CMS's public media at `/cms-public`, all from the
 server.
 
-| Variable                             | Meaning                                                                                                                                       |
-| ------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| `PUBLISHER_TOKEN`                    | The CMS's bearer to the API (`CMS_SITE_<KEY>_PUBLISHER_TOKEN` of the CMS). Required.                                                          |
-| `CMS_API_TOKEN`                      | The export token, read by the build (`CMS_SITE_<KEY>_EXPORT_TOKEN` of the CMS). Required.                                                     |
-| `CMS_CALLBACK_TOKEN`                 | The publisher's bearer to the CMS's callbacks (`CMS_SITE_<KEY>_CALLBACK_TOKEN`). Required. The build sees neither this nor `PUBLISHER_TOKEN`. |
-| `SITE_KEY`, `CMS_HOST`               | Set by the stack: the site's key (in every log line) and the host name the CMS sees over FastCGI.                                             |
-| `SITE_URL`, `PUBLIC_NOINDEX`         | As for any build (Configuration).                                                                                                             |
-| `PUBLISHER_BUILD_TIMEOUT`            | Default `10m`.                                                                                                                                |
-| `CMS_FASTCGI`, `CMS_SCRIPT_FILENAME` | Default `cms:9000` and `/var/www/public/index.php` (the `laravel-fpm` container).                                                             |
-| `PUBLISHER_BUILD_ON_START`           | `0` skips the build at start (tests only).                                                                                                    |
+| Variable                             | Meaning                                                                                                                                  |
+| ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `PUBLISHER_TOKEN`                    | The CMS's bearer to the API (`CMS_SITE_<KEY>_PUBLISHER_TOKEN` of the CMS). Required.                                                     |
+| `CMS_API_TOKEN`                      | The export token, read by the build (`CMS_SITE_<KEY>_EXPORT_TOKEN` of the CMS). Required.                                                |
+| `CMS_CALLBACK_TOKEN`                 | The publisher's bearer to the CMS's callbacks (`CMS_SITE_<KEY>_CALLBACK_TOKEN`). Required. Kept from the build, as `PUBLISHER_TOKEN` is. |
+| `SITE_KEY`, `CMS_HOST`               | Set by the stack: the site's key (in every log line) and the host name the CMS sees over FastCGI.                                        |
+| `SITE_URL`, `PUBLIC_NOINDEX`         | As for any build (Configuration).                                                                                                        |
+| `PUBLISHER_BUILD_TIMEOUT`            | Default `10m`.                                                                                                                           |
+| `CMS_FASTCGI`, `CMS_SCRIPT_FILENAME` | Default `cms:9000` and `/var/www/public/index.php` (the `laravel-fpm` container).                                                        |
+| `PUBLISHER_BUILD_ON_START`           | `0` skips the build at start (tests only).                                                                                               |
 
 Logs are JSON lines on stdout (Loki). Change the publisher with its tests: `cd publisher && go test ./...` (Go 1.27). The
 end-to-end test of the publisher runs in the CI of the templates (`e2e/astro-cms-publish/` of eSoul-cz/app-templates).

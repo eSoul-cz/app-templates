@@ -54,8 +54,8 @@ func loadConfig(getenv func(string) string, workDir string) (config, error) {
 		siteKey:       get("SITE_KEY", "site"),
 		buildScript:   get("PUBLISHER_BUILD_SCRIPT", "scripts/publish-build.sh"),
 		workDir:       workDir,
-		stateFile:     filepath.Join(workDir, get("PUBLISHER_STATE", "node_modules/.astro/publisher/state.json")),
-		sourceInfo:    filepath.Join(workDir, get("CMS_CACHE_DIR", "node_modules/.astro/cms"), "source.json"),
+		stateFile:     under(workDir, get("PUBLISHER_STATE", "node_modules/.astro/publisher/state.json")),
+		sourceInfo:    filepath.Join(under(workDir, get("CMS_CACHE_DIR", "node_modules/.astro/cms")), "source.json"),
 		mediaRoot:     get("CMS_PUBLIC_MEDIA", "/cms-public"),
 		buildOnStart:  get("PUBLISHER_BUILD_ON_START", "1") == "1",
 		cms: fcgiTarget{
@@ -89,6 +89,14 @@ func loadConfig(getenv func(string) string, workDir string) (config, error) {
 	}
 
 	return cfg, errors.Join(problems...)
+}
+
+// under resolves a path of the environment against the working directory, as the build does; an absolute path stays.
+func under(workDir, path string) string {
+	if filepath.IsAbs(path) {
+		return path
+	}
+	return filepath.Join(workDir, path)
 }
 
 // cmsAPIURL is the CMS_API_URL of the build: the gateway, which forwards /cms-api/ to the CMS over FastCGI.

@@ -26,9 +26,15 @@ const (
 
 	// Finished publishes kept for GET /publishes/{id}; the oldest go first.
 	keptPublishes = 200
-	// The end of the build log that goes into a failed publish's message (the CMS keeps 2000 characters).
-	messageTail = 1500
+	// The longest message of a result, the end of the build log included (the CMS keeps 2000 characters).
+	maxMessage = 2000
+	// Publishes named one by one in the message of a batch; a larger batch is summarised.
+	namedPublishes = 20
 )
+
+// errFinished refuses a publish that was built already: a new attempt is a new publish of the CMS, so a late report of the
+// earlier build can never overwrite the result of a later one.
+var errFinished = errors.New("the publish is finished")
 
 type record struct {
 	State       string    `json:"state"`
@@ -44,8 +50,25 @@ type outcome struct {
 	ok          bool
 	interrupted bool // the publisher was stopped during the build: it is built again after the restart
 	release     string
-	message     string
+	message     string // "Release <id>." or the reason of the failure
+	log         string // the end of the build log of a failure
 	contentHash string
+}
+
+// message is the result of a build as the CMS gets it: the outcome, the publishes built together and, for a failure, as much of
+// the end of the build log as fits in maxMessage.
+func (out outcome) messageFor(batch []int) string {
+	message := out.message
+	switch {
+	case len(batch) > namedPublishes:
+		message += fmt.Sprintf(" Built together with %d publishes (%d to %d).", len(batch), batch[0], batch[len(batch)-1])
+	case len(batch) > 1:
+		message += fmt.Sprintf(" Built together with publishes %v.", batch)
+	}
+	if out.log != "" {
+		message += "\n" + lastRunes(out.log, maxMessage-len([]rune(message))-1)
+	}
+	return message
 }
 
 type cmsClient interface {
@@ -66,7 +89,8 @@ type publisher struct {
 	publishes   map[int]*record
 	lastRelease string
 
-	reports sync.WaitGroup
+	reports  sync.WaitGroup
+	children children
 }
 
 func newPublisher(cfg config, cms cmsClient, log *slog.Logger) *publisher {
@@ -113,8 +137,8 @@ func (p *publisher) restore() error {
 	return nil
 }
 
-// save writes the state atomically. The caller holds p.mu.
-func (p *publisher) save() {
+// save writes the state atomically and logs a failure. The caller holds p.mu.
+func (p *publisher) save() error {
 	data, err := json.Marshal(map[string]any{"publishes": p.publishes, "lastRelease": p.lastRelease})
 	if err == nil {
 		err = os.MkdirAll(filepath.Dir(p.cfg.stateFile), 0o700)
@@ -128,6 +152,7 @@ func (p *publisher) save() {
 	if err != nil {
 		p.log.Error("cannot save the state", "error", err.Error())
 	}
+	return err
 }
 
 // prune drops the oldest finished publishes beyond keptPublishes. The caller holds p.mu.
@@ -144,23 +169,32 @@ func (p *publisher) prune() {
 	}
 }
 
-// enqueue queues a publish and returns its state. A publish that is queued or running already stays as it is.
-func (p *publisher) enqueue(id int, trigger string) string {
+// enqueue queues a publish and returns its state. A publish that is queued or running already stays as it is, a finished one
+// is refused (errFinished). A publish is accepted only once the state file holds it, so a restart cannot lose it.
+func (p *publisher) enqueue(id int, trigger string) (string, error) {
 	p.mu.Lock()
-	if r, ok := p.publishes[id]; ok && (r.State == stateQueued || r.State == stateRunning) {
+	if r, ok := p.publishes[id]; ok {
+		state := r.State
 		p.mu.Unlock()
-		return r.State
+		if state == stateSuccess || state == stateFailed {
+			return state, errFinished
+		}
+		return state, nil
 	}
 	p.publishes[id] = &record{State: stateQueued, Trigger: trigger, Updated: p.now().UTC()}
 	p.prune()
-	p.save()
+	if err := p.save(); err != nil {
+		delete(p.publishes, id)
+		p.mu.Unlock()
+		return "", err
+	}
 	p.mu.Unlock()
 
 	select {
 	case p.wake <- struct{}{}:
 	default:
 	}
-	return stateQueued
+	return stateQueued, nil
 }
 
 func (p *publisher) lookup(id int) (record, bool) {
@@ -225,10 +259,7 @@ func (p *publisher) buildBatch(ctx context.Context, batch []int) {
 		return
 	}
 
-	message := out.message
-	if len(batch) > 1 {
-		message += fmt.Sprintf(" Built together with publishes %v.", batch)
-	}
+	message := out.messageFor(batch)
 	state := stateFailed
 	if out.ok {
 		state = stateSuccess
@@ -258,7 +289,7 @@ func (p *publisher) buildAtStart(ctx context.Context) {
 		return
 	}
 	p.reports.Go(func() {
-		p.report(ctx, "/cms-api/v1/publishes", callbackBody(out, out.message, "start"))
+		p.report(ctx, "/cms-api/v1/publishes", callbackBody(out, out.messageFor(nil), "start"))
 	})
 }
 
@@ -361,7 +392,9 @@ func (p *publisher) build(ctx context.Context, batch []int, kind string) outcome
 
 	started := p.now()
 	p.log.Info("build started", "kind", kind, "release", release, "publishes", batch)
+	p.children.buildStarted()
 	err := cmd.Run()
+	p.children.buildEnded()
 	took := p.now().Sub(started).Milliseconds()
 
 	switch {
@@ -383,7 +416,7 @@ func (p *publisher) build(ctx context.Context, batch []int, kind string) outcome
 	}
 	log := output.String()
 	p.log.Error("build failed", "kind", kind, "release", release, "publishes", batch, "ms", took, "reason", reason, "output", lastRunes(log, 8000))
-	return outcome{message: fmt.Sprintf("%s. The previous release stays live.\n%s", reason, lastRunes(log, messageTail))}
+	return outcome{message: reason + ". The previous release stays live.", log: lastRunes(log, maxMessage)}
 }
 
 // buildEnv is the publisher's environment without its own secrets: the build runs third-party code and needs only the
@@ -393,12 +426,13 @@ func (p *publisher) buildEnv(release string) []string {
 	for _, entry := range os.Environ() {
 		name, _, _ := strings.Cut(entry, "=")
 		switch name {
-		case "PUBLISHER_TOKEN", "CMS_CALLBACK_TOKEN", "CMS_API_URL", "CMS_SOURCE", "PUBLISHER_RELEASE":
+		case "PUBLISHER_TOKEN", "CMS_CALLBACK_TOKEN", "CMS_API_URL", "CMS_SOURCE", "PUBLISHER_RELEASE", "NO_COLOR", "FORCE_COLOR":
 			continue
 		}
 		env = append(env, entry)
 	}
-	return append(env, "CMS_SOURCE=api", "CMS_API_URL="+p.cfg.cmsAPIURL(), "PUBLISHER_RELEASE="+release)
+	// No colours: the end of the log goes to the CMS as plain text.
+	return append(env, "CMS_SOURCE=api", "CMS_API_URL="+p.cfg.cmsAPIURL(), "PUBLISHER_RELEASE="+release, "NO_COLOR=1", "FORCE_COLOR=0")
 }
 
 // readContentHash reads export.contentHash of the export the build was made from.
@@ -443,5 +477,5 @@ func (t *tailBuffer) String() string {
 
 func lastRunes(s string, n int) string {
 	runes := []rune(strings.TrimSpace(s))
-	return string(runes[max(0, len(runes)-n):])
+	return string(runes[min(len(runes), max(0, len(runes)-n)):])
 }

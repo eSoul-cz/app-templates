@@ -7,7 +7,6 @@ namespace Tests\Feature\Cms;
 use App\Infrastructure\Models\Page;
 use App\Infrastructure\Models\Site;
 use App\Infrastructure\Models\SiteLocale;
-use Illuminate\Foundation\Testing\DatabaseMigrations;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -15,12 +14,18 @@ use PHPUnit\Framework\Attributes\Test;
 use Tests\TestCase;
 
 /**
- * The migration that moves an installation from before the site model onto its site. It runs the real migrations: back to
- * the schema of a single-site CMS, rows written as that CMS wrote them, then forward again.
+ * The migration that moves an installation from before the site model onto its site. It runs the real migrations, outside a
+ * transaction as `php artisan migrate` does on SQLite: back to the schema of a single-site CMS, rows written as that CMS wrote
+ * them, then forward again. It has a database of its own: no test transaction, and the shared test database is not touched.
  */
 final class SiteDataMigrationTest extends TestCase
 {
-    use DatabaseMigrations;
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        Artisan::call('migrate:fresh');
+    }
 
     #[Test]
     public function the_content_of_a_single_site_cms_moves_onto_site_one(): void
@@ -34,6 +39,8 @@ final class SiteDataMigrationTest extends TestCase
         DB::table('site_settings')->insert(['site_name' => 'Shadow Garden', 'contact_email' => 'alpha@shadow-garden.test', 'created_at' => $now, 'updated_at' => $now]);
         $home = DB::table('pages')->insertGetId(['slug' => 'home', 'title' => 'Home', 'is_home' => true, 'is_published' => true, 'sort' => 1, 'blocks' => '[]', 'created_at' => $now, 'updated_at' => $now]);
         $about = DB::table('pages')->insertGetId(['slug' => 'about', 'title' => 'About', 'is_home' => false, 'is_published' => true, 'sort' => 5, 'blocks' => '[]', 'created_at' => $now, 'updated_at' => $now]);
+        // A page's history refuses its deletion: the table changes of the migration must not delete pages.
+        DB::table('page_revisions')->insert(['page_id' => $home, 'title' => 'Home', 'slug' => 'home', 'blocks' => '[]', 'is_published' => true, 'source' => 'admin', 'status' => 'applied', 'created_at' => $now]);
         DB::table('publishes')->insert(['status' => 'success', 'started_at' => $now, 'created_at' => $now, 'updated_at' => $now]);
         DB::table('form_submissions')->insert(['name' => 'Beta', 'email' => 'beta@shadow-garden.test', 'message' => 'Hi', 'client_hash' => str_repeat('a', 64), 'created_at' => $now, 'updated_at' => $now]);
 
@@ -85,5 +92,15 @@ final class SiteDataMigrationTest extends TestCase
         $row = DB::table('pages')->where('id', $page->id)->first();
         self::assertNotNull($row);
         self::assertSame([3, 1], [(int) $row->sort, (int) $row->is_home]);
+    }
+
+    /**
+     * No connection is refreshed or wrapped in a transaction: the in-memory database of this test is a new one.
+     *
+     * @return list<string>
+     */
+    protected function connectionsToTransact(): array
+    {
+        return [];
     }
 }

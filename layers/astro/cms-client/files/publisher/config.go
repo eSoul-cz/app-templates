@@ -29,7 +29,7 @@ type config struct {
 	incremental     bool
 	forceInterval   time.Duration
 	compareInterval time.Duration
-	cms           fcgiTarget
+	cms             fcgiTarget
 }
 
 var commitPattern = regexp.MustCompile(`^[0-9a-f]{7,40}$`)

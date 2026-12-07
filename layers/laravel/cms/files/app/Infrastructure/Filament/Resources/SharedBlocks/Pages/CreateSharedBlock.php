@@ -36,8 +36,9 @@ final class CreateSharedBlock extends CreateRecord
     {
         $this->callHook('beforeFill');
 
+        // Without a source the form takes its defaults (fill(null)); an array, even empty, skips them.
         $source = $this->source();
-        $this->form->fill($source === null ? [] : array_filter([
+        $this->form->fill($source === null ? null : array_filter([
             'name' => $source->name,
             'locale' => $this->translateLanguage,
             'blocks' => $source->blocks ?? [],

@@ -12,7 +12,7 @@
         --color-neutral-0: oklch(1 0 0);
         --color-neutral-50: oklch(0.98 0 0);
         --color-neutral-200: oklch(0.92 0 0);
-        --color-neutral-500: oklch(0.6 0 0);
+        --color-neutral-400: oklch(0.68 0 0);
         --color-neutral-700: oklch(0.37 0 0);
         --color-neutral-900: oklch(0.22 0 0);
         --color-neutral-950: oklch(0.15 0 0);
@@ -21,11 +21,11 @@
         --color-danger-600: oklch(0.55 0.22 27);
         --color-danger-400: oklch(0.7 0.19 27);
 
-        /* Semantic tokens: surfaces and text */
+        /* Semantic tokens: surfaces and text (--text and --text-muted need 4.5:1 on --surface and --surface-raised, in both schemes) */
         --surface: light-dark(var(--color-neutral-0), var(--color-neutral-950));
         --surface-raised: light-dark(var(--color-neutral-50), var(--color-neutral-900));
         --text: light-dark(var(--color-neutral-900), var(--color-neutral-50));
-        --text-muted: light-dark(var(--color-neutral-700), var(--color-neutral-500));
+        --text-muted: light-dark(var(--color-neutral-700), var(--color-neutral-400));
 
         /* Accent, borders, focus and danger */
         --accent: light-dark(var(--color-accent-500), var(--color-accent-300));

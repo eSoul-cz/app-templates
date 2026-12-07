@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/vue3';
 import { h, ref } from 'vue';
+import AppCard from '../AppCard/AppCard.vue';
 import AppTextField from './AppTextField.vue';
 
 const meta = {
@@ -35,6 +36,24 @@ type Story = StoryObj<typeof meta>;
 
 export const Default: Story = {};
 export const WithHint: Story = { args: { hint: 'We only use it to send the receipt.' } };
+// The hint and the placeholder are muted text; in a raised card (a sign-in form) their background is --surface-raised, the lighter of the two dark surfaces.
+export const WithHintOnRaisedSurface: Story = {
+    args: { hint: 'We only use it to send the receipt.' },
+    render: (args) => ({
+        setup() {
+            const value = ref('');
+            return () =>
+                h(AppCard, { variant: 'raised' }, () =>
+                    h(AppTextField, {
+                        ...args,
+                        placeholder: 'name@example.com',
+                        modelValue: value.value,
+                        'onUpdate:modelValue': (next: string) => (value.value = next),
+                    }),
+                );
+        },
+    }),
+};
 export const Required: Story = { args: { required: true } };
 export const Invalid: Story = {
     args: { hint: 'We only use it to send the receipt.', error: 'Enter an email address like name@example.com.' },

@@ -8,11 +8,11 @@
     :root {
         color-scheme: light dark;
 
-        /* Surfaces and text */
+        /* Surfaces and text: --text and --text-muted are text on --surface and --surface-raised, so each needs 4.5:1 (WCAG 1.4.3) on both, in both schemes */
         --surface: light-dark(oklch(1 0 0), oklch(0.15 0 0));
         --surface-raised: light-dark(oklch(0.98 0 0), oklch(0.22 0 0));
         --text: light-dark(oklch(0.22 0 0), oklch(0.98 0 0));
-        --text-muted: light-dark(oklch(0.37 0 0), oklch(0.6 0 0));
+        --text-muted: light-dark(oklch(0.37 0 0), oklch(0.68 0 0));
 
         /* Accent and borders */
         --accent: light-dark(oklch(0.55 0.2 260), oklch(0.75 0.14 260));

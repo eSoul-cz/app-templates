@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/vue3';
 import { h, ref } from 'vue';
+import AppCard from '../AppCard/AppCard.vue';
 import AppCheckbox from './AppCheckbox.vue';
 
 const meta = {
@@ -28,6 +29,19 @@ type Story = StoryObj<typeof meta>;
 export const Default: Story = {};
 export const Checked: Story = { args: { modelValue: true } as Story['args'] };
 export const WithHint: Story = { args: { hint: 'One email, right after the payment.' } };
+// The hint is muted text; in a raised card (a sign-in form) its background is --surface-raised, the lighter of the two dark surfaces.
+export const WithHintOnRaisedSurface: Story = {
+    args: { hint: 'Do not use this on a shared computer.' },
+    render: (args) => ({
+        setup() {
+            const checked = ref(false);
+            return () =>
+                h(AppCard, { variant: 'raised' }, () =>
+                    h(AppCheckbox, { ...args, modelValue: checked.value, 'onUpdate:modelValue': (next: boolean) => (checked.value = next) }),
+                );
+        },
+    }),
+};
 export const Invalid: Story = {
     args: { label: 'I accept the terms', error: 'You must accept the terms to continue.' },
 };

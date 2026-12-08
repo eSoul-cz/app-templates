@@ -26,13 +26,6 @@ Migration: what an existing project must do (or "none").
 
 ## Unreleased
 
-### 2026-12-08: CMS tests from a third project review
-
-Affects: `laravel-cms` / `laravel/cms` (`tests/Feature/Cms/FormsAdminTest.php`, `tests/Feature/Cms/SharedBlockTest.php`)
-
-The form submission scope test now checks the second member's list against a submission of the other site that still exists. The test that compared the generated SQL of a shared-block delete is removed: the testing guideline proves concurrency by design and review, and the delete's locking order is documented in `DeleteSharedBlockCommandHandler`.
-
-Migration: take the two test files from the template.
 ### 2026-12-08: A restart of the publisher keeps a rollback
 
 Affects: `astro-cms-frontend` / `astro/cms-client` (`publisher/publisher.go`, `publisher/rollback.go`, `publisher/rollback_test.go`, `README.md`), `astro-cms` / `astro-cms/root` (`docs/contract.md`, `README.md`)
@@ -45,6 +38,13 @@ release that was live before the current one), and both READMEs name `POST /roll
 
 Migration: copy `publisher/` from the template and redeploy the publisher image.
 
+### 2026-12-08: CMS tests from a third project review
+
+Affects: `laravel-cms` / `laravel/cms` (`tests/Feature/Cms/FormsAdminTest.php`, `tests/Feature/Cms/SharedBlockTest.php`)
+
+The form submission scope test now checks the second member's list against a submission of the other site that still exists. The test that compared the generated SQL of a shared-block delete is removed: the testing guideline proves concurrency by design and review, and the delete's locking order is documented in `DeleteSharedBlockCommandHandler`.
+
+Migration: take the two test files from the template.
 ### 2026-12-08: The publisher rolls a site back, and its guards leave a rolled back site alone
 
 Affects: `astro-cms-frontend` / `astro/cms-client` (`publisher/rollback.go`, `publisher/publisher.go`, `publisher/api.go`, `publisher/rollback_test.go`, `scripts/publish-build.sh`, `README.md`), `astro-cms` / `astro-cms/root` (`docs/contract.md`)

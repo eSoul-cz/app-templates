@@ -37,7 +37,7 @@ final class CreateSharedBlock extends CreateRecord
         $this->callHook('beforeFill');
 
         // Without a source the form takes its defaults (fill(null)); an array, even empty, skips them.
-        $source = $this->source();
+        $source = $this->translateSource === null ? null : $this->editableSource() ?? abort(404);
         $this->form->fill($source === null ? null : array_filter([
             'name' => $source->name,
             'locale' => $this->translateLanguage,
@@ -53,9 +53,15 @@ final class CreateSharedBlock extends CreateRecord
         $user = auth()->user();
         // With one language the field is hidden: the block is in the default language of the sites.
         // The new variant joins the translations of the source: saving restores a deleted variant of that language.
-        $source = $this->source();
+        if ($this->translateSource !== null) {
+            $source = $this->editableSource();
 
-        if ($source !== null) {
+            if ($source === null) {
+                Notification::make()->danger()->title('The shared block to translate is gone')->body('Open "Translate to …" again from the shared block.')->persistent()->send();
+
+                throw new Halt();
+            }
+
             $data['translation_key'] = $source->translation_key;
         }
 
@@ -72,8 +78,18 @@ final class CreateSharedBlock extends CreateRecord
         return SharedBlock::query()->findOrFail($id);
     }
 
-    private function source(): ?SharedBlock
+    /**
+     * The block this one translates, when the editor may edit it: a new variant changes what the pages that use the block show
+     * in that language (SharedBlockResource::canEdit). Null when it is gone; refused (403) when the editor may not.
+     */
+    private function editableSource(): ?SharedBlock
     {
-        return $this->translateSource === null ? null : SharedBlock::query()->find($this->translateSource);
+        $source = SharedBlock::query()->find($this->translateSource);
+
+        if ($source !== null && ! SharedBlockResource::canEdit($source)) {
+            abort(403);
+        }
+
+        return $source;
     }
 }

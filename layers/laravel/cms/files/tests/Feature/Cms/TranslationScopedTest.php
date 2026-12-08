@@ -5,9 +5,16 @@ declare(strict_types=1);
 namespace Tests\Feature\Cms;
 
 use App\Domain\Cms\SiteMode;
+use App\Infrastructure\Filament\Resources\Pages\PageResource;
+use App\Infrastructure\Filament\Resources\SharedBlocks\Pages\CreateSharedBlock;
+use App\Infrastructure\Filament\Translations\Translations;
+use App\Infrastructure\Filament\Translations\TranslationState;
 use App\Infrastructure\Models\Page;
+use App\Infrastructure\Models\SharedBlock;
 use App\Infrastructure\Models\Site;
 use App\Infrastructure\Models\User;
+use Filament\Facades\Filament;
+use Livewire\Livewire;
 use PHPUnit\Framework\Attributes\Test;
 use Tests\Support\InSiteMode;
 use Tests\Support\PageFixtures;
@@ -59,6 +66,47 @@ final class TranslationScopedTest extends TestCase
         $member->sites()->attach($beta);
 
         $this->actingAs($member)->get("/admin/{$beta->key}/pages")->assertOk()->assertSee('cs: falls back');
+    }
+
+    #[Test]
+    public function a_translation_on_another_site_does_not_count_in_the_filter_either(): void
+    {
+        $alpha = Sites::create('alpha', ['en', 'cs']);
+        $beta = Sites::create('beta', ['en', 'cs']);
+        $source = PageFixtures::page('about', 'About', site: $beta);
+        $this->translation($source, 'cs', $alpha);
+        $member = User::factory()->create();
+        $member->sites()->attach($beta);
+        $this->actingAs($member);
+        Filament::setTenant($beta);
+
+        self::assertSame(TranslationState::FallsBack, Translations::of($source)->state('cs'));
+        self::assertSame([$source->id], PageResource::needingTranslation(Page::query(), 'cs')->pluck('pages.id')->all());
+    }
+
+    #[Test]
+    public function a_member_who_may_not_edit_a_shared_block_cannot_add_a_variant_of_it(): void
+    {
+        $alpha = Sites::create('alpha', ['en', 'cs']);
+        $beta = Sites::create('beta', ['en', 'cs']);
+        $block = SharedBlock::query()->create(['name' => 'Contact', 'locale' => 'en', 'blocks' => [['type' => 'text', 'data' => ['body' => 'Call us.']]]]);
+        $shared = [['type' => 'shared', 'data' => ['shared_block' => $block->translation_key]]];
+        PageFixtures::page('contact', 'Contact', blocks: $shared, site: $alpha);
+        PageFixtures::page('contact', 'Contact', blocks: $shared, site: $beta);
+        $member = User::factory()->create();
+        $member->sites()->attach($alpha);
+        $url = "/admin/{$alpha->key}/shared-blocks/create?translate={$block->id}&language=cs";
+
+        $this->actingAs($member)->get($url)->assertForbidden();
+
+        // Allowed when the form is opened, refused when the editor lost the right before saving it.
+        $member->sites()->attach($beta);
+        $this->get($url)->assertOk();
+        $form = Livewire::actingAs($member)->withQueryParams(['translate' => $block->id, 'language' => 'cs'])->test(CreateSharedBlock::class);
+        $member->sites()->detach($beta);
+        $form->call('create')->assertForbidden();
+
+        self::assertSame(0, SharedBlock::query()->where('locale', 'cs')->count());
     }
 
     protected static function siteMode(): SiteMode

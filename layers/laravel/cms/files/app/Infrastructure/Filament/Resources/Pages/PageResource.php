@@ -14,6 +14,7 @@ use App\Infrastructure\Filament\Resources\Pages\Pages\ListPages;
 use App\Infrastructure\Filament\Resources\Pages\RelationManagers\RevisionsRelationManager;
 use App\Infrastructure\Filament\Translations\SourcePanel;
 use App\Infrastructure\Filament\Translations\TranslationColumn;
+use App\Infrastructure\Filament\Translations\Translations;
 use App\Infrastructure\Models\Page;
 use App\Infrastructure\Models\Site;
 use App\Infrastructure\Models\SiteLocale;
@@ -198,11 +199,17 @@ final class PageResource extends Resource
      */
     public static function needingTranslation(Builder $query, string $locale): Builder
     {
+        // The translations of the site in view only, as the Languages column sees them (Translations::visiblePages()).
+        $site = Translations::soleSiteInView();
         $translation = static fn (QueryBuilder $pages): QueryBuilder => $pages
             ->from('pages as translation')
             ->whereColumn('translation.translation_key', 'pages.translation_key')
             ->where('translation.locale', $locale)
-            ->whereNull('translation.deleted_at');
+            ->whereNull('translation.deleted_at')
+            ->when($site !== null, static fn (QueryBuilder $visible): QueryBuilder => $visible->whereExists(static fn (QueryBuilder $placed): QueryBuilder => $placed
+                ->from('page_site as translation_site')
+                ->whereColumn('translation_site.page_id', 'translation.id')
+                ->where('translation_site.site_id', $site)));
 
         return $query
             ->where('pages.locale', '!=', $locale)

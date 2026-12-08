@@ -43,11 +43,17 @@ final readonly class Translations
      */
     public static function visiblePages(Builder $pages): Builder
     {
+        $site = self::soleSiteInView();
+
+        return $site === null ? $pages : $pages->whereHas('sites', static fn (Builder $onSite): Builder => $onSite->whereKey($site));
+    }
+
+    /** The one site the admin shows (the tenant, or the only site), whose pages alone are visible; null when it shows several. */
+    public static function soleSiteInView(): ?int
+    {
         $sites = CmsAdmin::sites();
 
-        return $sites->count() === 1
-            ? $pages->whereHas('sites', static fn (Builder $onSite): Builder => $onSite->whereKey($sites->firstOrFail()->id))
-            : $pages;
+        return $sites->count() === 1 ? $sites->firstOrFail()->id : null;
     }
 
     /**

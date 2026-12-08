@@ -147,6 +147,19 @@ final class TranslationAdminTest extends TestCase
         $this->get('/admin/shared-blocks')->assertOk()->assertSee('cs: translated');
     }
 
+    public function test_saving_the_translation_form_of_a_block_that_is_gone_creates_nothing(): void
+    {
+        Sites::create('main', ['en', 'cs']);
+        $block = SharedBlock::query()->create(['name' => 'Contact', 'locale' => 'en', 'blocks' => [['type' => 'text', 'data' => ['body' => 'Call us.']]]]);
+
+        $form = Livewire::withQueryParams(['translate' => $block->id, 'language' => 'cs'])->test(CreateSharedBlock::class);
+        $block->delete();
+        $form->call('create')->assertNotified('The shared block to translate is gone');
+
+        self::assertSame(1, SharedBlock::withTrashed()->count());
+        Livewire::withQueryParams(['translate' => $block->id + 100, 'language' => 'cs'])->test(CreateSharedBlock::class)->assertNotFound();
+    }
+
     public function test_saving_the_translation_form_of_a_shared_block_restores_a_deleted_variant(): void
     {
         Sites::create('main', ['en', 'cs']);

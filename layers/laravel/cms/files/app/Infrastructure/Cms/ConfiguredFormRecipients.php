@@ -59,7 +59,7 @@ final readonly class ConfiguredFormRecipients implements FormRecipients
     }
 
     /**
-     * The settings of the site's language `$locale`, the default language when null; the default language's hold the recipients.
+     * The settings of the site's language `$locale` (one the site has), the default language when null; the default language's hold the recipients.
      * The form must keep working when the database is down, so a failed read is "no settings".
      */
     private function settings(?int $siteId, ?string $locale = null): ?SiteSetting
@@ -74,7 +74,9 @@ final readonly class ConfiguredFormRecipients implements FormRecipients
                 ->when(
                     $locale === null,
                     static fn (Builder $settings): Builder => $settings->whereIn('locale', SiteLocale::query()->select('locale')->where('site_id', $siteId)->where('position', 0)),
-                    static fn (Builder $settings): Builder => $settings->where('locale', $locale),
+                    // A language the site no longer has keeps its settings row, but it is not the site's.
+                    static fn (Builder $settings): Builder => $settings->where('locale', $locale)
+                        ->whereIn('locale', SiteLocale::query()->select('locale')->where('site_id', $siteId)),
                 )
                 ->first();
         } catch (QueryException) {

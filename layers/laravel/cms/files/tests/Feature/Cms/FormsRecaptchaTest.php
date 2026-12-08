@@ -57,6 +57,19 @@ final class FormsRecaptchaTest extends FormsTestCase
             ->assertJsonPath('message', 'Enable JavaScript or contact us at office@example.com to send this form.');
     }
 
+    public function test_a_language_the_site_no_longer_has_uses_the_default_contact(): void
+    {
+        $site = $this->siteOnOrigin();
+        $site->settingsFor('en')->update(['contact_email' => 'office@example.com']);
+        $site->addLocale('cs');
+        $site->settingsFor('cs')->update(['contact_email' => 'kancelar@example.com']);
+        // Removing a language keeps its settings row.
+        $site->locales()->where('locale', 'cs')->delete();
+
+        $this->submit(['recaptcha_token' => '', 'locale' => 'cs'], json: true)
+            ->assertJsonPath('message', 'Pro odeslání formuláře zapněte JavaScript nebo nám napište na office@example.com.');
+    }
+
     public function test_the_contact_alternative_falls_back_to_the_first_recipient(): void
     {
         $this->submit(['recaptcha_token' => ''], json: true)

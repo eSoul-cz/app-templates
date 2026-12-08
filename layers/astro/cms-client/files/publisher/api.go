@@ -20,6 +20,7 @@ func (p *publisher) api() http.Handler {
 	})
 	mux.Handle("POST /publishes", p.authenticated(p.postPublish))
 	mux.Handle("GET /publishes/{id}", p.authenticated(p.getPublish))
+	mux.Handle("POST /rollbacks", p.authenticated(p.postRollback))
 	return mux
 }
 

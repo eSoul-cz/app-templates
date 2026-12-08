@@ -26,6 +26,20 @@ Migration: what an existing project must do (or "none").
 
 ## Unreleased
 
+### 2026-12-08: The publisher rolls a site back, and its guards leave a rolled back site alone
+
+Affects: `astro-cms-frontend` / `astro/cms-client` (`publisher/rollback.go`, `publisher/publisher.go`, `publisher/api.go`, `publisher/rollback_test.go`, `scripts/publish-build.sh`, `README.md`), `astro-cms` / `astro-cms/root` (`docs/contract.md`)
+
+`/site` belongs to the publisher's user, so Jenkins' `rollbackStaticSite` cannot switch it (ADR-0010, Decision 7). The publisher now
+answers `POST /rollbacks` (`{"to": "<release>"}`, default the release before the live one): `200 {previous, current}`, `409` while a
+build runs or a publish waits, `422` for a release the site does not have. With `PUBLISHER_INCREMENTAL=1` the nightly forced build and
+the comparison run only while the site serves the release the publisher installed: after a rollback, through the API or by a person
+on the server, they wait for the next publish instead of undoing it or logging a false difference.
+
+Migration: copy `publisher/` and `scripts/publish-build.sh` from the template and redeploy the publisher image. The CMS can offer the
+rollback in its admin through `POST /rollbacks`; until then a person rolls back on the server as the publisher's user (the
+static-publisher README of esoul-infrastructure).
+
 ### 2026-12-08: CMS fixes from a second project review: shared-block delete, last failed publish try, migration rerun
 
 Affects: `laravel-cms` / `laravel/cms` (`app/Domain/CQRS/Command/Cms/DeleteSharedBlockCommandHandler.php`, `app/Infrastructure/Cms/AutoPublishSite.php`, `database/migrations/2026_12_07_000002_move_content_onto_sites.php`, `.env.example`, `README.md`, tests)

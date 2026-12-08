@@ -157,6 +157,11 @@ this is how a code deploy reaches the site. A publish cut off by a restart is bu
 `r<UTC time>-<7 hex of the commit>`, and `/.well-known/release` of the site names the live one. The API is in `docs/contract.md`
 of the monorepo, "Publisher API".
 
+**Rollback.** `/site` belongs to the publisher's user, so the publisher switches it back: `POST /rollbacks` (`{"to": "<release>"}`,
+default the release before the live one) runs `scripts/publish-build.sh --rollback`, which is `static-site-release.sh rollback` under
+the lock of the release layout. It answers `409` while a build runs or a publish waits. The release stays live until the next publish,
+which builds the current content again; Jenkins' `rollbackStaticSite` is not for a site with a publisher (ADR-0010, Decision 7).
+
 The image is `publisher/Dockerfile`, built from the repository root:
 `docker build -f publisher/Dockerfile --build-arg GIT_COMMIT=$(git rev-parse HEAD) .`. Its first stage runs `go vet` and
 `go test`, so it never holds untested publisher code; the image has the source and `node_modules`, never a built site or a
@@ -189,6 +194,8 @@ would ship a stale page without an error, so the publisher guards it:
   it with that release (`scripts/publish-build.sh --compare`). A difference is logged as an error ("the incremental release differs
   from a forced build", for an alert in Grafana) and the next build is forced, which repairs the site. A key that changes what a page
   renders must change `pageKey` too.
+- after a rollback, through the API or by a person on the server (`PUBLISHER_EXPECT_CURRENT` finds it), neither the nightly build nor
+  the comparison runs until the next publish: either would replace or misjudge the release that was chosen.
 
 Logs are JSON lines on stdout (Loki). Change the publisher with its tests: `cd publisher && go test ./...` (Go 1.27). The
 end-to-end test of the publisher runs in the CI of the templates (`e2e/astro-cms-publish/` of eSoul-cz/app-templates).

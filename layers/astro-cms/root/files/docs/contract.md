@@ -203,12 +203,18 @@ route except `/healthz`; a wrong or missing token answers `401`.
 | --- | --- | --- |
 | `POST /publishes` | `{"publishId": 42, "trigger": "manual" \| "auto", "pageIds": [1, 7]}`; `publishId` (an integer from 1 to 2147483647) is required, `trigger` and `pageIds` are optional and only logged | `202 {"publishId": 42, "state": "queued"}` once the publish is in the publisher's state file; posting a publish that is queued or running again changes nothing and answers its state; `409 {"message"}` for a finished publish (a new attempt is a new publish, so a late result of the earlier build can never overwrite it); `422 {"message"}` for an invalid body; `503 {"message"}` when the state cannot be saved |
 | `GET /publishes/{id}` | | `200 {"publishId": 42, "state": "queued" \| "running" \| "success" \| "failed", "release": "r20261207204500-abc1234" \| null, "message": "…" \| null}`; `404` when the publisher does not know the publish (the backend marks it failed) |
+| `POST /rollbacks` | `{"to": "r20261207204500-abc1234"}`, or no body (or no `to`) for the release before the live one | `200 {"previous": "r…", "current": "r…"}` once the site serves `current`; `409 {"message"}` while a build runs or a publish waits to be built (it would replace the rollback at once); `422 {"message"}` for a release the site does not have (it keeps the last three) or an invalid body; `500 {"message"}` when the switch fails |
 | `GET /healthz` | | `200 {"status": "ok"}` |
 
 - One build runs at a time. Publishes that arrive during a build share the next build, and each of them gets that build's result.
 - The publisher keeps the state of its last 200 publishes in a file that survives restarts; a publish cut off by a restart is built
   again, not reported as failed.
 - A build that takes longer than 10 minutes (`PUBLISHER_BUILD_TIMEOUT`) is killed and reported failed.
+- A rollback switches `current` back to a kept release (ADR-0010, Decision 7): the files belong to the publisher, so only it (or a
+  person on the server as its user) switches them; Jenkins has no rollback for a site with a publisher. The rolled back release is
+  live until the next publish, which builds the current content again. Until then the publisher runs no nightly build and no
+  comparison (incremental builds), and it skips them too when a person rolled the site back on the server. A rollback without `to`
+  twice in a row returns to where it started.
 
 **Publisher -> backend**, over FastCGI to `cms:9000` (`SCRIPT_FILENAME /var/www/public/index.php`), with no web server in between:
 

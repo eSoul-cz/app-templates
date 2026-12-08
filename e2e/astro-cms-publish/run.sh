@@ -3,7 +3,8 @@
 # `astro-cms-frontend`, a CMS behind real PHP-FPM that speaks the publisher contract (cms/index.php), the release script of
 # the server, a project network and NGINX serving the release root. It publishes through the publisher API and checks what
 # NGINX serves after each step: the build at start, a publish, publishes coalesced during a build, a failed build that
-# leaves the site as it was, and a publisher stopped mid-build that builds the publish again after its restart. The golden
+# leaves the site as it was, a publisher stopped mid-build that builds the publish again after its restart, and a rollback
+# through the publisher that stays live until the next publish. The golden
 # export has two languages, so the site is checked in both, with a page that falls back and a 404 page per language.
 #
 # Usage: e2e/astro-cms-publish/run.sh <built astro-cms-frontend directory>
@@ -307,6 +308,28 @@ if [ "${E2E_INCREMENTAL:-}" = 1 ]; then
     page /cs/o-nas/ | grep -Eq 'lang="en"><p[^>]*>Write to us at hello@example.com.' || fail "/cs/o-nas/ does not show the shared block in English"
     settle "$(report_of /cms-api/v1/publishes/9/status | field release)"
 fi
+
+log "8. A rollback through the publisher serves the previous release until the next publish"
+before=$(live_release)
+api POST /rollbacks
+[ "$status" = 200 ] || fail "POST /rollbacks: $status $body"
+rolled_back=$(sed -n 's/.*"current":"\([^"]*\)".*/\1/p' <<<"$body")
+[[ $body == *"\"previous\":\"$before\""* ]] && [ -n "$rolled_back" ] && [ "$rolled_back" != "$before" ] ||
+    fail "the rollback from $before: $body"
+[ "$(live_release)" = "$rolled_back" ] || fail "NGINX serves $(live_release), not the rolled back $rolled_back"
+api POST /rollbacks '{"to":"r20000101000000-0000000"}'
+[ "$status" = 422 ] || fail "a rollback to an unknown release: $status $body"
+# A rollback by a person on the server: the comparison (and the nightly build) find that the site serves another release
+# than the publisher installed, and change nothing.
+docker exec -e PUBLISHER_EXPECT_CURRENT="$before" -e PUBLISHER_COMPARE_HASH=sha256:x "$run-publisher" \
+    sh scripts/publish-build.sh --compare >/dev/null && code=0 || code=$?
+[ "$code" = 12 ] || fail "the comparison did not find the site rolled back (exit $code)"
+echo "About version ten" >"$state/title-about"
+publish 10
+wait_until 120 "publish 10" reported /cms-api/v1/publishes/10/status SUCCESS
+[ "$(live_release)" = "$(report_of /cms-api/v1/publishes/10/status | field release)" ] || fail "NGINX does not serve the release of publish 10"
+about_says "About version ten" || fail "/about/ after the publish that follows the rollback"
+settle "$(report_of /cms-api/v1/publishes/10/status | field release)"
 
 log "Idle publisher"
 sleep 2

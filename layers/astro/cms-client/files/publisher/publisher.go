@@ -49,6 +49,7 @@ type record struct {
 type outcome struct {
 	ok          bool
 	interrupted bool // the publisher was stopped during the build: it is built again after the restart
+	skipped     bool // a nightly build found the site rolled back and built nothing
 	release     string
 	message     string // "Release <id>." or the reason of the failure
 	log         string // the end of the build log of a failure
@@ -71,18 +72,25 @@ func (out outcome) messageFor(batch []int) string {
 	return message
 }
 
-// liveRelease is the release the last successful build installed.
+// liveRelease is the release the last successful build installed, or the one a rollback switched to.
 type liveRelease struct {
 	Release     string `json:"release"`
 	ContentHash string `json:"contentHash"`
 	// Built incrementally (not forced): the weekly comparison has something to compare.
 	Incremental bool `json:"incremental"`
+	// The site was rolled back (POST /rollbacks, or by a person on the server): the nightly build and the comparison wait for
+	// the next publish, which builds the current content again. Otherwise the nightly build would undo the rollback.
+	RolledBack bool `json:"rolledBack,omitempty"`
 }
 
-// The exit codes of `publish-build.sh --compare` besides 0 (identical).
+// The exit codes of `publish-build.sh` besides 0 and 1: the comparison found a difference (10) or new content since the live
+// release (11); the site serves another release than PUBLISHER_EXPECT_CURRENT, so it was rolled back (12); a rollback names
+// no release of the site (13).
 const (
 	compareDiffers = 10
 	compareStale   = 11
+	exitRolledBack = 12
+	exitNoRelease  = 13
 )
 
 type cmsClient interface {
@@ -99,14 +107,18 @@ type publisher struct {
 	// Pauses between the attempts of a callback.
 	retryDelays []time.Duration
 
+	// work is held while the publisher builds or compares: a rollback runs only when it can take it.
+	work sync.Mutex
+
 	mu          sync.Mutex
 	publishes   map[int]*record
 	lastRelease string
-	// Incremental builds (cfg.incremental): the live release, and when the next forced build and comparison are due.
+	// The live release; with incremental builds (cfg.incremental) also when the next forced build and comparison are due.
 	live        liveRelease
 	compared    string // the last release the comparison judged
 	nextForce   time.Time
 	nextCompare time.Time
+	startDue    bool // the build at start has not run yet
 
 	reports  sync.WaitGroup
 	children children
@@ -256,28 +268,15 @@ func (p *publisher) takeBatch() []int {
 // incremental builds the first build renders everything (a code deploy may change what every page renders), and when idle
 // the publisher runs the guards that are due (guard).
 func (p *publisher) run(ctx context.Context) {
-	start := p.cfg.buildOnStart
 	force := p.cfg.incremental
 	p.mu.Lock()
+	p.startDue = p.cfg.buildOnStart
 	if p.nextCompare.IsZero() {
 		p.nextCompare = p.now().Add(p.cfg.compareInterval)
 	}
 	p.mu.Unlock()
 	for ctx.Err() == nil {
-		if batch := p.takeBatch(); len(batch) > 0 {
-			// Publishes cut off by a restart are built first; that build also serves as the build at start.
-			start = false
-			p.buildBatch(ctx, batch, force)
-			force = false
-			continue
-		}
-		if start {
-			start = false
-			p.buildAtStart(ctx, force)
-			force = false
-			continue
-		}
-		if p.guard(ctx) {
+		if p.step(ctx, &force) {
 			continue
 		}
 		select {
@@ -286,6 +285,34 @@ func (p *publisher) run(ctx context.Context) {
 		case <-p.guardTimer():
 		}
 	}
+}
+
+// step does the next work there is, holding p.work so that no rollback runs during it, and reports whether there was any.
+func (p *publisher) step(ctx context.Context, force *bool) bool {
+	p.work.Lock()
+	defer p.work.Unlock()
+	if batch := p.takeBatch(); len(batch) > 0 {
+		// Publishes cut off by a restart are built first; that build also serves as the build at start.
+		p.takeStart()
+		p.buildBatch(ctx, batch, *force)
+		*force = false
+		return true
+	}
+	if p.takeStart() {
+		p.buildAtStart(ctx, *force)
+		*force = false
+		return true
+	}
+	return p.guard(ctx)
+}
+
+// takeStart reports whether the build at start is due, and marks it done.
+func (p *publisher) takeStart() bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	due := p.startDue
+	p.startDue = false
+	return due
 }
 
 func (p *publisher) buildBatch(ctx context.Context, batch []int, force bool) {
@@ -423,6 +450,12 @@ func (p *publisher) build(ctx context.Context, batch []int, kind string, force b
 	if force {
 		env = append(env, "PUBLISHER_FORCE=1")
 	}
+	// A publish always builds; the nightly build only renews the release the publisher installed, never a rolled back site.
+	if kind == "nightly" {
+		p.mu.Lock()
+		env = append(env, p.expectCurrent()...)
+		p.mu.Unlock()
+	}
 	p.log.Info("build started", "kind", kind, "release", release, "publishes", batch, "force", force)
 	result := p.runScript(ctx, []string{release}, env)
 
@@ -430,6 +463,9 @@ func (p *publisher) build(ctx context.Context, batch []int, kind string, force b
 	case result.interrupted:
 		p.log.Warn("build interrupted by shutdown; it runs again after the restart", "release", release, "publishes", batch)
 		return outcome{interrupted: true}
+	case result.exitCode == exitRolledBack:
+		p.rolledBack(kind, result.output)
+		return outcome{skipped: true}
 	case result.err == nil:
 		hash, hashErr := readContentHash(p.cfg.sourceInfo)
 		if hashErr != nil {
@@ -502,14 +538,14 @@ func (p *publisher) guard(ctx context.Context) bool {
 	}
 	p.mu.Lock()
 	now := p.now()
-	forceDue := !now.Before(p.nextForce)
+	forceDue := !p.live.RolledBack && !now.Before(p.nextForce)
 	compareDue := p.comparable() && !now.Before(p.nextCompare)
 	live := p.live
 	p.mu.Unlock()
 
 	switch {
 	case forceDue:
-		if out := p.build(ctx, nil, "nightly", true); !out.ok && !out.interrupted {
+		if out := p.build(ctx, nil, "nightly", true); !out.ok && !out.interrupted && !out.skipped {
 			p.later(&p.nextForce, time.Hour)
 		}
 	case compareDue:
@@ -520,30 +556,59 @@ func (p *publisher) guard(ctx context.Context) bool {
 	return true
 }
 
-// comparable reports whether the live release was built incrementally and not judged yet. The caller holds p.mu.
+// comparable reports whether the live release was built incrementally, is still live and was not judged yet. The caller
+// holds p.mu.
 func (p *publisher) comparable() bool {
-	return p.live.Incremental && p.live.Release != p.compared
+	return p.live.Incremental && !p.live.RolledBack && p.live.Release != p.compared
 }
 
-// guardTimer fires when the next guard is due; nil without incremental builds.
+// guardTimer fires when the next guard is due; nil without incremental builds or while none is due (a rolled back site).
 func (p *publisher) guardTimer() <-chan time.Time {
 	if !p.cfg.incremental {
 		return nil
 	}
 	p.mu.Lock()
-	next := p.nextForce
-	if p.comparable() && p.nextCompare.Before(next) {
-		next = p.nextCompare
+	defer p.mu.Unlock()
+	var next time.Time
+	due := !p.live.RolledBack
+	if due {
+		next = p.nextForce
 	}
-	wait := next.Sub(p.now())
+	if p.comparable() && (!due || p.nextCompare.Before(next)) {
+		next, due = p.nextCompare, true
+	}
+	if !due {
+		return nil
+	}
+	return time.After(max(next.Sub(p.now()), 0))
+}
+
+// expectCurrent is the environment that makes a nightly build or a comparison check that the site still serves the release
+// the publisher installed (exitRolledBack otherwise). The caller holds p.mu.
+func (p *publisher) expectCurrent() []string {
+	if p.live.Release == "" {
+		return nil
+	}
+	return []string{"PUBLISHER_EXPECT_CURRENT=" + p.live.Release}
+}
+
+// rolledBack records that the site serves another release than the publisher installed: a person rolled it back on the
+// server. The nightly build and the comparison wait for the next publish.
+func (p *publisher) rolledBack(run string, output string) {
+	p.log.Info("the site was rolled back; the nightly build and the comparison wait for the next publish", "run", run, "output", lastRunes(output, 500))
+	p.mu.Lock()
+	p.live.RolledBack = true
+	p.save()
 	p.mu.Unlock()
-	return time.After(max(wait, 0))
 }
 
 // compare builds the content of the live release in full and compares it with that release. A difference means a cache key
 // missed something: it is logged as an error (Grafana alerts on it) and the next build is forced, which repairs the site.
 func (p *publisher) compare(ctx context.Context, live liveRelease) {
-	result := p.runScript(ctx, []string{"--compare"}, []string{"PUBLISHER_COMPARE_HASH=" + live.ContentHash})
+	p.mu.Lock()
+	env := append([]string{"PUBLISHER_COMPARE_HASH=" + live.ContentHash}, p.expectCurrent()...)
+	p.mu.Unlock()
+	result := p.runScript(ctx, []string{"--compare"}, env)
 	next := p.cfg.compareInterval
 	switch {
 	case result.interrupted:
@@ -555,6 +620,9 @@ func (p *publisher) compare(ctx context.Context, live liveRelease) {
 		p.log.Error("the incremental release differs from a forced build", "release", live.Release, "output", lastRunes(result.output, 8000))
 		p.judged(live.Release)
 		p.later(&p.nextForce, 0)
+	case result.exitCode == exitRolledBack:
+		p.rolledBack("comparison", result.output)
+		return
 	case result.exitCode == compareStale:
 		p.log.Info("the content changed since the live release; the comparison runs again later", "release", live.Release)
 		next = time.Hour
@@ -581,13 +649,13 @@ func (p *publisher) later(due *time.Time, after time.Duration) {
 
 // buildEnv is the publisher's environment without its own secrets: the build runs third-party code and needs only the
 // export token. CMS_API_URL points to the gateway. The caller adds what the run needs (PUBLISHER_RELEASE, PUBLISHER_FORCE,
-// PUBLISHER_COMPARE_HASH).
+// PUBLISHER_COMPARE_HASH, PUBLISHER_EXPECT_CURRENT).
 func (p *publisher) buildEnv() []string {
 	env := []string{}
 	for _, entry := range os.Environ() {
 		name, _, _ := strings.Cut(entry, "=")
 		switch name {
-		case "PUBLISHER_TOKEN", "CMS_CALLBACK_TOKEN", "CMS_API_URL", "CMS_SOURCE", "PUBLISHER_RELEASE", "PUBLISHER_FORCE", "PUBLISHER_COMPARE_HASH", "NO_COLOR", "FORCE_COLOR":
+		case "PUBLISHER_TOKEN", "CMS_CALLBACK_TOKEN", "CMS_API_URL", "CMS_SOURCE", "PUBLISHER_RELEASE", "PUBLISHER_FORCE", "PUBLISHER_COMPARE_HASH", "PUBLISHER_EXPECT_CURRENT", "NO_COLOR", "FORCE_COLOR":
 			continue
 		}
 		env = append(env, entry)

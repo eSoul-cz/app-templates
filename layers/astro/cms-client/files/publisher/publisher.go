@@ -78,9 +78,11 @@ type liveRelease struct {
 	ContentHash string `json:"contentHash"`
 	// Built incrementally (not forced): the weekly comparison has something to compare.
 	Incremental bool `json:"incremental"`
-	// The site was rolled back (POST /rollbacks, or by a person on the server): the nightly build and the comparison wait for
-	// the next publish, which builds the current content again. Otherwise the nightly build would undo the rollback.
+	// The site was rolled back (POST /rollbacks, or by a person on the server): the nightly build, the comparison and a restart of
+	// the same image wait for the next publish, which builds the current content again. Otherwise they would undo the rollback.
 	RolledBack bool `json:"rolledBack,omitempty"`
+	// The commit of the image that found the site rolled back: a deploy of another image builds at start again.
+	Commit string `json:"commit,omitempty"`
 }
 
 // The exit codes of `publish-build.sh` besides 0 and 1: the comparison found a difference (10) or new content since the live
@@ -265,12 +267,16 @@ func (p *publisher) takeBatch() []int {
 }
 
 // run builds one batch at a time until ctx ends. Publishes that arrive during a build wait for the next one. With
-// incremental builds the first build renders everything (a code deploy may change what every page renders), and when idle
-// the publisher runs the guards that are due (guard).
+// incremental builds the first build renders everything (a code deploy may change what every page renders), unless the same
+// image restarted on a rolled back site, and when idle the publisher runs the guards that are due (guard).
 func (p *publisher) run(ctx context.Context) {
 	force := p.cfg.incremental
 	p.mu.Lock()
 	p.startDue = p.cfg.buildOnStart
+	if p.startDue && p.live.RolledBack && p.sameImage() {
+		p.startDue, force = false, false
+		p.log.Info("the site was rolled back; the build at start of the same image waits for the next publish", "release", p.live.Release)
+	}
 	if p.nextCompare.IsZero() {
 		p.nextCompare = p.now().Add(p.cfg.compareInterval)
 	}
@@ -353,7 +359,7 @@ func (p *publisher) buildBatch(ctx context.Context, batch []int, force bool) {
 // records it in its history (trigger `start`).
 func (p *publisher) buildAtStart(ctx context.Context, force bool) {
 	out := p.build(ctx, nil, "start", force)
-	if out.interrupted {
+	if out.interrupted || out.skipped {
 		return
 	}
 	p.reports.Go(func() {
@@ -450,10 +456,13 @@ func (p *publisher) build(ctx context.Context, batch []int, kind string, force b
 	if force {
 		env = append(env, "PUBLISHER_FORCE=1")
 	}
-	// A publish always builds; the nightly build only renews the release the publisher installed, never a rolled back site.
-	if kind == "nightly" {
+	// A publish always builds. The nightly build, and the build at start of the image that installed the live release, only renew
+	// the release the publisher installed: a site rolled back by a person on the server stays as it is.
+	if kind == "nightly" || kind == "start" {
 		p.mu.Lock()
-		env = append(env, p.expectCurrent()...)
+		if kind == "nightly" || p.sameImage() {
+			env = append(env, p.expectCurrent()...)
+		}
 		p.mu.Unlock()
 	}
 	p.log.Info("build started", "kind", kind, "release", release, "publishes", batch, "force", force)
@@ -583,8 +592,8 @@ func (p *publisher) guardTimer() <-chan time.Time {
 	return time.After(max(next.Sub(p.now()), 0))
 }
 
-// expectCurrent is the environment that makes a nightly build or a comparison check that the site still serves the release
-// the publisher installed (exitRolledBack otherwise). The caller holds p.mu.
+// expectCurrent is the environment that makes a nightly build, a build at start or a comparison check that the site still serves
+// the release the publisher installed (exitRolledBack otherwise). The caller holds p.mu.
 func (p *publisher) expectCurrent() []string {
 	if p.live.Release == "" {
 		return nil
@@ -592,12 +601,24 @@ func (p *publisher) expectCurrent() []string {
 	return []string{"PUBLISHER_EXPECT_CURRENT=" + p.live.Release}
 }
 
+// sameImage reports whether this image (its commit) installed the live release, or found the site rolled back. A dev image
+// has no commit, and a deploy of another image builds at start. The caller holds p.mu.
+func (p *publisher) sameImage() bool {
+	if p.cfg.commit == "dev" {
+		return false
+	}
+	if p.live.RolledBack {
+		return p.live.Commit == p.cfg.commit
+	}
+	return strings.HasSuffix(p.live.Release, "-"+p.cfg.commit)
+}
+
 // rolledBack records that the site serves another release than the publisher installed: a person rolled it back on the
-// server. The nightly build and the comparison wait for the next publish.
+// server. The nightly build, the comparison and a restart of this image wait for the next publish.
 func (p *publisher) rolledBack(run string, output string) {
 	p.log.Info("the site was rolled back; the nightly build and the comparison wait for the next publish", "run", run, "output", lastRunes(output, 500))
 	p.mu.Lock()
-	p.live.RolledBack = true
+	p.live.RolledBack, p.live.Commit = true, p.cfg.commit
 	p.save()
 	p.mu.Unlock()
 }

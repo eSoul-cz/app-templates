@@ -115,8 +115,9 @@ editor ── save (auto) / Publish (manual) ─▶ StartPublishCommand ── P
 - **A code deploy** (Jenkins, `astroPipeline` in publisher mode, the frontend README "Delivery") pushes a new publisher image; the
   publisher builds the current content at start and reports it (trigger `start`). No image carries a built site, so a code deploy never
   overwrites newer content.
-- **Rollback:** `rollbackStaticSite` (or the release script's `rollback`) switches `current` back to the previous release, the previous
-  publisher image rolls back the code. `/.well-known/release` of the site names the live release.
+- **Rollback:** the publisher's `POST /rollbacks` switches `current` back to an earlier release (`docs/contract.md`, "Publisher API"),
+  and the previous publisher image rolls back the code. Jenkins' `rollbackStaticSite` cannot: the files belong to the publisher's user
+  (ADR-0010, Decision 7). `/.well-known/release` of the site names the live release.
 - **Incremental builds** (`PUBLISHER_INCREMENTAL`, off by default) and their guards, the forced build every day and the comparison with a
   full build: the frontend README "Publisher". The wire contract of the publisher is `docs/contract.md`, "Publisher API".
 

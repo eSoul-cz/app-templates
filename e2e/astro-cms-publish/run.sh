@@ -324,6 +324,10 @@ api POST /rollbacks '{"to":"r20000101000000-0000000"}'
 docker exec -e PUBLISHER_EXPECT_CURRENT="$before" -e PUBLISHER_COMPARE_HASH=sha256:x "$run-publisher" \
     sh scripts/publish-build.sh --compare >/dev/null && code=0 || code=$?
 [ "$code" = 12 ] || fail "the comparison did not find the site rolled back (exit $code)"
+# A restart of the same image (a crash, a reboot) keeps the rollback.
+docker restart -t 20 "$run-publisher" >/dev/null
+wait_until 60 "the publisher to keep the rollback after its restart" logged 'build at start of the same image waits'
+[ "$(live_release)" = "$rolled_back" ] || fail "a restart of the same image undid the rollback"
 echo "About version ten" >"$state/title-about"
 publish 10
 wait_until 120 "publish 10" reported /cms-api/v1/publishes/10/status SUCCESS

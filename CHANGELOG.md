@@ -33,6 +33,17 @@ Affects: `laravel-cms` / `laravel/cms` (`tests/Feature/Cms/FormsAdminTest.php`, 
 The form submission scope test now checks the second member's list against a submission of the other site that still exists. The test that compared the generated SQL of a shared-block delete is removed: the testing guideline proves concurrency by design and review, and the delete's locking order is documented in `DeleteSharedBlockCommandHandler`.
 
 Migration: take the two test files from the template.
+### 2026-12-08: A restart of the publisher keeps a rollback
+
+Affects: `astro-cms-frontend` / `astro/cms-client` (`publisher/publisher.go`, `publisher/rollback.go`, `publisher/rollback_test.go`, `README.md`), `astro-cms` / `astro-cms/root` (`docs/contract.md`, `README.md`)
+
+The build at start undid a rollback when the same publisher image restarted (a crash, a host reboot). The publisher now records which
+image rolled the site back, or found it rolled back, and a restart of that image builds nothing; a deploy of another image still
+builds at start. The build at start of the image that installed the live release also checks that the site still serves it, so a
+rollback a person made on the server survives a restart too. The docs name the default target of `POST /rollbacks` exactly (the
+release that was live before the current one), and both READMEs name `POST /rollbacks` instead of `rollbackStaticSite` for the files.
+
+Migration: copy `publisher/` from the template and redeploy the publisher image.
 
 ### 2026-12-08: The publisher rolls a site back, and its guards leave a rolled back site alone
 

@@ -66,7 +66,7 @@ func (p *publisher) rollback(to string) (int, map[string]any) {
 	}
 
 	p.mu.Lock()
-	p.live = liveRelease{Release: current, RolledBack: true}
+	p.live = liveRelease{Release: current, RolledBack: true, Commit: p.cfg.commit}
 	p.save()
 	p.mu.Unlock()
 	p.log.Info("rolled back", "previous", previous, "current", current)

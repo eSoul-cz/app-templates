@@ -26,6 +26,14 @@ Migration: what an existing project must do (or "none").
 
 ## Unreleased
 
+### 2026-12-08: The reset clears the button and the classed list
+
+Affects: addon `design-system` (variants `laravel-inertia`, `laravel-inertia-filament`, `laravel-lunar`, `lsr-inertia`, `astro-static`, `astro-cms-frontend`) / layers `addons/design-system/css` (`design-system/reset.css`), `addons/design-system/core` (`docs/design-system/README.md`)
+
+`design-system/reset.css` gets two rules: `button { padding: 0; border: 0; background: none; }` (the font and the colour were already inherited) and `:where(ul, ol)[class] { padding: 0; list-style: none; }`. A button and a list that a component styles are no longer reset again in each component. The list rule is keyed on the `class` attribute, not on `role='list'`: a list a component or a page gives a class is a layout (a grid, a menu, chips), a list without one is text (Markdown, CMS content, `AppProse`) and keeps its markers; `role='list'` would have to be repeated in markup, where it is redundant ARIA that linters flag. `:where()` keeps the specificity at one class, and the reset is the lowest layer, so a component's own rule always wins.
+
+Migration: add the two rules to `design-system/reset.css` after the `input, button, textarea, select` rule (copy the template's, with its comments), and add the sentence on the reset to the "global entry" bullet of `docs/design-system/README.md`. Then remove the repeats from the project's components: `padding: 0`, `border: 0`, `background: none` or `background-color: transparent` in the rule of a `<button>`, `padding: 0` and `list-style: none` in the rule of a `<ul>` or `<ol>` that has a class. This is optional, the repeats are harmless. A list with a class that must show markers or an indent needs `list-style: revert` and its own padding in its rule; a `<button>` that relied on the browser's border or background needs them in its rule.
+
 ### 2026-12-08: An Astro page loads only the CSS of the components it renders
 
 Affects: addon `design-system` (variants `astro-static`, `astro-cms-frontend`) / layers `addons/design-system/astro` (new `src/integrations/designSystem.mjs`, `designSystem.d.mts` and `designSystem.test.ts`; insert into the slot `astro-vite-plugins` of `astro.config.mjs`), `addons/design-system/astro-vue` and `addons/design-system/astro-cms` (the import in the slot `astro-imports`), `addons/design-system/core` (`docs/design-system/README.md`, "CSS")

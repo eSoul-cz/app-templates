@@ -55,6 +55,7 @@ final class CatalogRenderingTest extends TestCase
 
         App::setLocale('cs');
         self::assertSame('1 položka', Blade::render($directive, ['count' => 1]));
+        self::assertSame('3 položky', Blade::render($directive, ['count' => 3]));
         self::assertSame('5 položek', Blade::render($directive, ['count' => 5]));
     }
 

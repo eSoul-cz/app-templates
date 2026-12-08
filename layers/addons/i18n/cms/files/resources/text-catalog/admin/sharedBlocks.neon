@@ -17,8 +17,9 @@ sharedBlocks:
     table:
         updatedAt: 'Aktualizováno'
         pages:
-            one: 'Stránek: %{count}'
-            plural: 'Stránek: %{count}'
+            one: '%{count} stránka'
+            few: '%{count} stránky'
+            plural: '%{count} stránek'
     history:
         restoreDescription: 'Sdílený blok získá název a bloky této revize jako novou revizi. Změní se každá stránka, která ho používá.'
         restoreFailed: 'Revizi nelze obnovit'

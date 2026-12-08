@@ -66,7 +66,8 @@ publish:
         edited: 'upraveno'
         revisions:
             one: '%{count} revize'
-            plural: 'revizí: %{count}'
+            few: '%{count} revize'
+            plural: '%{count} revizí'
         byNone: 'bez zaznamenané revize'
         bySources: '%{sources}, %{revisions}'
         bySourcesAuthor: '%{sources} (%{author}), %{revisions}'

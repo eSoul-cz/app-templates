@@ -7,14 +7,14 @@ msgstr ""
 #: resources/text-catalog/admin/publish.neon
 msgctxt "admin.publish.change.revisions"
 msgid "%{count} revize"
-msgid_plural "revizí: %{count}"
+msgid_plural "%{count} revizí"
 msgstr[0] "%{count} revision"
 msgstr[1] "%{count} revisions"
 
 #: resources/text-catalog/admin/sharedBlocks.neon
 msgctxt "admin.sharedBlocks.table.pages"
-msgid "Stránek: %{count}"
-msgid_plural "Stránek: %{count}"
+msgid "%{count} stránka"
+msgid_plural "%{count} stránek"
 msgstr[0] "%{count} page"
 msgstr[1] "%{count} pages"
 

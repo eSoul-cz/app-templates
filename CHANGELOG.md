@@ -26,6 +26,14 @@ Migration: what an existing project must do (or "none").
 
 ## Unreleased
 
+### 2026-12-08: Czech plurals have their 2-4 form (lsr/text-catalog 0.5)
+
+Affects: `laravel-cms`, `laravel-filament`, `laravel-inertia`, `laravel-inertia-filament`, `laravel-lunar` with the i18n addon / addon parts `addons/i18n/core` (`merge/composer.json`: `lsr/text-catalog ^0.5`; `docs/i18n.md`; `tests/Feature/Addons/I18n/{FixtureCatalog,CatalogRenderingTest}.php`), `addons/i18n/cms` (`resources/text-catalog/admin/{publish,sharedBlocks}.neon`, `lang/gettext/{cs_CZ,en_US}/LC_MESSAGES/catalog.po`)
+
+A plural in the NEON copy takes the CLDR forms the source language needs next to `one` and `plural`. Czech adds `few` for 2-4, so Blade and PHP render "2 stránky" instead of "2 stránek": `lsr/text-catalog` 0.5 fills the Czech PO per form and warns at `texts:cache:compile` about a plural without one. This lifts the known limit of the CMS admin entry below: `admin.publish.change.revisions` and `admin.sharedBlocks.table.pages` drop their count-neutral wording ("revizí: 3", "Stránek: 3") for counted forms. The Vue side (`lsr-text-catalog` 0.3) follows in its own entry once pnpm's one-day release age admits it.
+
+Migration: require `lsr/text-catalog ^0.5`, then add a `few` leaf to each Czech plural that `texts:cache:compile` names and recompile; the CMS takes the two NEON files and both `catalog.po` files. A plural copy reworded to avoid counts 2-4 can return to counted forms.
+
 ### 2026-12-08: The CMS admin speaks Czech and English from the text catalog
 
 Affects: `laravel-cms` / addon part `addons/i18n/cms` (new, laravel-cms only: `resources/text-catalog/admin/*.neon`, `problems.neon`, `forms.neon`, `lang/gettext/{cs_CZ,en_US}/LC_MESSAGES/catalog.po`, `lang/gettext/en_US/LC_MESSAGES/laravel.po`, `lang/locales.json` gains `en_US`; `addons/i18n.json`), `laravel/cms` (`app/Domain/Cms/Message.php`, `app/Infrastructure/Localization/MessageText.php`, the domain exceptions, enums and handlers that carried English text, every file under `app/Infrastructure/Filament/`, `app/Infrastructure/Cms/{AutoPublishSite,PublishNotifications}.php`, `app/Infrastructure/Http/{FormResponder,Controllers/ExportController,Requests/SubmitContactFormRequest,Requests/PublishCallbackRequest}.php`, `app/Infrastructure/Mail/ContactFormMail.php`, `app/Infrastructure/Models/{Publish,PageRevision}.php`, `database/migrations/2026_12_08_000002_add_publish_message_key.php`, `resources/views/`, `docs/forms.md`, `README.md`, the tests; removed: `lang/{cs,en}/forms.php`)

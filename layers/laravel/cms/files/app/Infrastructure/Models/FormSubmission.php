@@ -19,6 +19,7 @@ use Illuminate\Support\Carbon;
  *
  * @property int $id
  * @property int|null $site_id null when the site was deleted
+ * @property string|null $locale the language of the page the visitor posted from, when the frontend sent it
  * @property string $form
  * @property string $name
  * @property string $email
@@ -30,7 +31,7 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $updated_at
  * @property-read Site|null $site
  */
-#[Fillable(['site_id', 'form', 'name', 'email', 'message', 'client_hash', 'recaptcha_score', 'mail_status'])]
+#[Fillable(['site_id', 'locale', 'form', 'name', 'email', 'message', 'client_hash', 'recaptcha_score', 'mail_status'])]
 #[UseFactory(FormSubmissionFactory::class)]
 class FormSubmission extends Model
 {

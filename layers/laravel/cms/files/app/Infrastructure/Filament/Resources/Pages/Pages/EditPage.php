@@ -8,7 +8,9 @@ use App\Domain\Cms\InvalidPageContent;
 use App\Domain\Cms\RevisionSource;
 use App\Domain\CQRS\Command\Cms\SavePageCommand;
 use App\Infrastructure\Filament\Resources\Pages\PageResource;
+use App\Infrastructure\Filament\Translations\TranslationSwitcher;
 use App\Infrastructure\Models\Page;
+use App\Infrastructure\Models\SharedBlock;
 use App\Infrastructure\Models\User;
 use Esoul\LaravelCqrs\Facades\CommandBus;
 use Filament\Actions\DeleteAction;
@@ -24,7 +26,12 @@ final class EditPage extends EditRecord
 
     protected function getHeaderActions(): array
     {
-        return [DeleteAction::make()];
+        $record = $this->getRecord();
+        $languages = $record instanceof Page
+            ? TranslationSwitcher::actions($record, static fn (Page|SharedBlock $version): string => PageResource::getUrl('edit', ['record' => $version]))
+            : [];
+
+        return [...$languages, DeleteAction::make()];
     }
 
     /**

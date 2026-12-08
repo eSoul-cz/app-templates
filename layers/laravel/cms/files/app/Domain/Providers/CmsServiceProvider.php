@@ -28,6 +28,7 @@ use App\Infrastructure\Console\Commands\PrunePublicMedia;
 use App\Infrastructure\Http\Middleware\AcceptJson;
 use App\Infrastructure\Http\Middleware\RequireAllowedFormOrigin;
 use App\Infrastructure\Http\Middleware\RestrictToAllowedIps;
+use App\Infrastructure\Http\Middleware\UseFormLocale;
 use App\Infrastructure\Models\Site;
 use Filament\Panel;
 use Illuminate\Console\Scheduling\Schedule;
@@ -80,8 +81,9 @@ final class CmsServiceProvider extends ServiceProvider
 
         // The public form endpoint for the browsers of the visitors. Deliberately not in the `web` group: a plain
         // cross-origin post has no CSRF token and the endpoint needs no cookie or session. What protects it is the
-        // origin check, the honeypot, the rate limit and reCAPTCHA (docs/forms.md).
-        Route::middleware([RequireAllowedFormOrigin::class])
+        // origin check, the honeypot, the rate limit and reCAPTCHA (docs/forms.md). The language goes first, so that every
+        // answer, a refused origin too, is in the language of the visitor's page.
+        Route::middleware([UseFormLocale::class, RequireAllowedFormOrigin::class])
             ->prefix('forms')
             ->group(base_path('routes/forms.php'));
 

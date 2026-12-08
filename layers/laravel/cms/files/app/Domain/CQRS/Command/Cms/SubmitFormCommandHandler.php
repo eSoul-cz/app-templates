@@ -60,7 +60,7 @@ final readonly class SubmitFormCommandHandler implements CommandHandlerInterface
         }
 
         // 4. Delivery: the database record and the e-mail are independent, either one is enough.
-        $message = new FormMessage($command->form, $command->name, $command->email, $command->message, $command->siteId);
+        $message = new FormMessage($command->form, $command->name, $command->email, $command->message, $command->siteId, $command->locale);
         $record = $this->store($command, $captcha->score);
         $mailed = $this->mail($message);
 
@@ -87,6 +87,7 @@ final readonly class SubmitFormCommandHandler implements CommandHandlerInterface
         try {
             return FormSubmission::query()->create([
                 'site_id' => $command->siteId,
+                'locale' => $command->locale,
                 'form' => $command->form,
                 'name' => $command->name,
                 'email' => $command->email,

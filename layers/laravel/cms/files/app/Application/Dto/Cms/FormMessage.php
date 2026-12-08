@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Application\Dto\Cms;
 
-/** What a visitor wrote in a form, and on which site (null when the site is not known). */
+/** What a visitor wrote in a form, on which site and in which language of it (null when not known). */
 final readonly class FormMessage
 {
     public function __construct(
@@ -13,5 +13,6 @@ final readonly class FormMessage
         public string $email,
         public string $message,
         public ?int $siteId = null,
+        public ?string $locale = null,
     ) {}
 }

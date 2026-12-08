@@ -12,6 +12,9 @@ use App\Infrastructure\Filament\Resources\Pages\Pages\CreatePage;
 use App\Infrastructure\Filament\Resources\Pages\Pages\EditPage;
 use App\Infrastructure\Filament\Resources\Pages\Pages\ListPages;
 use App\Infrastructure\Filament\Resources\Pages\RelationManagers\RevisionsRelationManager;
+use App\Infrastructure\Filament\Translations\SourcePanel;
+use App\Infrastructure\Filament\Translations\TranslationColumn;
+use App\Infrastructure\Filament\Translations\Translations;
 use App\Infrastructure\Models\Page;
 use App\Infrastructure\Models\Site;
 use App\Infrastructure\Models\SiteLocale;
@@ -41,6 +44,7 @@ use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletingScope;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -135,6 +139,8 @@ final class PageResource extends Resource
             Section::make('Content')->schema([
                 PageBlocks::builder(),
             ]),
+            // On a translation: the default language's page beside the content.
+            SourcePanel::make(),
         ])->disabled(static fn (?Page $record): bool => $record?->trashed() === true);
     }
 
@@ -147,6 +153,7 @@ final class PageResource extends Resource
                 TextColumn::make('title')->searchable()->sortable(),
                 TextColumn::make('slug')->searchable(),
                 TextColumn::make('locale')->label('Language')->visible(static fn (): bool => CmsAdmin::isMultilingual()),
+                TranslationColumn::make(),
                 TextColumn::make('sites.name')->label('Sites')->badge()->visible( ! $single),
                 IconColumn::make('home')
                     ->label('Home')
@@ -170,9 +177,56 @@ final class PageResource extends Resource
                     ->label('Language')
                     ->options(static fn (): array => self::languageOptions())
                     ->visible(static fn (): bool => CmsAdmin::isMultilingual()),
+                SelectFilter::make('needs_translation')
+                    ->label('Needs translation in')
+                    ->options(static fn (): array => self::languageOptions())
+                    ->query(static fn (Builder $query, array $data): Builder => is_string($data['value'] ?? null) && $data['value'] !== ''
+                        ? self::needingTranslation($query, $data['value'])
+                        : $query)
+                    ->visible(static fn (): bool => CmsAdmin::isMultilingual()),
             ])
             ->recordActions([EditAction::make()])
             ->toolbarActions([BulkActionGroup::make([DeleteBulkAction::make()])]);
+    }
+
+    /**
+     * The default-language pages that fall back (no published translation) or whose translation is outdated in `$locale`, on the sites that have it.
+     *
+     * @template TModel of Model
+     *
+     * @param  Builder<TModel>  $query
+     * @return Builder<TModel>
+     */
+    public static function needingTranslation(Builder $query, string $locale): Builder
+    {
+        // The translations of the site in view only, as the Languages column sees them (Translations::visiblePages()).
+        $site = Translations::soleSiteInView();
+        $translation = static fn (QueryBuilder $pages): QueryBuilder => $pages
+            ->from('pages as translation')
+            ->whereColumn('translation.translation_key', 'pages.translation_key')
+            ->where('translation.locale', $locale)
+            ->whereNull('translation.deleted_at')
+            ->when($site !== null, static fn (QueryBuilder $visible): QueryBuilder => $visible->whereExists(static fn (QueryBuilder $placed): QueryBuilder => $placed
+                ->from('page_site as translation_site')
+                ->whereColumn('translation_site.page_id', 'translation.id')
+                ->where('translation_site.site_id', $site)));
+
+        return $query
+            ->where('pages.locale', '!=', $locale)
+            // The page is in the default language of one of its sites that has the language.
+            ->whereExists(static fn (QueryBuilder $placements): QueryBuilder => $placements
+                ->from('page_site')
+                ->join('site_locales as source_locale', 'source_locale.site_id', '=', 'page_site.site_id')
+                ->join('site_locales as target_locale', 'target_locale.site_id', '=', 'page_site.site_id')
+                ->whereColumn('page_site.page_id', 'pages.id')
+                ->where('source_locale.position', 0)
+                ->whereColumn('source_locale.locale', 'pages.locale')
+                ->where('target_locale.locale', $locale))
+            ->where(static fn (Builder $states): Builder => $states
+                ->where(static fn (Builder $fallsBack): Builder => $fallsBack->where('pages.offer_in_other_locales', true)
+                    // An unpublished translation is no translation: the site falls back to the default language there.
+                    ->whereNotExists(static fn (QueryBuilder $published): QueryBuilder => $translation($published)->where('translation.is_published', true)))
+                ->orWhereExists(static fn (QueryBuilder $outdated): QueryBuilder => $translation($outdated)->whereColumn('translation.updated_at', '<', 'pages.updated_at')));
     }
 
     /** @return Builder<Model> */

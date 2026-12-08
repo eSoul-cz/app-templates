@@ -196,4 +196,18 @@ final class SharedBlockTest extends TestCase
         self::assertSame(2, $block->revisions()->count());
         $this->get('/admin/shared-blocks')->assertOk()->assertSee('Opening hours');
     }
+
+    public function test_the_admin_creates_a_shared_block_in_the_default_language_of_a_multilingual_site(): void
+    {
+        $this->actingAs(User::factory()->create(['is_admin' => true]));
+        Sites::create('main', ['cs', 'en']);
+
+        Livewire::test(CreateSharedBlock::class)
+            ->assertSchemaStateSet(['locale' => 'cs'])
+            ->fillForm(['name' => 'Otevírací doba', 'blocks' => [['type' => 'text', 'data' => ['body' => 'Po až pá.']]]])
+            ->call('create')
+            ->assertHasNoFormErrors();
+
+        self::assertSame('cs', SharedBlock::query()->where('name', 'Otevírací doba')->sole()->locale);
+    }
 }

@@ -16,16 +16,55 @@ use Filament\Notifications\Notification;
 use Filament\Resources\Pages\CreateRecord;
 use Filament\Support\Exceptions\Halt;
 use Illuminate\Database\Eloquent\Model;
+use Livewire\Attributes\Locked;
+use Livewire\Attributes\Url;
 
 final class CreateSharedBlock extends CreateRecord
 {
+    /** The shared block this one translates (`?translate=<id>&language=<code>`, from "Translate to …"): nothing is saved before the form is. */
+    #[Locked]
+    #[Url(as: 'translate')]
+    public ?int $translateSource = null;
+
+    #[Locked]
+    #[Url(as: 'language')]
+    public ?string $translateLanguage = null;
+
     protected static string $resource = SharedBlockResource::class;
+
+    protected function fillForm(): void
+    {
+        $this->callHook('beforeFill');
+
+        // Without a source the form takes its defaults (fill(null)); an array, even empty, skips them.
+        $source = $this->translateSource === null ? null : $this->editableSource() ?? abort(404);
+        $this->form->fill($source === null ? null : array_filter([
+            'name' => $source->name,
+            'locale' => $this->translateLanguage,
+            'blocks' => $source->blocks ?? [],
+        ], static fn (mixed $value): bool => $value !== null));
+
+        $this->callHook('afterFill');
+    }
 
     /** @param  array<string, mixed>  $data */
     protected function handleRecordCreation(array $data): Model
     {
         $user = auth()->user();
         // With one language the field is hidden: the block is in the default language of the sites.
+        // The new variant joins the translations of the source: saving restores a deleted variant of that language.
+        if ($this->translateSource !== null) {
+            $source = $this->editableSource();
+
+            if ($source === null) {
+                Notification::make()->danger()->title('The shared block to translate is gone')->body('Open "Translate to …" again from the shared block.')->persistent()->send();
+
+                throw new Halt();
+            }
+
+            $data['translation_key'] = $source->translation_key;
+        }
+
         $data['locale'] ??= SiteLocale::query()->where('position', 0)->orderBy('site_id')->value('locale') ?? CmsSettings::contentLocale();
 
         try {
@@ -37,5 +76,20 @@ final class CreateSharedBlock extends CreateRecord
         }
 
         return SharedBlock::query()->findOrFail($id);
+    }
+
+    /**
+     * The block this one translates, when the editor may edit it: a new variant changes what the pages that use the block show
+     * in that language (SharedBlockResource::canEdit). Null when it is gone; refused (403) when the editor may not.
+     */
+    private function editableSource(): ?SharedBlock
+    {
+        $source = SharedBlock::query()->find($this->translateSource);
+
+        if ($source !== null && ! SharedBlockResource::canEdit($source)) {
+            abort(403);
+        }
+
+        return $source;
     }
 }

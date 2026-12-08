@@ -55,6 +55,7 @@ final class FormSubmissionResource extends Resource
                 TextEntry::make('email')->copyable(),
                 TextEntry::make('form'),
                 TextEntry::make('created_at')->dateTime(),
+                TextEntry::make('locale')->label('Language')->visible(static fn (FormSubmission $record): bool => $record->locale !== null),
                 TextEntry::make('mail_status')
                     ->label('E-mail')
                     ->badge()

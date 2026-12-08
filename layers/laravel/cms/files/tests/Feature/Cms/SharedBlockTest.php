@@ -17,6 +17,7 @@ use App\Domain\CQRS\Query\Cms\ExportContentQuery;
 use App\Domain\CQRS\Query\Cms\GetPublishOverviewQuery;
 use App\Infrastructure\Filament\Resources\SharedBlocks\Pages\CreateSharedBlock;
 use App\Infrastructure\Filament\Resources\SharedBlocks\Pages\EditSharedBlock;
+use App\Infrastructure\Filament\Resources\SharedBlocks\RelationManagers\SharedBlockRevisionsRelationManager;
 use App\Infrastructure\Models\Publish;
 use App\Infrastructure\Models\SharedBlock;
 use App\Infrastructure\Models\User;
@@ -251,6 +252,48 @@ final class SharedBlockTest extends TestCase
         }
 
         self::assertNull(SharedBlock::query()->findOrFail($czech)->deleted_at);
+    }
+
+    public function test_restoring_a_revision_tells_the_edit_form_to_refresh(): void
+    {
+        $this->actingAs(User::factory()->create(['is_admin' => true]));
+        Sites::main();
+        $id = CommandBus::dispatch(new SaveSharedBlockCommand(null, ['name' => 'Hours', 'locale' => 'en', 'blocks' => self::BLOCKS], null));
+        CommandBus::dispatch(new SaveSharedBlockCommand($id, ['name' => 'Opening hours', 'blocks' => [['type' => 'text', 'data' => ['body' => 'Mon to Fri.']]]], null));
+        $block = SharedBlock::query()->findOrFail($id);
+        $first = $block->revisions()->reorder('id')->firstOrFail();
+
+        Livewire::test(SharedBlockRevisionsRelationManager::class, ['ownerRecord' => $block, 'pageClass' => EditSharedBlock::class])
+            ->callTableAction('restore', $first)
+            ->assertDispatched(EditSharedBlock::REVISION_RESTORED);
+
+        self::assertSame('Hours', $block->refresh()->name);
+    }
+
+    public function test_a_save_after_a_restore_keeps_the_restored_revision(): void
+    {
+        $this->actingAs(User::factory()->create(['is_admin' => true]));
+        Sites::main();
+        $id = CommandBus::dispatch(new SaveSharedBlockCommand(null, ['name' => 'Hours', 'locale' => 'en', 'blocks' => self::BLOCKS], null));
+        CommandBus::dispatch(new SaveSharedBlockCommand($id, ['name' => 'Opening hours', 'blocks' => [['type' => 'text', 'data' => ['body' => 'Mon to Fri.']]]], null));
+        $block = SharedBlock::query()->findOrFail($id);
+        $first = $block->revisions()->reorder('id')->firstOrFail();
+
+        $edit = Livewire::test(EditSharedBlock::class, ['record' => $block->getRouteKey()])
+            ->assertSchemaStateSet(['name' => 'Opening hours']);
+
+        // The history is its own component: it restores the stored block, and the open form has to follow.
+        Livewire::test(SharedBlockRevisionsRelationManager::class, ['ownerRecord' => $block, 'pageClass' => EditSharedBlock::class])
+            ->callTableAction('restore', $first);
+
+        $edit->dispatch(EditSharedBlock::REVISION_RESTORED)
+            ->assertSchemaStateSet(['name' => 'Hours'])
+            ->call('save')
+            ->assertHasNoFormErrors();
+
+        $block->refresh();
+        self::assertSame('Hours', $block->name);
+        self::assertSame('Call us.', $block->blocks[0]['data']['body'] ?? null);
     }
 
     public function test_the_admin_creates_a_shared_block_in_the_default_language_of_a_multilingual_site(): void

@@ -51,10 +51,11 @@ final class FormsRecaptchaTest extends FormsTestCase
         $this->submit(['recaptcha_token' => '', 'locale' => 'cs'], json: true)
             ->assertJsonPath('message', 'Pro odeslání formuláře zapněte JavaScript nebo nám napište na kancelar@example.com.');
         // A language without a contact of its own, or one the site does not have, uses the default language's.
+        // (Without a catalog locale of their own, both answer in the catalog's default language.)
         $this->submit(['recaptcha_token' => '', 'locale' => 'de'], json: true)
-            ->assertJsonPath('message', 'Enable JavaScript or contact us at office@example.com to send this form.');
+            ->assertJsonPath('message', 'Pro odeslání formuláře zapněte JavaScript nebo nám napište na office@example.com.');
         $this->submit(['recaptcha_token' => '', 'locale' => 'fr'], json: true)
-            ->assertJsonPath('message', 'Enable JavaScript or contact us at office@example.com to send this form.');
+            ->assertJsonPath('message', 'Pro odeslání formuláře zapněte JavaScript nebo nám napište na office@example.com.');
     }
 
     public function test_a_language_the_site_no_longer_has_uses_the_default_contact(): void

@@ -27,6 +27,12 @@ asks the publisher of a site to build it, and each site's build reads its conten
   have a **Languages** column with the state per language (translated, outdated: the default language's version was saved later, falls back, not
   offered, missing) and the page list a **Needs translation in** filter (pages that fall back or are outdated there). **Site settings** edit one site
   with a tab per language, the default's values as placeholders (`App\Infrastructure\Filament\Translations`).
+- **The admin's language:** the admin runs in Czech or English, as each user picks it in the user menu (`ADMIN_LOCALES`, `users.locale`, else
+  `APP_LOCALE`). Its text is catalog copy (the `i18n` addon, `docs/i18n.md`): `resources/text-catalog/admin/*.neon`, written in Czech and translated
+  in `lang/gettext/en_US/LC_MESSAGES/catalog.po`. The domain names its problems and notes by key: `App\Domain\Cms\Message` (a catalog key with its
+  values, a problem with its place through `at()`), rendered in the reader's language by `App\Infrastructure\Localization\MessageText`. The
+  problems are in `problems.neon`, and a publish stores its note as `message_key` and `message_values`. The visitor form answers are `forms.neon`
+  (`docs/forms.md`). The content languages of the sites are a separate thing: they need no catalog locale, except for the form answers.
 - **The site mode (`CMS_SITE_MODE`):** `shared` (default) is one admin for every site: a page appears on one or more sites (the **Sites** section of
   its form), the lists have a site column and filter, and the Publish page publishes one, several or all sites. `scoped` makes each site a tenant of
   the admin (`/admin/<site key>/…` with a site switcher): a page belongs to exactly the current site, members of a site (`site_user`) edit only it,

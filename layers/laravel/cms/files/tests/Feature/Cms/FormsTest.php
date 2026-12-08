@@ -247,8 +247,8 @@ final class FormsTest extends FormsTestCase
     public function test_the_submission_records_the_language_of_the_page(): void
     {
         $this->submit(['locale' => 'cs'])->assertStatus(303);
-        // A language without translations answers in English, and is recorded all the same.
-        $this->submit(['locale' => 'de_AT'], json: true)->assertJsonPath('message', 'Thank you, your message has been sent.');
+        // A language the catalog does not list answers in the catalog's default language, and is recorded all the same.
+        $this->submit(['locale' => 'de_AT'], json: true)->assertJsonPath('message', 'Děkujeme, vaše zpráva byla odeslána.');
         // A value that is not a language code is not recorded.
         $this->submit(['locale' => '<script>'])->assertStatus(303);
         $this->submit()->assertStatus(303);

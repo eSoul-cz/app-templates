@@ -21,6 +21,7 @@ use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
 use Tests\Support\PageFixtures;
+use Tests\Support\Problems;
 use Tests\Support\SampleContent;
 use Tests\Support\Sites;
 use Tests\TestCase;
@@ -67,7 +68,7 @@ final class PublishTest extends TestCase
             CommandBus::dispatch(new StartPublishCommand(User::factory()->create(), $site->id));
             self::fail('Expected PublishBlocked.');
         } catch (PublishBlocked $blocked) {
-            self::assertSame(['A publish of this site is already queued or running.'], $blocked->problems);
+            self::assertSame(['problems.publish.alreadyRunning'], Problems::keys($blocked->problems));
         }
     }
 
@@ -108,7 +109,8 @@ final class PublishTest extends TestCase
             CommandBus::dispatch(new StartPublishCommand(User::factory()->create(), $site->id));
             self::fail('Expected PublishBlocked.');
         } catch (PublishBlocked $blocked) {
-            self::assertSame(['The site is not configured, set CMS_SITE_EXAMPLE_JENKINS_JOB_URL.'], $blocked->problems);
+            self::assertSame(['problems.publish.notConfigured'], Problems::keys($blocked->problems));
+            self::assertSame('CMS_SITE_EXAMPLE_JENKINS_JOB_URL', $blocked->problems[0]->values['variables']);
         }
 
         self::assertSame(0, Publish::query()->count());
@@ -125,7 +127,7 @@ final class PublishTest extends TestCase
             CommandBus::dispatch(new StartPublishCommand(User::factory()->create(), $site->id));
             self::fail('Expected PublishBlocked.');
         } catch (PublishBlocked $blocked) {
-            self::assertContains('There is no published page in the default language.', $blocked->problems);
+            self::assertContains('problems.export.noDefaultPage', Problems::keys($blocked->problems));
         }
 
         Http::assertNothingSent();
@@ -150,7 +152,7 @@ final class PublishTest extends TestCase
 
         self::assertNull(QueryBus::execute(new GetPublishOverviewQuery($siteId))->currentId);
         self::assertSame(PublishStatus::Failed, $stale->refresh()->status);
-        self::assertSame('Timed out: the build reported no result in time.', $stale->message);
+        self::assertSame('admin.labels.publish.timedOut', $stale->message_key);
     }
 
     public function test_refresh_polls_the_queue_and_then_the_build(): void
@@ -202,7 +204,9 @@ final class PublishTest extends TestCase
         $outcome = CommandBus::dispatch(new MarkPublishFailedCommand($publish->id, $admin));
 
         self::assertSame(PublishStatus::Failed, $outcome->status);
-        self::assertSame('Marked as failed by Ada.', $outcome->message);
+        $note = Publish::query()->findOrFail($publish->id)->note();
+        self::assertSame('admin.labels.publish.markedFailed', $note?->key);
+        self::assertSame(['user' => 'Ada'], $note->values);
     }
 
     public function test_a_late_result_of_a_finished_publish_is_recorded_with_a_note(): void
@@ -212,7 +216,9 @@ final class PublishTest extends TestCase
         $outcome = CommandBus::dispatch(new FinishPublishCommand($publish->id, success: true, buildUrl: null, contentHash: 'sha256:abc', message: 'Deployed.'));
 
         self::assertSame(PublishStatus::Success, $outcome->status);
-        self::assertSame('Result arrived after the publish had been ended. Deployed.', $outcome->message);
+        $note = Publish::query()->findOrFail($publish->id)->note();
+        self::assertSame('admin.labels.publish.lateWith', $note?->key);
+        self::assertSame(['message' => 'Deployed.'], $note->values);
         self::assertSame('sha256:abc', $publish->refresh()->content_hash);
     }
 

@@ -2,7 +2,7 @@
     "name": "i18n",
     "description": "Full-stack internationalisation on the LSR text catalog: NEON source copy with typed keys, gettext PO translations, the same strings in Blade, PHP and (on the Inertia variants) Vue, localized routes with a locale middleware and a language switch, and a build that fails on an incomplete translation.",
     "variants": {
-        "laravel-cms": ["addons/i18n/core"],
+        "laravel-cms": ["addons/i18n/core", "addons/i18n/cms"],
         "laravel-filament": ["addons/i18n/core"],
         "laravel-inertia": ["addons/i18n/core", "addons/i18n/vue"],
         "laravel-inertia-filament": ["addons/i18n/core", "addons/i18n/vue"],

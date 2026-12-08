@@ -26,6 +26,23 @@ Migration: what an existing project must do (or "none").
 
 ## Unreleased
 
+### 2026-12-08: The CMS admin speaks Czech and English from the text catalog
+
+Affects: `laravel-cms` / addon part `addons/i18n/cms` (new, laravel-cms only: `resources/text-catalog/admin/*.neon`, `problems.neon`, `forms.neon`, `lang/gettext/{cs_CZ,en_US}/LC_MESSAGES/catalog.po`, `lang/gettext/en_US/LC_MESSAGES/laravel.po`, `lang/locales.json` gains `en_US`; `addons/i18n.json`), `laravel/cms` (`app/Domain/Cms/Message.php`, `app/Infrastructure/Localization/MessageText.php`, the domain exceptions, enums and handlers that carried English text, every file under `app/Infrastructure/Filament/`, `app/Infrastructure/Cms/{AutoPublishSite,PublishNotifications}.php`, `app/Infrastructure/Http/{FormResponder,Controllers/ExportController,Requests/SubmitContactFormRequest,Requests/PublishCallbackRequest}.php`, `app/Infrastructure/Mail/ContactFormMail.php`, `app/Infrastructure/Models/{Publish,PageRevision}.php`, `database/migrations/2026_12_08_000002_add_publish_message_key.php`, `resources/views/`, `docs/forms.md`, `README.md`, the tests; removed: `lang/{cs,en}/forms.php`)
+
+Step 4 of the admin localisation (`docs/plan/cms-admin-localisation.md` in esoul-infrastructure). Every text of the admin, the domain problems it shows and the form answers to visitors is now catalog copy, written in Czech and translated into English. The admin runs in the language its user picks (step 0). How it works:
+- **Domain text:** `App\Domain` holds no copy. Problems, refusals and the notes of a publish are `Message`s (a catalog key and its values), rendered at the edge. A problem with a place is rendered whole through `problems.located`. Domain enums give `textKey()` instead of `label()`.
+- **Publish notes:** a publish stores its note as `message_key` and `message_values`, so it reads in each reader's language. `message` keeps the publisher's own output.
+- **Export:** `problems` in the export answer stay strings, in the language of the request.
+- **Forms:** a form answer to a visitor in a language the catalog does not list now comes in the catalog's default language (Czech), no longer in `APP_FALLBACK_LOCALE`.
+
+Migration:
+- Take the files and run the migration.
+- Code that read `->problems` as strings, `getMessage()` of `PageRevisionNotRestorable`, or `label()` of `RevisionStatus`, `RevisionSource`, `PublishStatus` or `FormMailStatus` renders them through `MessageText::lines()`, `MessageText::render($e->problem)` or `langText($x->textKey())`.
+- `lang/<language>/forms.php` of a project's own languages move into a catalog locale of that language. That locale is the whole catalog, so a site language other than `cs` and `en` costs a full translation (`docs/forms.md`).
+- A project's own block types may set `labelKey` and `hintKey` on `BlockType` and `BlockField`; without them the admin shows the headline of the name.
+- Known limit of `lsr/text-catalog` 0.4: a plural in the Czech source has only `one` and `plural`, so the copy avoids a count that needs the 2-4 form.
+
 ### 2026-12-08: laravel-cms always carries the i18n addon
 
 Affects: `laravel-cms` (`variants/laravel-cms.json`: `"addons": ["i18n"]`, so every build applies the layers of `addons/i18n/core`) / `laravel/cms` (removed: `lang/cs/validation.php`; `docs/forms.md`, `tests/Feature/Cms/FormsTest.php`)

@@ -213,7 +213,10 @@ route except `/healthz`; a wrong or missing token answers `401`.
 **Publisher -> backend**, over FastCGI to `cms:9000` (`SCRIPT_FILENAME /var/www/public/index.php`), with no web server in between:
 
 - The build reads `GET /cms-api/v1/export` with `Authorization: Bearer <CMS_API_TOKEN>` (section 1) through the publisher's gateway, which
-  forwards only reads of `/cms-api/` and serves `/_cms/` (the media checks) from the backend's public media directory, mounted read-only.
+  forwards only reads of `/cms-api/` and serves `/_cms/` (the media checks, and the originals of images the site optimizes with
+  `astro:assets`) from the backend's public media directory, mounted read-only. A media name is its content's hash, so the gateway
+  serves a file with `Cache-Control: public, max-age=31536000, immutable` and `ETag: "<name>"`, never with its mtime (the backend touches
+  every file it exports): Astro's image cache keeps the encoded variants from one publish to the next.
 - The result of a publish: `POST /cms-api/v1/publishes/{id}/status` (section 2), `Authorization: Bearer <CMS_CALLBACK_TOKEN>`, body
   `{"result": "SUCCESS" | "FAILURE", "release": "r…" | null, "contentHash": "sha256:…" | null, "message": "…"}`. `release` and
   `contentHash` (of the export the build used) are set on success; on failure `message` holds the reason and the end of the build log

@@ -197,6 +197,26 @@ if docker exec -u node "$run-publisher" cat /proc/1/environ 2>/dev/null | tr '\0
     fail "a process of the build's user reads PUBLISHER_TOKEN in /proc/1/environ"
 fi
 
+log "2c. Astro's cache of a CMS image outlives the CMS touching the file"
+# The CMS touches every media file it exports. Astro's cache of remote images (astro:assets) must keep the file anyway:
+# a year of freshness, and a revalidation through the gateway that answers 304, or every image variant is encoded again.
+astro_cache='
+const { loadRemoteImage, revalidateRemoteImage } = await import("/app/node_modules/astro/dist/assets/build/remote.js");
+const url = "http://127.0.0.1:8788/_cms/43afcbd55d743fb5511a.png";
+const config = { domains: ["127.0.0.1"], remotePatterns: [] };
+const [, step, etag, lastModified] = process.argv;
+const result = step === "load" ? await loadRemoteImage(url, fetch, config) : await revalidateRemoteImage(url, { etag, lastModified }, fetch, config);
+const days = Math.round((result.expires - Date.now()) / 86_400_000);
+console.log([result.data === null ? "cached" : "fetched", days, result.etag ?? "", result.lastModified ?? ""].join("|"));
+'
+cached_image() { docker exec -u node "$run-publisher" node --input-type=module -e "$astro_cache" "$@"; }
+IFS='|' read -r fetched days etag last_modified <<<"$(cached_image load)"
+[ "$fetched" = fetched ] && [ "$days" -ge 365 ] || fail "Astro caches a CMS image for $days days, not a year"
+sleep 1
+touch "$media/43afcbd55d743fb5511a.png"
+IFS='|' read -r fetched days _ _ <<<"$(cached_image revalidate "$etag" "$last_modified")"
+[ "$fetched" = cached ] || fail "after the CMS touched it, Astro fetches the CMS image again (and would encode its variants again)"
+
 # --- 3. a publish ---------------------------------------------------------------------------------------------------------
 
 log "3. A publish of changed content is live when the CMS gets its result"

@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 func TestTheGatewayForwardsReadsOfTheAPIToTheCMS(t *testing.T) {
@@ -135,5 +136,47 @@ func TestTheGatewayServesOnlyThePublicMediaFiles(t *testing.T) {
 		if response.StatusCode == http.StatusOK {
 			t.Errorf("%s was served", path)
 		}
+	}
+}
+
+// The CMS touches every file it exports, so the mtime moves on each publish. The answer for a media file depends on its
+// name only: a cache of the build revalidates it (If-None-Match, If-Modified-Since as Astro sends them) with a 304.
+func TestTheGatewayLetsTheBuildCacheMediaWhateverTheirMtime(t *testing.T) {
+	_, target := startCMS(t)
+	media := t.TempDir()
+	file := filepath.Join(media, "43afcbd55d743fb5511a.png")
+	if err := os.WriteFile(file, []byte("png bytes"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	server := httptest.NewServer(gateway(target, media))
+	t.Cleanup(server.Close)
+	url := server.URL + "/_cms/43afcbd55d743fb5511a.png"
+
+	first, err := http.Get(url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = first.Body.Close()
+	etag := first.Header.Get("ETag")
+	if first.StatusCode != http.StatusOK || etag != `"43afcbd55d743fb5511a.png"` || first.Header.Get("Last-Modified") != "" ||
+		first.Header.Get("Cache-Control") != "public, max-age=31536000, immutable" {
+		t.Fatalf("%d %v", first.StatusCode, first.Header)
+	}
+
+	touched := time.Now().Add(time.Hour)
+	if err := os.Chtimes(file, touched, touched); err != nil {
+		t.Fatal(err)
+	}
+	request, _ := http.NewRequest("GET", url, nil)
+	request.Header.Set("If-None-Match", etag)
+	request.Header.Set("If-Modified-Since", time.Now().Add(-time.Hour).UTC().Format(http.TimeFormat))
+	again, err := http.DefaultClient.Do(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ := io.ReadAll(again.Body)
+	_ = again.Body.Close()
+	if again.StatusCode != http.StatusNotModified || len(body) != 0 || again.Header.Get("Cache-Control") == "" {
+		t.Errorf("revalidation after a touch: %d, %d bytes, %v", again.StatusCode, len(body), again.Header)
 	}
 }

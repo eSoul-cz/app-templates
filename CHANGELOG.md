@@ -26,6 +26,18 @@ Migration: what an existing project must do (or "none").
 
 ## Unreleased
 
+### 2026-12-08: Publisher builds keep CMS images in Astro's image cache
+
+Affects: `astro-cms-frontend` / `astro/cms-client` (`publisher/gateway.go`, `publisher/gateway_test.go`), `astro-cms` / `astro-cms/root` (`docs/contract.md`)
+
+The publisher's gateway serves `/_cms/<name>` with `Cache-Control: public, max-age=31536000, immutable` and `ETag: "<name>"` (the name is
+the content's hash) instead of `Last-Modified` from the file's mtime. The CMS touches every media file it exports, so a site that
+optimizes CMS images with `astro:assets` revalidated them on each publish, got them again and encoded every AVIF/WebP variant anew. Warm
+publishes now reuse the cache.
+
+Migration: copy `publisher/gateway.go` and `publisher/gateway_test.go` from the template and redeploy the publisher image. The first
+publish after it fetches each image once more (the cache entries of the old gateway carry no ETag); later publishes reuse them.
+
 ### 2026-12-08: CMS fixes from a project review: auto-publish races, form access, origins, migration rerun
 
 Affects: `laravel-cms` / `laravel/cms`

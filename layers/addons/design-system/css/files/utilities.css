@@ -1,6 +1,8 @@
 /*
- * The small listed utilities. The components use them; the list is closed
- * and no page, layout or application component uses a utility class.
+ * The utilities: small, single-purpose classes for styling that applies to any element, named for what they do and written once.
+ * The list is open and the project's: add one when the same general rule is needed in several places (tokens only, no utility per
+ * spacing or colour value). The components, pages, layouts and application components all use them.
+ * Styling that varies a component or a layout primitive is a data-* attribute of that thing instead (data-variant, data-gap, data-columns).
  */
 .visually-hidden {
     position: absolute;

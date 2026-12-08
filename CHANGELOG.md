@@ -26,6 +26,30 @@ Migration: what an existing project must do (or "none").
 
 ## Unreleased
 
+### 2026-12-08: The `.prettierignore` of `lsr-inertia` keeps the agent-skill entries in the base
+
+Affects: `lsr-inertia` / layer `lsr/base` (`.prettierignore`; the append of `addons/tailwind-shadcn/lsr` to it loses the same lines)
+
+`lsr/base` ships a `.prettierignore` with the entries of the agent skills the eSoul skills installer writes (`.agents`, `.claude`, `.codex`, `skills-lock.json`); the `tailwind-shadcn` append of the same file keeps only its own line (`assets/js/design-system/ui/*`). Before, the entries came with that append, so an LSR project on the design system had no `.prettierignore` of the base and Prettier formatted its installed skills. A project on `tailwind-shadcn` ends with the same file as before.
+
+Migration: an `lsr-inertia` project without the `tailwind-shadcn` addon makes sure its `.prettierignore` holds `.agents`, `.claude`, `.codex` and `skills-lock.json` (under the comment "Agent skills installed by the eSoul skills installer (and the lock file it writes)"); one with the addon does nothing.
+
+### 2026-12-08: The module table of the design-system README is formatted by Prettier
+
+Affects: addon `design-system` (variants `laravel-inertia`, `laravel-inertia-filament`, `laravel-lunar`, `lsr-inertia`, `astro-static`, `astro-cms-frontend`) / layer `addons/design-system/core` (`docs/design-system/README.md`)
+
+The table of the two modules (`design-system`, `design-system-engine`) in the "CSS" section of `docs/design-system/README.md` is nested in a list item; the project's Prettier pads such a table and indents the lines of the list item, so `format:check` failed on it in every variant. The template now holds the formatted text. The content is the same.
+
+Migration: copy the table and the two paragraphs that follow from the template's `docs/design-system/README.md`, or run `pnpm run format`; a project that did not take the entry "The design-system addon groups the component CSS and JS into two larger modules" has no such table and does nothing.
+
+### 2026-12-08: The styling addons carry the CMS frontend's languages and 404 pages
+
+Affects: `astro-static`, `astro-cms-frontend` with the `design-system` addon / layers `addons/design-system/astro`, `addons/design-system/astro-static`, `addons/design-system/astro-cms` (`src/layouts/BaseLayout.astro`, `src/pages/404.astro`, `src/pages/index.astro`, `src/components/SiteFrame.astro`, `NotFound.astro`, `Header.astro`, `Blocks.astro`, `src/pages/[...slug].astro`); `astro-static`, `astro-cms-frontend` with the `tailwind-shadcn` addon / layers `addons/tailwind-shadcn/astro`, `addons/tailwind-shadcn/astro-static`, `addons/tailwind-shadcn/astro-cms` (`src/pages/404.astro`, `src/components/SiteFrame.astro`, `NotFound.astro`)
+
+The entry "The CMS frontend on contract v2: one site, its languages and fallback pages" changed the base layers; the styling addons overwrite some of those files, so they take the same change. `SiteFrame.astro` and `NotFound.astro` are in the `astro-cms` part of both addons (the `tailwind-shadcn` files moved there unchanged from `astro/cms-client`), and the `design-system` copies are on the kit: the language switcher in `Header.astro`, the fallback notice and the `lang` attributes of `Blocks.astro` and the CMS page `[...slug].astro`. `BaseLayout.astro` of both addons takes `lang` (required, `<html lang>`), `canonicalPath`, `alternates` (the `hreflang` links) and `skipLabel` (the skip link text). The static 404 page moved from the `astro` part to the `astro-static` part of both addons, so an `astro-cms-frontend` project keeps the CMS 404 pages (`404.astro`, `[locale]/404.astro` of `astro/cms-client`) instead of getting the static one.
+
+Migration: a project of `astro-cms-frontend` with either styling addon copies the changed files of its addon from the template (the list above); it must have taken the contract v2 entry first. A project of `astro-static` adds `lang={siteLocale}` (`siteLocale` of `src/lib/site-pages.ts`) to the `BaseLayout` of every page, takes the new `BaseLayout.astro` of its addon and, when it still has the static `404.astro`, takes that one too. A project that changed these files keeps its edits and carries over the props and the `lang` attributes.
+
 ### 2026-12-08: CMS fixes from a project review: auto-publish races, form access, origins, migration rerun
 
 Affects: laravel-cms / laravel/cms
@@ -155,7 +179,7 @@ The CMS publishes one or more sites, each in one or more languages, with one sit
 Migration: take the layer's files from the template (a project that changed one of them merges its changes into the new version) and run `php artisan migrate`. The migration `2026_12_07_000002` creates site 1 with the key `CMS_SITE_KEY` (default: `APP_NAME`, slugged) and the language `CMS_CONTENT_LOCALE` (default: `APP_LOCALE`), moves the settings, pages, home page, order, publishes and submissions onto it and makes the administrators its members; check the site's URL under **Sites** (it is the first `CMS_FORMS_ALLOWED_ORIGINS` entry, else `APP_URL`). Rename the secrets in the stack and 1Password: `CMS_EXPORT_TOKEN` to `CMS_SITE_<KEY>_EXPORT_TOKEN`, `CMS_JENKINS_CALLBACK_TOKEN` to `CMS_SITE_<KEY>_CALLBACK_TOKEN`, `CMS_JENKINS_JOB_URL` to `CMS_SITE_<KEY>_JENKINS_JOB_URL` (same values; no alias is kept). `CMS_FORMS_ALLOWED_ORIGINS` is now only for extra origins, and the form recipients come from the site's settings first (**Form recipients**, else its contact e-mail) with `CMS_FORMS_RECIPIENTS` as the fallback: a project whose `CMS_FORMS_RECIPIENTS` differs from its contact e-mail enters them in the site's **Form recipients**. The frontend must move to contract v2 in the same update (the `astro-cms-frontend` entry of the v2 frontend); a project's own code that called the changed signatures (`ExportContentQuery`, `StartPublishCommand`, `GetPublishOverviewQuery`, `GetChangesSincePublishQuery`, `BuildTrigger`, `FormRecipients`, `ContentChanges`, `SiteSetting::current()`) passes the site.
 ### 2026-12-07: The design-system addon groups the component CSS and JS into two larger modules
 
-Affects: laravel-inertia, laravel-inertia-filament, laravel-lunar, lsr-inertia / layers `addons/design-system/vue`, `addons/design-system/lsr`, `addons/design-system/core` (how-to).
+Affects: `laravel-inertia`, `laravel-inertia-filament`, `laravel-lunar`, `lsr-inertia` with the `design-system` addon / layers `addons/design-system/vue`, `addons/design-system/lsr`, `addons/design-system/core` (how-to).
 
 A page of the Laravel and LSR variants linked one stylesheet (and loaded one script) per design-system component it used: a guest page of laravel-inertia loaded six CSS files, 12.5 requests in all against 8 with Tailwind in the benchmark. `vite.config.ts` has a second plugin, `design-system:chunks`, that puts the components under `design-system/ui/` into two modules by what pages use: `design-system` (every component but the menu: what the guest and public pages share, plus the dialog and the sidebar) and `design-system-engine` (`AppMenu` with `reka-ui` and the libraries it brings). A guest page of laravel-inertia now loads two CSS files (the global entry and `design-system`) and no `reka-ui`; a page with the menu adds `design-system-engine`. The side-effects plugin, the global entry first and the layer statement at the top of each CSS file are unchanged. The how-to (`docs/design-system/README.md`, "CSS") has the rule and how a project tunes the groups as its pages grow. Astro already built one stylesheet per page and is unchanged.
 
@@ -188,7 +212,7 @@ Migration: in `vite.config.ts` of a project that took the addon, add the block b
 
 ### 2026-12-07: The muted text of the design-system addon passes AA in the dark scheme
 
-Affects: laravel-inertia, laravel-inertia-filament, laravel-lunar, lsr-inertia, astro-static, astro-cms-frontend / layers `addons/design-system/css`, `addons/design-system/vue`, `addons/design-system/lsr`, `addons/design-system/astro`, `addons/design-system/ui-vue`.
+Affects: addon `design-system` (variants `laravel-inertia`, `laravel-inertia-filament`, `laravel-lunar`, `lsr-inertia`, `astro-static`, `astro-cms-frontend`) / layers `addons/design-system/css`, `addons/design-system/vue`, `addons/design-system/lsr`, `addons/design-system/astro`, `addons/design-system/ui-vue`.
 
 The neutral default of `--text-muted` in the dark scheme was `oklch(0.6 0 0)`: 4.98:1 on `--surface` but 4.36:1 on `--surface-raised`, which fails WCAG AA (1.4.3) for the hint of a checkbox or a field in a raised card (Lighthouse accessibility 95 on `/login`). It is `oklch(0.68 0 0)` now (6.8:1 on `--surface`, 6.0:1 on `--surface-raised`; the light value, 10.4:1 and 9.9:1, is unchanged) in `design-system/contract.css` and in the neutral `tokens.css`, where the primitive `--color-neutral-500` became `--color-neutral-400`. The stories scan did not catch it because every story sits on `--surface`; the new stories `AppCheckbox/WithHintOnRaisedSurface` and `AppTextField/WithHintOnRaisedSurface` put the hint (and the placeholder) in a raised card, so `test:a11y` scans that background in both schemes.
 
@@ -196,7 +220,7 @@ Migration: in `design-system/contract.css` set the dark value of `--text-muted` 
 
 ### 2026-12-07: A page of the design-system addon loads only the components it imports
 
-Affects: laravel-inertia, laravel-inertia-filament, laravel-lunar, lsr-inertia / layers `addons/design-system/vue`, `addons/design-system/lsr`.
+Affects: `laravel-inertia`, `laravel-inertia-filament`, `laravel-lunar`, `lsr-inertia` with the `design-system` addon / layers `addons/design-system/vue`, `addons/design-system/lsr`.
 
 A page that imported from the entry point (`@/design-system`) also loaded every component the entry point re-exports: the build kept the components it does not use because each has a CSS import, a side effect. In the guest pages of laravel-inertia that meant `reka-ui` and `@floating-ui/dom` (the menu engine, 100 KiB raw, +26.7 KiB brotli) in the chunk shared by every page. `vite.config.ts` has a small plugin, `design-system:side-effects`, that marks the files under `design-system/ui/` as free of side effects except their CSS, so the build drops a component no page imports and the CSS only it brings; the whole app is not marked, so a module imported for its effect elsewhere is kept. The shared guest chunk of laravel-inertia is 7.9 KiB raw (was 100.5 KiB) and `reka-ui` is only in the layout that renders the user menu. Astro projects are not affected: their island entry (`components/ui/vue.ts`) lists only the components an island uses.
 
@@ -219,7 +243,7 @@ Migration: in `vite.config.ts` of a project that took the addon, add the block b
 
 ### 2026-12-07: The design-system files are formatted by the project's Prettier; own widgets nest design-system components
 
-Affects: astro-static, astro-cms-frontend / layers `astro/static`, `addons/design-system/astro`, `addons/design-system/core`, `addons/design-system/lint`.
+Affects: `astro-static`, `astro-cms-frontend` / layers `astro/static`, `addons/design-system/astro`, `addons/design-system/core`, `addons/design-system/lint`.
 
 The addon adds no Prettier ignore or override for the files it copies: the block the Astro layer of the addon appended to `.prettierignore` (`storybook-static`, which `.gitignore` covers anyway, and `docs/design-system`) is gone, and the `.prettierignore` of `astro/static` ignores `docs/project_guidelines` (the files the guidelines installer writes) instead of the whole `docs/`, so `docs/design-system/` is formatted like any other file. Every variant with a frontend ships a Prettier config and the scripts `format` and `format:check`. `docs/design-system/README.md` says so, and says that a widget a project needs (a carousel, a mega menu, a cookie banner) is an own component inside the design system, in `ui/<Name>/`, and that a design-system component composes other design-system components; the lint tests now cover a component importing its siblings (`design-system/no-deep-imports` and `no-engine-imports` apply outside the design-system folder only, as before).
 
@@ -227,7 +251,7 @@ Migration: in an Astro project that took the addon, delete the three lines of th
 
 ### 2026-12-07: The design-system addon is the kit: the components are the project's code, there is no package
 
-Affects: laravel-inertia, laravel-inertia-filament, laravel-lunar, lsr-inertia, astro-static, astro-cms-frontend / addon `design-system`, layers `addons/design-system/core`, `css`, `polyfills`, `lint`, `ui-vue` (new), `vue`, `lsr`, `astro`, `astro-vue`, `astro-cms`, `astro-static`, `vue-auth`, `vue-welcome`.
+Affects: `laravel-inertia`, `laravel-inertia-filament`, `laravel-lunar`, `lsr-inertia`, `astro-static`, `astro-cms-frontend` / layers `addons/design-system/core`, `addons/design-system/css`, `addons/design-system/polyfills`, `addons/design-system/lint`, `addons/design-system/ui-vue` (new), `addons/design-system/vue`, `addons/design-system/lsr`, `addons/design-system/astro`, `addons/design-system/astro-vue`, `addons/design-system/astro-cms`, `addons/design-system/astro-static`, `addons/design-system/vue-auth`, `addons/design-system/vue-welcome`; addon `design-system`.
 
 The addon no longer depends on `@esoul-cz/ui`. The foundation and every component are copied into the project, which owns and edits them freely; fixes and new components arrive as changelog entries that `esoul-project-update` merges against the commit in `.esoul/template.json`. Where the files go:
 
@@ -242,7 +266,7 @@ Migration: none for a project built from the template after this change. A proje
 
 ### 2026-12-07: Registry wiring of the kit is removed
 
-Affects: laravel-inertia, laravel-inertia-filament, laravel-lunar, lsr-inertia, astro-static, astro-cms-frontend, every Laravel variant, astro-ssr / addon `design-system` (layer `core`), `laravel/base` (`docker/production/Dockerfile`), `lsr/base` (`docker/Dockerfile`, `.npmrc`), `astro/ssr` (`Dockerfile`, `.npmrc`).
+Affects: `laravel-cms`, `laravel-filament`, `laravel-inertia`, `laravel-inertia-filament`, `laravel-lunar`, `lsr-inertia`, `astro-static`, `astro-cms-frontend`, `astro-ssr` / layers `laravel/base` (`docker/production/Dockerfile`), `lsr/base` (`docker/Dockerfile`, `.npmrc`), `astro/ssr` (`Dockerfile`, `.npmrc`); addon `design-system` (layer `addons/design-system/core`).
 
 The design system is not a private package any more, so nothing installs from a registry that needs a token. Reverted: the entry "Optional BuildKit secret `npmrc` on the `pnpm install` lines of the production Dockerfiles" (the `--mount=type=secret,id=npmrc` mounts are gone; LSR and Astro SSR no longer ship an `.npmrc` or copy it into the image; the Laravel image still copies the `.npmrc` it always had), the `.npmrc` line `@esoul-cz:registry=https://npm.pkg.github.com`, `minimumReleaseAgeExclude: ['@esoul-cz/*']` in `pnpm-workspace.yaml` and the manual steps and how-to sections about the read token, `NODE_AUTH_TOKEN` and the Jenkins slice J1. `allowBuilds: esbuild` stays: Storybook needs it.
 
@@ -266,7 +290,7 @@ Migration: none for a project built from the template (the addon `design-system`
 
 ### 2026-12-07: The design-system account menu reads the signed-in user itself
 
-Affects: laravel-inertia, laravel-inertia-filament, laravel-lunar / layer addons design-system `vue-auth` (`UserMenu.vue`, `AuthenticatedLayout.vue`).
+Affects: `laravel-inertia`, `laravel-inertia-filament`, `laravel-lunar` with the `design-system` addon / layer `addons/design-system/vue-auth` (`UserMenu.vue`, `AuthenticatedLayout.vue`).
 
 `UserMenu.vue` no longer takes a `user` prop: it reads `page.props.auth.user` from `usePage()` and exposes the page as `page` to the entries an addon adds at the slot `user-menu`, so an entry can depend on a shared Inertia prop (the connections page of the `ai-connector` addon is shown only to people who may open it). `AuthenticatedLayout.vue` renders `<UserMenu v-if="page.props.auth.user" />`.
 
@@ -282,7 +306,7 @@ Migration: none; a layer without `whenAddon` behaves as before.
 
 ### 2026-12-07: Styling is an addon: design-system is the default, tailwind-shadcn keeps the earlier baseline
 
-Affects: laravel-inertia, laravel-inertia-filament, laravel-lunar, lsr-inertia, astro-static, astro-cms-frontend / laravel/inertia-vue, laravel/auth-inertia, laravel/filament, lsr/base, astro/static, astro/cms-client, addons design-system and tailwind-shadcn, the builder
+Affects: `laravel-inertia`, `laravel-inertia-filament`, `laravel-lunar`, `lsr-inertia`, `astro-static`, `astro-cms-frontend` / layers `laravel/inertia-vue`, `laravel/auth-inertia`, `laravel/filament`, `lsr/base`, `astro/static`, `astro/cms-client`; addons `design-system` and `tailwind-shadcn`; the builder
 
 The base layers no longer carry a styling system: Tailwind, shadcn-vue, `components.json`, `cn()`, the `design-system/ui` primitives, `@theme`, the Tailwind Vite and Prettier plugins and the styled sample, sign-in and layout files moved into the addon `tailwind-shadcn` (exactly the earlier setup), and the addon `design-system` (the kit `@esoul-cz/ui`) brings the same files on the kit. The variants above list `design-system` in the new `defaultAddons`; `conflicts` in the manifests makes a project have one of the two. Builder: `build --no-default-addons`, an asked-for addon that conflicts with a default replaces it, two asked-for conflicting addons are an error, `addon:apply` refuses an addon that conflicts with a recorded one, `.prettierrc` can be filled by an addon. New slots: `eslint-ignores`, `astro-vite-plugins`, `pnpm-allow-builds`, `pnpm-audit-ignores`, `layout-styles`, `vite-entries` (the README has the table); the slot `user-menu` is now owned by the styling addons. `laravel/filament` installs `tailwindcss` and `@tailwindcss/vite` for the panel theme (the constraint of `laravel-filament` and `laravel-cms` goes from `^4.0.0` to `^4.3.3`), and `laravel/inertia-vue`'s Vite config loads the plugin only when a Filament theme exists. `astro/static` and `astro/cms-client` exclude `storybook-static` in `tsconfig.json`; `lsr/base` and `laravel/inertia-vue` run vitest with `passWithNoTests`. `astro-ssr` has plain CSS and no default addon.
 
@@ -326,7 +350,7 @@ Migration: replace the `RUN ... pnpm install ...` lines by the template's (add `
 
 ### 2026-12-07: Laravel variants allow the build script of esbuild
 
-Affects: every Laravel variant with Inertia (`laravel-inertia`, `laravel-inertia-filament`, `laravel-lunar`) / layer `laravel/base` (`pnpm-workspace.yaml`, `README.md`); the other Laravel variants carry the file too
+Affects: `laravel-inertia`, `laravel-inertia-filament`, `laravel-lunar` / layer `laravel/base` (`pnpm-workspace.yaml`, `README.md`); the other Laravel variants carry the file too
 
 `allowBuilds` in `pnpm-workspace.yaml` lists `esbuild: true` instead of staying empty: Storybook of the `design-system` addon bundles with esbuild, whose install script pnpm 12 otherwise refuses (`ERR_PNPM_IGNORED_BUILDS`), and an addon cannot change a value the template owns. Nothing else in the Laravel variants has a build script, and an entry of a package that is not installed does nothing.
 

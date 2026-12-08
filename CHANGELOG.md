@@ -48,7 +48,7 @@ Site URLs or extra origins that differ only by a default port now collide and ar
 
 ### 2026-12-08: Publisher gateway and export checks from a project review
 
-Affects: astro-cms-frontend, astro-cms / astro/cms-client, astro-cms/root
+Affects: `astro-cms-frontend` / `astro/cms-client` (`publisher/gateway.go`, `publisher/fastcgi.go`, `scripts/publish-build.sh`, `src/lib/cms/schema.ts`), `astro-cms` / `astro-cms/root` (`docs/contract.md`)
 
 Fixes found by the review of a project built from the template. The publisher's gateway forwards no header of one connection (RFC
 9110, 7.6.1: the fixed ones and those that `Connection` names) in either direction, and a CGI `Status` of white space only is an

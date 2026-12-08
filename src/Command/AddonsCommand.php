@@ -27,20 +27,32 @@ final class AddonsCommand extends Command
             'json',
             null,
             InputOption::VALUE_NONE,
-            'Print a JSON list of {"name", "description", "variants": [variant, ...], "ci"?: {"extraPrepareCommands": [...]}} instead of a table (the CI reads it)',
+            'Print a JSON list of {"name", "description", "variants": [variant, ...], "carriedBy"?: [variant, ...], "ci"?: {"extraPrepareCommands": [...]}} instead of a table (the CI reads it; `carriedBy` are the declared variants that always carry the addon, the "addons" key of variants/<name>.json)',
         );
     }
 
     protected function execute(InputInterface $input, OutputInterface $output): int {
         $io = new SymfonyStyle($input, $output);
-        $loader = new AddonLoader(new Catalog($this->root));
+        $catalog = new Catalog($this->root);
+        $loader = new AddonLoader($catalog);
 
         try {
-            /** @var list<array{name: string, description: string, variants: list<string>, ci?: array{extraPrepareCommands: list<string>}}> $addons */
+            /** @var array<string, list<string>> $carriedBy addon => the variants that always carry it */
+            $carriedBy = [];
+            foreach ($catalog->variantNames() as $variant) {
+                foreach ($catalog->variant($variant)->addons as $name) {
+                    $carriedBy[$name][] = $variant;
+                }
+            }
+
+            /** @var list<array{name: string, description: string, variants: list<string>, carriedBy?: list<string>, ci?: array{extraPrepareCommands: list<string>}}> $addons */
             $addons = [];
             foreach ($loader->names() as $name) {
                 $addon = $loader->inRepository($name);
                 $entry = ['name' => $addon->name, 'description' => $addon->description, 'variants' => array_keys($addon->variants)];
+                if (isset($carriedBy[$name])) {
+                    $entry['carriedBy'] = $carriedBy[$name];
+                }
                 if ($addon->prepareCommands !== []) {
                     $entry['ci'] = ['extraPrepareCommands' => $addon->prepareCommands];
                 }
@@ -60,7 +72,11 @@ final class AddonsCommand extends Command
 
         $io->table(
             ['Addon', 'Variants', 'Description'],
-            array_map(static fn ($addon): array => [$addon['name'], implode(', ', $addon['variants']), $addon['description']], $addons),
+            array_map(static fn ($addon): array => [
+                $addon['name'],
+                implode(', ', array_map(static fn (string $variant): string => in_array($variant, $addon['carriedBy'] ?? [], true) ? $variant . ' (always)' : $variant, $addon['variants'])),
+                $addon['description'],
+            ], $addons),
         );
 
         return self::SUCCESS;

@@ -13,7 +13,7 @@ use Symfony\Component\Finder\Finder;
  *
  * Per layer (inside the entry's `into` directory): `delete.txt`, then `files/`, then `merge/`, then `append/`.
  * `merge/esoul-guidelines.json` always merges into the variant root, so a monorepo has one guideline config.
- * Afterwards the root `composer.json` is stamped with the variant's package name, then the requested addons are applied (see
+ * Afterwards the root `composer.json` is stamped with the variant's package name, then the variant's own addons (its `addons` key) and the requested ones are applied (see
  * {@see AddonApplier}, strict: they may only add), the guidelines are rendered and the record is written.
  */
 final readonly class Builder
@@ -46,21 +46,48 @@ final readonly class Builder
     }
 
     /**
+     * The addons a build of the variant applies, in order: the variant's own (`addons` of `variants/<name>.json`, addons of this repository it always
+     * carries), then the requested ones. Each must declare the variant, and a requested addon must not be one the variant already carries.
+     *
+     * @param list<Addon> $requested
+     *
+     * @return list<Addon>
+     */
+    public function addonsFor(string $variantName, array $requested = []): array {
+        $variant = $this->catalog->variant($variantName);
+        $loader = new AddonLoader($this->catalog);
+        $addons = [];
+        foreach ($variant->addons as $name) {
+            $addons[] = $loader->inRepository($name);
+        }
+        foreach ($requested as $addon) {
+            if (in_array($addon->name, $variant->addons, true)) {
+                throw new TemplateException(sprintf('Variant "%s" always carries the addon "%s" (the "addons" key of variants/%s.json), so it is not applied again.', $variant->name, $addon->name, $variant->name));
+            }
+            $addons[] = $addon;
+        }
+        foreach ($addons as $addon) {
+            $addon->layersFor($variant->name);
+        }
+
+        return $addons;
+    }
+
+    /**
      * Build one variant into `<outDir>/<variant name>` (cleaned first) and return that path.
      *
      * @param string|null $commit app-templates source commit the variant is built from; when set,
      *                            `.esoul/template.json` {variant, commit, declined: []} is written into the result
-     * @param list<Addon> $addons addons applied on top of the variant (each must declare it); they are recorded in `.esoul/template.json`,
-     *                            so a source commit is required
+     * @param list<Addon> $addons addons applied on top of the variant and its own addons (each must declare it); they are recorded in
+     *                            `.esoul/template.json`, so a source commit is required
      */
     public function build(string $variantName, string $outDir, ?string $commit = null, array $addons = []): string {
         $variant = $this->catalog->variant($variantName);
         if ($addons !== [] && $commit === null) {
             throw new TemplateException('A build with addons records them in .esoul/template.json, which needs a source commit: pass --commit or build from a git checkout.');
         }
-        foreach ($addons as $addon) {
-            $addon->layersFor($variant->name);
-        }
+        $addons = $this->addonsFor($variantName, $addons);
+
 
         // Resolve every layer first so an unknown layer fails before anything is deleted.
         $paths = [];

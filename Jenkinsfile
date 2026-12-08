@@ -102,15 +102,20 @@ def publishVariants() {
                 // (ADR-0005, Decision 8): the variant is built with the addon (`build --addon`) and gets the checks of its `kind`. A failure
                 // here blocks `Publish variants` exactly like a failing variant does. `bin/templates addons --json` lists the addons and
                 // their variants, so a new addon needs no change to this file. The `ci` of an addon (`extraPrepareCommands`: the
-                // compiles it adds to the project's Jenkinsfile) goes to the checks of each of its variants.
+                // compiles it adds to the project's Jenkinsfile) goes to the checks of each of its variants, after the compiles of the
+                // addons the variant carries itself. A variant that always carries the addon (`carriedBy`, the `addons` key of
+                // variants/<name>.json) is checked with it in `Check <variant>` and gets no stage here.
                 List<Map> addonChecks = []
                 stage('Addons: list') {
                     String listing = runCommandInTest(image: phpImage, command: 'php bin/templates addons --json', returnStdout: true)
                     for (def addon : readJSON(text: listing)) {
+                        List carriedBy = addon.carriedBy == null ? [] : addon.carriedBy.collect { it.toString() }
                         for (def declared : addon.variants) {
-                            if (publishable.containsKey(declared.toString())) {
-                                List prepare = addon.ci == null ? [] : addon.ci.extraPrepareCommands.collect { it.toString() }
-                                addonChecks << [addon: addon.name.toString(), variant: declared.toString(), checks: prepare ? [extraPrepareCommands: prepare] : [:]]
+                            String name = declared.toString()
+                            if (publishable.containsKey(name) && !carriedBy.contains(name)) {
+                                List carried = publishable[name].extraPrepareCommands == null ? [] : publishable[name].extraPrepareCommands.collect { it.toString() }
+                                List prepare = carried + (addon.ci == null ? [] : addon.ci.extraPrepareCommands.collect { it.toString() })
+                                addonChecks << [addon: addon.name.toString(), variant: name, checks: prepare ? [extraPrepareCommands: prepare] : [:]]
                             }
                         }
                     }

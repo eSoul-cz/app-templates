@@ -81,7 +81,7 @@ layers/<group>/<name>/   a layer, or layers/<name>/ for top-level ones (e.g. `co
   merge/**/*.json        deep-merged into the same relative path
   append/**              lines appended to the same relative path, skipping lines already present
   delete.txt             globs removed from the target before this layer's files are applied
-variants/<variant>.json  ordered layer list
+variants/<variant>.json  ordered layer list, and the addons the variant always carries (`addons`, see "Addons a variant carries")
 addons/<name>.json       manifest of an addon (its layers live under layers/addons/<name>/, see "Addons")
 e2e/astro-cms-publish/   end-to-end test of the CMS publisher (run on `main`, see "Publishing flow"; run.sh has its usage)
 build/                   output (gitignored)
@@ -175,8 +175,8 @@ about `composer.json`, `package.json`, `.gitignore`, `.env.example`, ... goes th
 
 ## Adding a variant
 
-1. Add `variants/<name>.json` (`name` must equal the file name, `package` is `esoul-cz/template-<name>`, `description`, `layers`, and `ci` to have it checked
-   and published: see "Layout").
+1. Add `variants/<name>.json` (`name` must equal the file name, `package` is `esoul-cz/template-<name>`, `description`, `layers`, optionally `addons`, and `ci` to have it checked
+   and published: see "Layout" and "Addons a variant carries").
 2. `bin/templates list` shows it; CI picks it up through `build --all` automatically.
 3. To publish it: create the empty target repo `eSoul-cz/template-<name>`, register it on Packagist and add the repository webhook (see
    "Publishing flow"), and give the variant a `ci` key with the `kind` of checks its own CI runs (`bin/templates variants` lists the variants that have one;
@@ -189,6 +189,17 @@ Socialite, ...). A variant is a fixed list of layers; an addon is a list of laye
 it to a project that has changed the template's files keeps the project's changes. Design: [ADR-0005](https://github.com/eSoul-cz/esoul-infrastructure/blob/main/docs/adr/0005-template-addons.md).
 The addons of this repository: Laravel Pulse (`addons/pulse.json`, layers `layers/addons/pulse/{core,filament,nginx}`) and internationalisation (`addons/i18n.json`, layers
 `layers/addons/i18n/{core,vue}`, for `laravel-inertia`, `laravel-inertia-filament` and `laravel-lunar`).
+
+### Addons a variant carries
+
+`"addons": ["i18n"]` in `variants/<name>.json` names addons of this repository that **every** build of the variant applies, after its layers and the stamp, exactly as
+`build --addon` does (inserts, the strict `files/` rule, the formatting, the record): the variant's own layers may then rely on the addon (`laravel-cms` calls the
+text catalog). Each listed addon must declare the variant in its manifest; that entry is also what `addon:apply` uses to bring a project created before the variant
+carried the addon up to date. A build applies the carried addons before the ones given with `--addon`; giving a carried addon again is an error. `.esoul/template.json`
+lists the carried addons like any other (without a source commit nothing is recorded, as for a plain build). The CI checks the addon in `Check <variant>`:
+`bin/templates variants --json` gives the variant the `extraPrepareCommands` of the addons it carries, `bin/templates addons --json` names the variant under
+`carriedBy`, and the `Jenkinsfile` runs no separate `Check <variant> + <addon>` stage for it. Use it for a capability the variant's own code needs, not for an
+optional one.
 
 ### Manifest
 
@@ -397,8 +408,8 @@ There are no template version tags: **the `main` HEAD of a variant repository is
    `E2E astro-cms publish`, `Addons: list`, `Check <variant> + <addon>`, `Publish variants`): for each variant that declares `ci` in its manifest (`bin/templates variants --json`,
    read in `Publish: prepare`, in the order of the variant names: every variant today) it
    builds the variant and runs the checks the variant's own CI runs. Then, for each addon of `addons/*.json` (`bin/templates addons --json`) and each variant
-   it declares that is in that list, it builds the variant with the addon (`bin/templates build <variant> --addon=<addon>`) and runs the same checks of the
-   variant's `kind` (stage `Check <variant> + <addon>`); each addon alone, never combinations. Only when **every** check passed it runs
+   it declares that is in that list and does not carry it already (`carriedBy`), it builds the variant with the addon (`bin/templates build <variant> --addon=<addon>`) and runs the same checks of the
+   variant's `kind` (stage `Check <variant> + <addon>`, with the `extraPrepareCommands` of the carried addons first); each addon alone, never combinations. Only when **every** check passed it runs
    `bin/templates publish <variant>` for each variant; a failure of an addon stage blocks it like a failure of a variant. Besides the variant
    checks the `Jenkinsfile` runs one test of its own, `E2E astro-cms publish`: `e2e/astro-cms-publish/run.sh` tests the CMS publisher, publishing
    through the real publisher image of a built `astro-cms-frontend` (Docker on the node; the release script comes from the `deploy` library), with

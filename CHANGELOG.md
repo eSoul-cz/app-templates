@@ -26,6 +26,14 @@ Migration: what an existing project must do (or "none").
 
 ## Unreleased
 
+### 2026-12-08: A variant can carry addons
+
+Affects: the builder (`bin/templates build`, `publish`, `list`, `variants --json`, `addons --json`; the optional `addons` key of `variants/*.json`) and the `Jenkinsfile`; no layer.
+
+`"addons": ["<name>"]` in a variant's manifest names addons of this repository that every build of the variant applies after its layers, exactly as `--addon` does, and records in `.esoul/template.json`. Each one must declare the variant. `build --addon` refuses an addon the variant already carries and applies the carried ones first. `variants --json` gives the variant the `extraPrepareCommands` of the addons it carries, and `addons --json` lists those variants under `carriedBy`. The `Jenkinsfile` checks a carried addon in `Check <variant>` and gives it no separate `Check <variant> + <addon>` stage. An addon stage on such a variant runs the carried addons' compiles first. README, "Addons a variant carries".
+
+Migration: none.
+
 ### 2026-12-08: The Filament panel runs in the language each user picks
 
 Affects: `laravel-filament`, `laravel-inertia-filament`, `laravel-cms` / `laravel/filament` (`app/Domain/Providers/Filament/AdminPanelProvider.php`, `app/Infrastructure/Filament/PanelLanguage.php`, `app/Infrastructure/Http/Middleware/SetPanelLanguage.php`, `app/Infrastructure/Models/User.php`, `config/admin.php`, `database/migrations/0001_01_01_000005_add_locale_to_users_table.php`, `.env.example`, `README.md`, `tests/Feature/AdminPanelLanguageTest.php`), `laravel/cms` (`app/Infrastructure/Models/User.php`, the `@property` only); addon `i18n` / `addons/i18n/core` (`docs/i18n.md`)

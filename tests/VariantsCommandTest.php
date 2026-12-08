@@ -67,6 +67,40 @@ final class VariantsCommandTest extends BuilderTestCase
         );
     }
 
+    public function test_json_gives_a_variant_the_prepare_commands_of_the_addons_it_carries(): void {
+        $this->put('variants/carrier.json', (string) json_encode([
+            'name' => 'carrier',
+            'package' => 'esoul/template-carrier',
+            'description' => 'Demo variant.',
+            'layers' => [['layer' => 'base']],
+            'addons' => ['i18n'],
+            'ci' => ['kind' => 'laravel', 'js' => 'assets'],
+        ], JSON_UNESCAPED_SLASHES));
+        $this->put('layers/addons/i18n/core/files/a.txt', 'a');
+        $this->put('addons/i18n.json', (string) json_encode([
+            'name' => 'i18n',
+            'description' => 'Demo addon.',
+            'variants' => ['carrier' => ['addons/i18n/core']],
+            'ci' => ['extraPrepareCommands' => ['php artisan texts:cache:compile']],
+        ], JSON_UNESCAPED_SLASHES));
+
+        $tester = $this->runCommand(['--json' => true]);
+
+        self::assertSame(Command::SUCCESS, $tester->getStatusCode(), $tester->getDisplay());
+        self::assertSame(
+            [['name' => 'carrier', 'package' => 'esoul/template-carrier', 'kind' => 'laravel', 'wayfinder' => false, 'js' => 'assets', 'extraPrepareCommands' => ['php artisan texts:cache:compile']]],
+            $this->listing($tester),
+        );
+    }
+
+    public function test_the_catalog_refuses_an_addons_key_that_is_not_a_list_of_names(): void {
+        $this->put('variants/demo.json', (string) json_encode(['name' => 'demo', 'package' => 'esoul/template-demo', 'description' => 'x', 'layers' => [['layer' => 'base']], 'addons' => ['i18n', 'i18n']]));
+
+        $this->expectException(TemplateException::class);
+        $this->expectExceptionMessageContaining('variants/demo.json: addons[1] must be the name of an addon of this repository, listed once.');
+        new Catalog($this->root)->variant('demo');
+    }
+
     public function test_a_variant_without_ci_is_neither_listed_nor_an_error(): void {
         $this->variantWithChecks('checked', ['kind' => 'lsr']);
         $this->variantWithChecks('plain', null);

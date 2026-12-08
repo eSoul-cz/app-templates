@@ -56,7 +56,36 @@ final readonly class Catalog
             $entries[] = $this->entry($raw, sprintf('%s: layers[%d]', $file, $index));
         }
 
-        return new Variant($variantName, $package, $description, $entries, property_exists($data, 'ci') ? $this->checks($data->ci, $file) : null);
+        return new Variant(
+            $variantName,
+            $package,
+            $description,
+            $entries,
+            property_exists($data, 'ci') ? $this->checks($data->ci, $file) : null,
+            $this->addons($data->addons ?? [], $file),
+        );
+    }
+
+    /**
+     * The `addons` key of a variant: addons of this repository (by name) that every build of the variant applies, so the variant always carries
+     * them. Whether each exists and declares the variant is checked when the variant is built ({@see Builder::addonsFor()}).
+     *
+     * @return list<string>
+     */
+    private function addons(mixed $raw, string $file): array {
+        if ( ! is_array($raw) || ! array_is_list($raw)) {
+            throw new TemplateException(sprintf('%s: "addons" must be a list of addon names.', $file));
+        }
+
+        $names = [];
+        foreach ($raw as $index => $name) {
+            if ( ! is_string($name) || preg_match('/^[a-z0-9][a-z0-9-]*$/D', $name) !== 1 || in_array($name, $names, true)) {
+                throw new TemplateException(sprintf('%s: addons[%d] must be the name of an addon of this repository, listed once.', $file, $index));
+            }
+            $names[] = $name;
+        }
+
+        return $names;
     }
 
     /** Absolute path of a layer directory; throws when the layer does not exist. */

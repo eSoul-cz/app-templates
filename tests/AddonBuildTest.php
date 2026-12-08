@@ -128,4 +128,46 @@ final class AddonBuildTest extends AddonTestCase
         );
         self::assertSame([['name' => 'pulse'], ['name' => 'second']], $this->jsonAt($out, '.esoul/template.json', 'addons'));
     }
+
+    /** @param list<string> $addons */
+    private function carrying(array $addons): void {
+        $this->put('variants/demo.json', (string) json_encode(['name' => 'demo', 'package' => 'esoul/template-demo', 'description' => 'Demo variant.', 'layers' => [['layer' => 'base']], 'addons' => $addons]));
+    }
+
+    public function test_a_variant_that_carries_an_addon_gets_it_in_every_build_and_records_it(): void {
+        $this->fixtures();
+        $plain = new Builder(new Catalog($this->root))->build('demo', $this->root . '/plain', self::COMMIT);
+        $this->carrying(['pulse']);
+
+        $carried = new Builder(new Catalog($this->root))->build('demo', $this->root . '/carried', self::COMMIT);
+        $this->applyTo('pulse', $plain);
+
+        self::assertSame($this->snapshot($plain), $this->snapshot($carried));
+        self::assertSame([['name' => 'pulse']], $this->jsonAt($carried, '.esoul/template.json', 'addons'));
+    }
+
+    public function test_a_carried_addon_is_applied_before_the_requested_ones_and_is_not_requested_again(): void {
+        $this->fixtures();
+        $this->manifest('second', ['demo' => ['addons/second/core']]);
+        $this->put('layers/addons/second/core/insert/providers/bootstrap/providers.php', "Second::class,\n");
+        $this->carrying(['second']);
+
+        $out = $this->buildWithAddons(['pulse']);
+
+        self::assertSame([['name' => 'second'], ['name' => 'pulse']], $this->jsonAt($out, '.esoul/template.json', 'addons'));
+        $this->expectException(TemplateException::class);
+        $this->expectExceptionMessageContaining('always carries the addon "second"');
+        $this->buildWithAddons(['second'], 'again');
+    }
+
+    public function test_a_carried_addon_must_declare_the_variant(): void {
+        $this->fixtures();
+        $this->manifest('pulse', ['other' => ['addons/pulse/core']]);
+        $this->put('variants/other.json', (string) json_encode(['name' => 'other', 'package' => 'esoul/template-other', 'description' => 'x', 'layers' => [['layer' => 'base']]]));
+        $this->carrying(['pulse']);
+
+        $this->expectException(TemplateException::class);
+        $this->expectExceptionMessageContaining('Addon "pulse" does not support variant "demo"');
+        new Builder(new Catalog($this->root))->build('demo', $this->root . '/build', self::COMMIT);
+    }
 }

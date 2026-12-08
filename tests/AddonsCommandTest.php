@@ -50,6 +50,19 @@ final class AddonsCommandTest extends AddonTestCase
         );
     }
 
+    public function test_json_names_the_variants_that_always_carry_an_addon(): void {
+        $this->put('layers/addons/pulse/core/files/a.txt', 'a');
+        $this->put('variants/other.json', (string) json_encode(['name' => 'other', 'package' => 'esoul/template-other', 'description' => 'x', 'layers' => [['layer' => 'base']], 'addons' => ['pulse']]));
+        $this->manifest('pulse', ['demo' => ['addons/pulse/core'], 'other' => ['addons/pulse/core']]);
+
+        $tester = $this->runCommand(['--json' => true]);
+
+        self::assertSame(
+            [['name' => 'pulse', 'description' => 'Demo addon.', 'variants' => ['demo', 'other'], 'carriedBy' => ['other']]],
+            json_decode($tester->getDisplay(), true, 512, JSON_THROW_ON_ERROR),
+        );
+    }
+
     public function test_json_is_an_empty_list_without_addons(): void {
         $tester = $this->runCommand(['--json' => true]);
 

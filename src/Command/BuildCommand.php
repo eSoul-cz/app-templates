@@ -94,22 +94,21 @@ final class BuildCommand extends Command
         $loader = new AddonLoader($catalog);
 
         try {
-            // Load every addon, and check it supports every variant, before anything is built.
+            // Load every addon, and check it supports every variant (with the addons the variant carries itself), before anything is built.
             $addons = [];
             foreach ((array) $input->getOption('addon') as $reference) {
                 if (is_string($reference)) {
                     $addons[] = $loader->load($reference);
                 }
             }
+            $applied = [];
             foreach ($names as $name) {
-                foreach ($addons as $addon) {
-                    $addon->layersFor($name);
-                }
+                $applied[$name] = $builder->addonsFor($name, $addons);
             }
 
             foreach ($names as $name) {
                 $path = $builder->build($name, $out, $commit, $addons);
-                $io->writeln(sprintf('Built <info>%s</info> → %s%s', $name, $path, $addons === [] ? '' : ' with ' . implode(', ', array_map(static fn (Addon $addon): string => $addon->name, $addons))));
+                $io->writeln(sprintf('Built <info>%s</info> → %s%s', $name, $path, $applied[$name] === [] ? '' : ' with ' . implode(', ', array_map(static fn (Addon $addon): string => $addon->name, $applied[$name]))));
             }
         } catch (TemplateException $e) {
             $io->error($e->getMessage());

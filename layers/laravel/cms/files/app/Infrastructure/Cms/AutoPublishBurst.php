@@ -40,7 +40,8 @@ final class AutoPublishBurst
     /**
      * Records a change. When the burst's lock cannot be had (it waits longer than the lock lives, so only a stuck cache gets
      * here) nothing is written: a write without the lock could overwrite a burst another process just ended or changed.
-     * The change is not lost: the job queued for it finds the older burst or none, and publishes what the export shows.
+     * The change is not lost: the marker of a finished burst is dropped (its absence only makes a job compare the export), so
+     * the job queued for the change finds the older burst or none, and publishes what the export shows.
      */
     public static function record(int $siteId, ?int $userId): void
     {
@@ -56,6 +57,7 @@ final class AutoPublishBurst
                     : self::start($now, $now, $userId ?? $burst?->userId));
             });
         } catch (LockTimeoutException $timeout) {
+            Cache::forget(self::doneKey($siteId));
             Log::warning("The burst of changes of site {$siteId} was not recorded: its lock could not be had.", ['exception' => $timeout]);
         }
     }

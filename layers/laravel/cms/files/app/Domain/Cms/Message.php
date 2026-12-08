@@ -39,6 +39,12 @@ final readonly class Message
         return (string) json_encode(array_map(static fn (self $message): array => $message->toArray(), $messages), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
     }
 
+    /** The same copy with the same values: what a stored message read back is compared by, never the object. */
+    public static function same(?self $one, ?self $other): bool
+    {
+        return $one === null || $other === null ? $one === $other : $one->toArray() === $other->toArray();
+    }
+
     /** Where a problem is: "Block 2 (text): the field "body" is required." */
     public function at(self $where): self
     {

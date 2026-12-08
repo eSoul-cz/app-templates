@@ -231,24 +231,30 @@ final class FormsTest extends FormsTestCase
     {
         $this->submit(['locale' => 'cs'], json: true)
             ->assertOk()
-            ->assertJsonPath('message', 'Děkujeme, vaše zpráva byla odeslána.');
+            ->assertJsonPath('code', 'sent')
+            ->assertJsonPath('message', $this->textIn('cs', static fn (): string => langText('forms.outcomes.sent')));
 
         $this->submit(['locale' => 'cs', 'email' => 'not-an-email', 'name' => ''], json: true)
             ->assertStatus(422)
-            ->assertJsonPath('message', 'Zkontrolujte prosím formulář a zkuste to znovu.')
-            ->assertJsonPath('errors.email.0', 'E-mail není platný formát.')
-            ->assertJsonPath('errors.name.0', 'Jméno musí být vyplněno.');
+            ->assertJsonPath('code', 'invalid')
+            ->assertJsonPath('message', $this->textIn('cs', static fn (): string => langText('forms.outcomes.invalid')))
+            ->assertJsonPath('errors.email.0', $this->textIn('cs', static fn (): string => __('validation.email', ['attribute' => langText('forms.attributes.email')])))
+            ->assertJsonPath('errors.name.0', $this->textIn('cs', static fn (): string => __('validation.required', ['attribute' => langText('forms.attributes.name')])));
 
         $this->submit(['locale' => 'cs'], headers: ['Origin' => 'https://evil.example.net'], json: true)
             ->assertForbidden()
-            ->assertJsonPath('message', 'Tento web nemůže odesílat zprávy.');
+            ->assertJsonPath('code', 'origin_forbidden')
+            ->assertJsonPath('message', $this->textIn('cs', static fn (): string => langText('forms.outcomes.originForbidden')));
     }
 
     public function test_the_submission_records_the_language_of_the_page(): void
     {
         $this->submit(['locale' => 'cs'])->assertStatus(303);
         // A language the catalog does not list answers in the catalog's default language, and is recorded all the same.
-        $this->submit(['locale' => 'de_AT'], json: true)->assertJsonPath('message', 'Děkujeme, vaše zpráva byla odeslána.');
+        $default = (string) config('text-catalog.source_locale');
+        $this->submit(['locale' => 'de_AT'], json: true)
+            ->assertJsonPath('code', 'sent')
+            ->assertJsonPath('message', $this->textIn(explode('_', $default)[0], static fn (): string => langText('forms.outcomes.sent')));
         // A value that is not a language code is not recorded.
         $this->submit(['locale' => '<script>'])->assertStatus(303);
         $this->submit()->assertStatus(303);

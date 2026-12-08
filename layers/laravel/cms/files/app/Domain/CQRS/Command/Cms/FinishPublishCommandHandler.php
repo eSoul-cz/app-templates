@@ -75,10 +75,10 @@ final readonly class FinishPublishCommandHandler implements CommandHandlerInterf
     }
 
     /** Whether the publish already holds this result: the same note, or the result as it is recorded when it is not late. */
-    private function recorded(Publish $publish, Message $late, ?Message $base, ?string $message): bool
+    private function recorded(Publish $publish, ?Message $note, ?Message $base, ?string $message): bool
     {
         $held = $publish->note();
 
-        return $held === $late || ($held === $base && (string) $publish->message === (string) $message);
+        return Message::same($held, $note) || (Message::same($held, $base) && (string) $publish->message === (string) $message);
     }
 }

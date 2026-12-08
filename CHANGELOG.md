@@ -26,6 +26,17 @@ Migration: what an existing project must do (or "none").
 
 ## Unreleased
 
+### 2026-12-08: CMS: a repeated late publish result is announced once, and English copy fixes
+
+Affects: `laravel-cms` / `laravel/cms` (`app/Domain/Cms/Message.php`, `app/Domain/CQRS/Command/Cms/FinishPublishCommandHandler.php`, `tests/Feature/Cms/{PublishTest,FormsTest,FormsRecaptchaTest,FormsTestCase}.php`), addon part `addons/i18n/cms` (`lang/gettext/en_US/LC_MESSAGES/catalog.po`)
+
+Fixes from a review of the catalog move:
+- **Repeated results:** a late or unstable publish result that the publisher sends again is no longer written again or announced twice. Stored notes are now compared by value (`Message::same()`), not as objects. This also removes a PHPStan 2.3 report on the handler.
+- **English copy:** the model labels inside Filament's phrases are lower case ("Create page"). Two page problems say "the social image" instead of the field name `og_image`. The mail status column of form submissions is "E-mail status".
+- **Form tests:** they assert the answer's code and the offered contact address, or compare with the catalog in the page's language, instead of fixed message text.
+
+Migration: take the listed files.
+
 ### 2026-12-08: Czech plurals have their 2-4 form (lsr/text-catalog 0.5)
 
 Affects: `laravel-cms`, `laravel-filament`, `laravel-inertia`, `laravel-inertia-filament`, `laravel-lunar` with the i18n addon / addon parts `addons/i18n/core` (`merge/composer.json`: `lsr/text-catalog ^0.5`; `docs/i18n.md`; `tests/Feature/Addons/I18n/{FixtureCatalog,CatalogRenderingTest}.php`), `addons/i18n/cms` (`resources/text-catalog/admin/{publish,sharedBlocks}.neon`, `lang/gettext/{cs_CZ,en_US}/LC_MESSAGES/catalog.po`)

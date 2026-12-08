@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Cms;
 
+use App\Application\Cms\PublishFinished;
 use App\Application\Contract\Cms\PublicMediaStore;
 use App\Domain\Cms\PublishBlocked;
 use App\Domain\Cms\PublishStatus;
@@ -18,6 +19,7 @@ use App\Infrastructure\Models\User;
 use Esoul\LaravelCqrs\Facades\CommandBus;
 use Esoul\LaravelCqrs\Facades\QueryBus;
 use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
 use Tests\Support\PageFixtures;
@@ -220,6 +222,24 @@ final class PublishTest extends TestCase
         self::assertSame('admin.labels.publish.lateWith', $note?->key);
         self::assertSame(['message' => 'Deployed.'], $note->values);
         self::assertSame('sha256:abc', $publish->refresh()->content_hash);
+    }
+
+    public function test_a_repeated_late_result_is_recorded_and_announced_once(): void
+    {
+        $publish = Publish::query()->create(['site_id' => Sites::main()->id, 'status' => PublishStatus::Failed, 'started_at' => now(), 'finished_at' => now()]);
+        Event::fake([PublishFinished::class]);
+
+        // The publisher sends the result again when it got no answer, also for a build that finished unstable.
+        foreach ([false, true] as $unstable) {
+            CommandBus::dispatch(new FinishPublishCommand($publish->id, success: true, buildUrl: null, contentHash: 'sha256:abc', message: 'Deployed.', unstable: $unstable));
+            $finishedAt = $publish->refresh()->finished_at;
+            $this->travel(1)->minute();
+            CommandBus::dispatch(new FinishPublishCommand($publish->id, success: true, buildUrl: null, contentHash: 'sha256:abc', message: 'Deployed.', unstable: $unstable));
+
+            self::assertEquals($finishedAt, $publish->refresh()->finished_at);
+        }
+
+        Event::assertDispatchedTimes(PublishFinished::class, 2);
     }
 
     /** The site of the sample content with the secrets and the Jenkins job a publish needs. */

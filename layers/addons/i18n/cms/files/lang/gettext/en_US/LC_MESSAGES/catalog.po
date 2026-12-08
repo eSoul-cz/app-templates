@@ -136,7 +136,7 @@ msgstr "Language"
 #: resources/text-catalog/admin/formSubmissions.neon
 msgctxt "admin.formSubmissions.field.mailStatus"
 msgid "Stav e-mailu"
-msgstr "E-mail"
+msgstr "E-mail status"
 
 #: resources/text-catalog/admin/formSubmissions.neon
 msgctxt "admin.formSubmissions.field.message"
@@ -171,7 +171,7 @@ msgstr "Form Submissions"
 #: resources/text-catalog/admin/formSubmissions.neon
 msgctxt "admin.formSubmissions.labelInAction"
 msgid "odeslaný formulář"
-msgstr "Form Submission"
+msgstr "form submission"
 
 #: resources/text-catalog/admin/formSubmissions.neon
 msgctxt "admin.formSubmissions.modelLabel"
@@ -486,7 +486,7 @@ msgstr "Pages"
 #: resources/text-catalog/admin/pages.neon
 msgctxt "admin.pages.labelInAction"
 msgid "stránku"
-msgstr "Page"
+msgstr "page"
 
 #: resources/text-catalog/admin/pages.neon
 msgctxt "admin.pages.modelLabel"
@@ -1300,7 +1300,7 @@ msgstr "The revision cannot be restored"
 #: resources/text-catalog/admin/sharedBlocks.neon
 msgctxt "admin.sharedBlocks.labelInAction"
 msgid "sdílený blok"
-msgstr "Shared Block"
+msgstr "shared block"
 
 #: resources/text-catalog/admin/sharedBlocks.neon
 msgctxt "admin.sharedBlocks.modelLabel"
@@ -1435,7 +1435,7 @@ msgstr "Open Graph image used when sharing the site (1200 x 630 px recommended).
 #: resources/text-catalog/admin/siteSettings.neon
 msgctxt "admin.siteSettings.labelInAction"
 msgid "nastavení webu"
-msgstr "Site Settings"
+msgstr "site settings"
 
 #: resources/text-catalog/admin/siteSettings.neon
 msgctxt "admin.siteSettings.modelLabel"
@@ -1540,7 +1540,7 @@ msgstr "The canonical origin, e.g. https://example.com: links, and the form endp
 #: resources/text-catalog/admin/sites.neon
 msgctxt "admin.sites.labelInAction"
 msgid "web"
-msgstr "Site"
+msgstr "site"
 
 #: resources/text-catalog/admin/sites.neon
 msgctxt "admin.sites.modelLabel"
@@ -1995,12 +1995,12 @@ msgstr "The description must be at most %{max} characters."
 #: resources/text-catalog/problems.neon
 msgctxt "problems.page.ogImageMustBeText"
 msgid "Sociální obrázek musí být text."
-msgstr "The og_image must be text."
+msgstr "The social image must be text."
 
 #: resources/text-catalog/problems.neon
 msgctxt "problems.page.ogImageTooLong"
 msgid "Cesta sociálního obrázku může mít nejvýše %{max} znaků."
-msgstr "The og_image must be at most %{max} characters."
+msgstr "The path of the social image must be at most %{max} characters."
 
 #: resources/text-catalog/problems.neon
 msgctxt "problems.page.sharedBlockMissing"

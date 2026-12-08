@@ -78,7 +78,7 @@ hr {
     background: color-mix(in oklab, var(--accent) 30%, transparent);
 }
 
-/* A modal dialog locks the scroll of the page behind it. */
-html:has(dialog:modal) {
+/* A modal dialog locks the scroll of the page behind it: scrollLock.ts sets the attribute (a `html:has(dialog:modal)` is re-evaluated after every DOM change). */
+html[data-scroll-lock] {
     overflow: hidden;
 }

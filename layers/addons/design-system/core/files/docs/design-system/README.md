@@ -65,6 +65,8 @@ The polyfill loader's date test (`polyfills.test.ts`) and the lint tests (`lint/
 **Polyfills.** `polyfills.ts` feature-detects popover, invoker commands, anchor positioning and `<dialog closedby>` and loads a polyfill only where the browser lacks the feature; each entry carries `removeAfter`, the date it goes away.
 Call `loadPolyfills()` once, early, in the application's entry. No page or component imports a polyfill package itself.
 
+**Scroll lock.** A modal `<dialog>` locks the scroll of the page through `html[data-scroll-lock]` (`base.css`), which script sets: `AppDialog` does it itself (`scrollLock.ts`, next to `polyfills.ts`). A native `<dialog>` that is not an `AppDialog` calls `watchScrollLock()` once, early, next to `loadPolyfills()`. State of the root is an attribute that script sets, never a `:has()` anchored at `html`, `body` or `:root`: the browser re-evaluates such a selector after every change of the DOM, and the stylelint preset refuses it.
+
 ## Changing a component
 
 - **Edit freely.** A component is the project's file. Change it where the design needs it; keep to the rules of the guideline (tokens only, `data-*` variants, the keyboard pattern of a widget) and run its stories and `pnpm run test:a11y` for a widget.

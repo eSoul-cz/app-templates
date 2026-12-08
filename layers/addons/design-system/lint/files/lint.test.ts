@@ -119,6 +119,28 @@ describe('stylelint preset of the design system', () => {
         expect(await lint('a { color: var(--made-up); }')).toContain('no-unknown-custom-properties');
     });
 
+    it('rejects a :has() anchored at the root, and accepts one anchored at a component', async () => {
+        for (const selector of [
+            'html:has(dialog:modal)',
+            'body:has([data-menu]:not([hidden])) .banner',
+            ':root:has(dialog[open])',
+            'html[data-theme="dark"]:has(.a)',
+            '.page > body:has(.a), .b',
+            ':global(body:has(.a)) .banner',
+        ]) {
+            expect(await lint(`${selector} { color: var(--text); }`), selector).toContain('selector-disallowed-list');
+        }
+        for (const selector of [
+            '.card:has(:focus-visible) .arrow',
+            'html[data-scroll-lock]',
+            '.body:has(.a)',
+            'main:has(h1)',
+            '.app-field:has(:disabled) .label',
+        ]) {
+            expect(await lint(`${selector} { color: var(--text); }`), selector).toEqual([]);
+        }
+    });
+
     it('accepts tokens and colours computed from tokens', async () => {
         expect(await lint('a { color: var(--text); background: color-mix(in oklab, var(--accent) 80%, var(--surface)); padding: 0.5rem; }')).toEqual(
             [],

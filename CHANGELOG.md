@@ -26,6 +26,14 @@ Migration: what an existing project must do (or "none").
 
 ## Unreleased
 
+### 2026-12-08: The scroll lock of a modal dialog is an attribute, and the stylelint preset refuses a `:has()` anchored at the root
+
+Affects: addon `design-system` (variants `laravel-inertia`, `laravel-inertia-filament`, `laravel-lunar`, `lsr-inertia`, `astro-static`, `astro-cms-frontend`) / layers `addons/design-system/css` (`design-system/base.css`), `addons/design-system/polyfills` (new `scrollLock.ts`), `addons/design-system/ui-vue` (`AppDialog/AppDialog.vue`, `AppDialog/AppDialog.a11y.spec.ts`), `addons/design-system/lint` (`lint/stylelint-preset.mjs`, `lint/lint.test.ts`), `addons/design-system/core` (`docs/design-system/README.md`)
+
+`base.css` locked the scroll behind a modal dialog with `html:has(dialog:modal) { overflow: hidden; }`. The browser re-evaluates a `:has()` anchored at the root after every change of the DOM; in a measured Astro site two such selectors (this one and a `body:has(...)` of a banner) were over 90 % of the selector matching time and about 20 ms of the 130 ms Recalculate Style and Layout of a page. The rule is now `html[data-scroll-lock] { overflow: hidden; }`, and the attribute comes from script: `AppDialog` sets and clears it (new `scrollLock.ts` next to `polyfills.ts`: `syncScrollLock()` and `watchScrollLock()`). The stylelint preset gets `selector-disallowed-list` with a pattern that refuses a `:has()` on a compound selector of `html`, `body` or `:root` (also inside `:is()`, `:where()` and Astro's `:global()`), with its test in `lint.test.ts`.
+
+Migration: replace the rule in `design-system/base.css` with the template's (`html[data-scroll-lock]`), copy `scrollLock.ts` next to `polyfills.ts`, and in `AppDialog.vue` add `import { syncScrollLock } from '../../scrollLock';`, `syncScrollLock();` after `observer.observe(...)` in `onMounted` and as the last statement of the observer callback, and `onUnmounted(syncScrollLock);` (also import `onUnmounted` from `vue`; copy the assertions of `AppDialog.a11y.spec.ts` if the project has the spec). A native `<dialog>` of the project that is not an `AppDialog` calls `watchScrollLock()` once, early, next to `loadPolyfills()`; without it that dialog no longer locks the scroll. Copy the `selector-disallowed-list` rule and its `ROOT_HAS` pattern into `stylelint-preset.mjs` and the test into `lint.test.ts`, then run stylelint: every `:has()` the preset now reports at the root (`body:has(.menu-open) .banner`, `:root:has(...)`) becomes an attribute of the root that the script sets (`html[data-menu-open] .banner`).
+
 ### 2026-12-08: The reset clears the button and the classed list
 
 Affects: addon `design-system` (variants `laravel-inertia`, `laravel-inertia-filament`, `laravel-lunar`, `lsr-inertia`, `astro-static`, `astro-cms-frontend`) / layers `addons/design-system/css` (`design-system/reset.css`), `addons/design-system/core` (`docs/design-system/README.md`)

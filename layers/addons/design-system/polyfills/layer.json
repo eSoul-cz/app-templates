@@ -1,5 +1,5 @@
 {
-    "description": "The polyfill loader (polyfills.ts, each entry with the date it is deleted after) and its date test.",
+    "description": "The polyfill loader (polyfills.ts, each entry with the date it is deleted after) and its date test, and the scroll lock of a modal dialog (scrollLock.ts, the attribute html[data-scroll-lock]).",
     "into": {
         "laravel-inertia": "resources/js/design-system",
         "laravel-inertia-filament": "resources/js/design-system",

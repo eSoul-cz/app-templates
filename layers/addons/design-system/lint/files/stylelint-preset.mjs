@@ -5,6 +5,9 @@ const COLOUR_PROPERTIES = ['/color$/', 'fill', 'stroke'];
 // A colour function with no token in it, in any property (a shorthand such as `border` included).
 const COLOUR_LITERAL = '/^(?!.*var\\(--).*\\b(rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\\(/i';
 
+// A compound selector of html, body or :root (alone, in :is()/:where()/:global()) that carries a :has().
+const ROOT_HAS = '/(^|[\\s>+~(,])(html|body|:root)(?![\\w-])[^\\s>+~,]*:has\\(/';
+
 /**
  * The stylelint preset of the design system: strict values, no hex, no `!important`, no ids, no unknown custom properties, described disables.
  * The project's config names the files that declare custom properties in `referenceFiles` (the project's tokens.css).
@@ -33,6 +36,14 @@ export default {
         'declaration-property-unit-disallowed-list': [{ '/.*/': ['px'] }, { message: 'Sizes are in rem, not px.' }],
         'declaration-no-important': true,
         'selector-max-id': 0,
+        // State of the root is an attribute that script sets: the browser re-evaluates a `:has()` anchored at html, body or :root after every change of the DOM.
+        'selector-disallowed-list': [
+            [ROOT_HAS],
+            {
+                message:
+                    'A :has() anchored at html, body or :root is re-evaluated after every DOM change: set an attribute on the root by script and select on it.',
+            },
+        ],
         // Which custom properties exist comes from the project's `referenceFiles`.
         'no-unknown-custom-properties': true,
     },

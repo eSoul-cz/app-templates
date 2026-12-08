@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref, useId, watch } from 'vue';
+import { onBeforeUnmount, onMounted, onUnmounted, ref, useId, watch } from 'vue';
+import { syncScrollLock } from '../../scrollLock';
 import AppButton from '../AppButton/AppButton.vue';
 import './AppDialog.css';
 
@@ -71,11 +72,15 @@ onMounted(() => {
     // The dialog can be opened from outside (an invoker command): the model follows the `open` attribute.
     observer = new MutationObserver(() => {
         if (dialog.value) open.value = dialog.value.open;
+        syncScrollLock();
     });
     if (dialog.value) observer.observe(dialog.value, { attributes: true, attributeFilter: ['open'] });
+    syncScrollLock();
 });
 
 onBeforeUnmount(() => observer?.disconnect());
+// The dialog is out of the document now: the lock goes if it was the last modal one.
+onUnmounted(syncScrollLock);
 
 defineExpose({
     show: () => (open.value = true),

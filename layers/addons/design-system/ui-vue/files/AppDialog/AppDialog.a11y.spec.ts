@@ -31,6 +31,8 @@ test.describe('AppDialog', () => {
         // It is modal and named; the focus moved into it.
         await expect(dialog).toBeVisible();
         await expect(dialog).toHaveAttribute('aria-labelledby', /.+/);
+        // The page behind it does not scroll: the attribute that base.css keys the lock on.
+        await expect(page.locator('html')).toHaveAttribute('data-scroll-lock', '');
         await expect.poll(() => dialog.evaluate((element) => element.contains(document.activeElement))).toBe(true);
 
         // Tab and Shift+Tab never leave the dialog: the last control wraps to the first and the first to the last.
@@ -42,6 +44,7 @@ test.describe('AppDialog', () => {
 
         await page.keyboard.press('Escape');
         await expect(dialog).toBeHidden();
+        await expect(page.locator('html')).not.toHaveAttribute('data-scroll-lock');
         await expect(opener).toBeFocused();
     });
 

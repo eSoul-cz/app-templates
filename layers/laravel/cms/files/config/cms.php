@@ -50,9 +50,9 @@ return [
     })(),
 
     /*
-     * Addresses (IP or CIDR, comma separated) that may call /cms-api: the build agent fetches the export and
-     * Jenkins reports the publish result. The build uses the public URL, so a changed agent address breaks
-     * publishing until it is added here. Empty = no restriction.
+     * Addresses (IP or CIDR, comma separated) that may call /cms-api: a build that fetches the export and reports the publish
+     * result over HTTP. Not a control over FastCGI, where the client (the publisher's gateway) sets the address: leave it
+     * empty there, the tokens are the control (ADR-0010 Decision 3). Empty = no restriction.
      */
     'api_allowed_ips' => array_values(array_filter(array_map(trim(...), explode(',', (string) env('CMS_API_ALLOWED_IPS', ''))))),
 
@@ -64,15 +64,33 @@ return [
     'public_media_root' => env('CMS_PUBLIC_MEDIA_ROOT') ?: storage_path('app/cms-public'),
 
     /*
-     * The Publish button starts the Jenkins job of the site (CMS_SITE_<KEY>_JENKINS_JOB_URL) that builds and deploys it.
+     * What the Publish button starts (ADR-0010 Decision 4, App\Domain\Cms\BuildTriggerKind): `publisher` (default) asks the
+     * site's publisher, which builds and installs the site in seconds and takes a publish while another one runs; `jenkins`
+     * starts the Jenkins job of the site (CMS_SITE_<KEY>_JENKINS_JOB_URL), one publish of a site at a time.
+     */
+    'build_trigger' => env('CMS_BUILD_TRIGGER', 'publisher'),
+
+    /*
+     * The publisher of a site on the project network, `{site}` replaced by the site key; its bearer token is
+     * CMS_SITE_<KEY>_PUBLISHER_TOKEN.
+     */
+    'publisher' => [
+        'url' => env('CMS_PUBLISHER_URL', 'http://publisher-{site}:8787'),
+    ],
+
+    /*
+     * With CMS_BUILD_TRIGGER=jenkins: the Jenkins user and API token that start the sites' jobs.
      */
     'jenkins' => [
         'user' => env('CMS_JENKINS_USER'),
         'api_token' => env('CMS_JENKINS_API_TOKEN'),
-        // A publish without a result for longer than this many minutes is marked failed, so it cannot block
-        // the next publish forever (the callback is best effort).
-        'timeout_minutes' => env('CMS_PUBLISH_TIMEOUT', 30),
     ],
+
+    /*
+     * A publish without a result for longer than this many minutes is marked failed, so it cannot block the next publish
+     * forever (the callback is best effort). The publisher kills a build after 10 minutes.
+     */
+    'publish_timeout_minutes' => env('CMS_PUBLISH_TIMEOUT', 10),
 
     /*
      * POST /forms/contact: the contact form of the static site (docs/forms.md). Pipeline: honeypot, rate limit,

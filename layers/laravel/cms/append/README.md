@@ -2,7 +2,7 @@
 ## Headless CMS
 
 This application is the backend of one or more static Astro sites: editors maintain pages and site settings in the admin (`/admin`), the Publish page
-starts the Jenkins job of a site, and each site's build reads its content from `GET /cms-api/v1/export`. The contract (versioned, guarded by
+asks the publisher of a site to build it, and each site's build reads its content from `GET /cms-api/v1/export`. The contract (versioned, guarded by
 `tests/Fixtures/content-export.golden.json`) is `docs/contract.md` of the `astro-cms` monorepo; the form endpoint is `docs/forms.md`.
 
 | Path | What |
@@ -36,6 +36,13 @@ starts the Jenkins job of a site, and each site's build reads its content from `
   key in upper case with `-` replaced by `_`. The token of a request chooses the site: the export of a site answers only its export token, and the
   callback of a publish only its site's callback token. A site without its tokens cannot be exported (404) or published; the Publish page names the
   missing variables.
+- **Publishing (ADR-0010 Decision 4):** `CMS_BUILD_TRIGGER=publisher` (default) asks the site's publisher on the project network
+  (`CMS_PUBLISHER_URL`, default `http://publisher-{site}:8787`, bearer `CMS_SITE_<KEY>_PUBLISHER_TOKEN`; `PublisherClient`): it builds and installs the
+  site in a few seconds, and a publish may start while another one runs (the publisher coalesces them into its next build,
+  `CoalescingBuildTrigger`). `CMS_BUILD_TRIGGER=jenkins` starts the site's Jenkins job instead (`CMS_SITE_<KEY>_JENKINS_JOB_URL`, `CMS_JENKINS_USER`,
+  `CMS_JENKINS_API_TOKEN`; `JenkinsClient`), one publish of a site at a time. Either build reports to the callback; the history shows the
+  publisher's release (`publishes.release`) or the Jenkins build (`build_url`), and **Refresh status** asks the build service when a callback is
+  missing (`build_ref`). A publish without a result after `CMS_PUBLISH_TIMEOUT` minutes (default 10) is marked failed.
 - **Contract v2:** the export of a site holds `site`, its `locales` with their settings, and its published pages of every language. A language
   without a translation of a published default-language page gets a fallback entry with the default page's content (`fallback: {contentLocale,
   originalPath}`), unless the page is not offered in other languages.

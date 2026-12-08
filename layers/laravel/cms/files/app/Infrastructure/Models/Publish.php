@@ -18,15 +18,16 @@ use Illuminate\Support\Carbon;
  * @property int|null $user_id
  * @property PublishStatus $status
  * @property string|null $content_hash
- * @property string|null $jenkins_queue_url
- * @property string|null $jenkins_build_url
+ * @property string|null $build_ref the publisher's address of the publish, or the Jenkins queue item
+ * @property string|null $build_url the Jenkins build; null with the publisher
+ * @property string|null $release the release the publisher installed (`r<UTC timestamp>-<short sha>`)
  * @property string|null $message
  * @property Carbon|null $started_at
  * @property Carbon|null $finished_at
  * @property-read User|null $user
  * @property-read Site $site
  */
-#[Fillable(['site_id', 'user_id', 'status', 'content_hash', 'jenkins_queue_url', 'jenkins_build_url', 'message', 'started_at', 'finished_at'])]
+#[Fillable(['site_id', 'user_id', 'status', 'content_hash', 'build_ref', 'build_url', 'release', 'message', 'started_at', 'finished_at'])]
 class Publish extends Model
 {
     /** @return BelongsTo<User, $this> */

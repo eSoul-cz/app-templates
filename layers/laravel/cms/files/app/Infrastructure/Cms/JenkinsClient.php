@@ -12,8 +12,9 @@ use Illuminate\Support\Facades\Http;
 use RuntimeException;
 
 /**
- * Starts and watches the Jenkins job that builds and deploys a site: `CMS_SITE_<KEY>_JENKINS_JOB_URL`, with the user and
- * API token of `cms.jenkins`, which need no CSRF crumb.
+ * `CMS_BUILD_TRIGGER=jenkins`, the opt-in of ADR-0010 Decision 4: starts and watches the Jenkins job that builds and deploys a
+ * site (`CMS_SITE_<KEY>_JENKINS_JOB_URL`, the content lane of `astroPipeline`), with the user and API token of
+ * `cms.jenkins`, which need no CSRF crumb. A publish waits while another one of the site is in progress.
  *
  * Jenkins answers are validated: an unexpected shape (login page of a proxy, `null`, a list) is a protocol error,
  * not "queued" or "failed". Credentials go only to the origin of the site's job.
@@ -38,15 +39,16 @@ final readonly class JenkinsClient implements BuildTrigger
     }
 
     /**
-     * @param  array<string, string>  $parameters
+     * Starts the job with the parameter `CMS_PUBLISH_ID`.
+     *
      * @return string URL of the Jenkins queue item
      */
-    public function triggerBuild(string $siteKey, array $parameters): string
+    public function triggerBuild(string $siteKey, int $publishId): string
     {
         $jobUrl = $this->jobUrl($siteKey);
         $response = $this->request()
             ->asForm()
-            ->post(rtrim($jobUrl, '/') . '/buildWithParameters', $parameters);
+            ->post(rtrim($jobUrl, '/') . '/buildWithParameters', ['CMS_PUBLISH_ID' => (string) $publishId]);
 
         if ( ! $response->successful()) {
             throw new RuntimeException("Jenkins responded with HTTP {$response->status()}.");
@@ -64,16 +66,16 @@ final readonly class JenkinsClient implements BuildTrigger
     /**
      * Poll fallback for when the callback of the build did not arrive: queue item first, then the build.
      *
-     * @return array{state: 'queued'|'running'|'success'|'failed', build_url: string|null}
+     * @return array{state: 'queued'|'running'|'success'|'failed', build_url: string|null, release: null, message: null}
      *
      * @throws RuntimeException Jenkins answered differently from what its API describes
      */
-    public function buildStatus(string $siteKey, string $queueUrl, ?string $buildUrl): array
+    public function buildStatus(string $siteKey, string $buildRef, ?string $buildUrl): array
     {
         $jobUrl = $this->jobUrl($siteKey);
 
         if ($buildUrl === null) {
-            $queue = $this->fetch($jobUrl, $queueUrl, 'queue item');
+            $queue = $this->fetch($jobUrl, $buildRef, 'queue item');
             $cancelled = array_key_exists('cancelled', $queue) ? $queue['cancelled'] : false;
 
             if ( ! is_bool($cancelled)) {
@@ -81,13 +83,13 @@ final readonly class JenkinsClient implements BuildTrigger
             }
 
             if ($cancelled) {
-                return ['state' => 'failed', 'build_url' => null];
+                return ['state' => 'failed', 'build_url' => null, 'release' => null, 'message' => null];
             }
 
             $executable = $queue['executable'] ?? null;
 
             if ($executable === null) {
-                return ['state' => 'queued', 'build_url' => null];
+                return ['state' => 'queued', 'build_url' => null, 'release' => null, 'message' => null];
             }
 
             $buildUrl = is_array($executable) ? ($executable['url'] ?? null) : null;
@@ -107,12 +109,14 @@ final readonly class JenkinsClient implements BuildTrigger
 
         // `building: false` without a result: Jenkins is finishing the build.
         if ($building || $result === null) {
-            return ['state' => 'running', 'build_url' => $buildUrl];
+            return ['state' => 'running', 'build_url' => $buildUrl, 'release' => null, 'message' => null];
         }
 
         return [
             'state' => in_array($result, self::DEPLOYED_RESULTS, true) ? 'success' : 'failed',
             'build_url' => $buildUrl,
+            'release' => null,
+            'message' => null,
         ];
     }
 

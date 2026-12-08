@@ -2,6 +2,26 @@
  * Layout primitives: the classes app-stack, app-cluster, app-grid, app-sidebar and app-center, used directly in markup.
  * Their variations are data attributes; a gap is a step of the space scale: data-gap="3xs" ... "3xl".
  */
+/*
+ * Each primitive sets its own defaults on itself, before the data-* rules below: a custom property is inherited, so without it a
+ * primitive nested in one that has data-gap would take the outer gap instead of its own.
+ */
+.app-stack {
+    --_gap: var(--space-m);
+}
+
+.app-cluster {
+    --_gap: var(--space-s);
+}
+
+.app-grid {
+    --_gap: var(--space-m);
+}
+
+.app-sidebar {
+    --_gap: var(--space-m);
+}
+
 [data-gap='3xs'] {
     --_gap: var(--space-3xs);
 }
@@ -45,7 +65,7 @@
 .app-stack {
     display: flex;
     flex-direction: column;
-    gap: var(--_gap, var(--space-m));
+    gap: var(--_gap);
 }
 
 .app-stack[data-align='start'] {
@@ -68,7 +88,7 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: var(--_gap, var(--space-s));
+    gap: var(--_gap);
 }
 
 .app-cluster[data-align='start'] {
@@ -100,7 +120,7 @@
 
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(var(--_min), 100%), 1fr));
-    gap: var(--_gap, var(--space-m));
+    gap: var(--_gap);
 }
 
 .app-grid[data-min='s'] {
@@ -127,7 +147,9 @@
  * and the middle one of three is the one with a space on both sides.
  */
 .app-grid[data-columns] {
-    grid-template-columns: repeat(var(--_columns, 1), minmax(0, 1fr));
+    --_columns: 1;
+
+    grid-template-columns: repeat(var(--_columns), minmax(0, 1fr));
 }
 
 .app-grid[data-columns^='1'] {
@@ -235,7 +257,7 @@
 .app-sidebar {
     display: flex;
     flex-wrap: wrap;
-    gap: var(--_gap, var(--space-m));
+    gap: var(--_gap);
 }
 
 .app-sidebar[data-align='start'] {

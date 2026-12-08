@@ -10,6 +10,13 @@ export default {
 
 export const Stack = { args: { html: `<div class="app-stack" data-gap="m"><h2>A stack</h2>${items(3)}</div>` } };
 
+// A stack without data-gap keeps the default gap inside a stack that has one: the options of a primitive do not reach the ones nested in it.
+export const NestedStacks = {
+    args: {
+        html: '<div class="app-stack" data-gap="xl"><h2>An extra large gap between these</h2><div class="app-stack"><p>A nested stack</p><p>with the default gap</p></div><div class="app-cluster"><p>and a nested cluster</p><p>with the default gap</p></div></div>',
+    },
+};
+
 export const Cluster = { args: { html: `<div class="app-cluster" data-gap="s" data-justify="between">${items(5)}</div>` } };
 
 export const Grid = { args: { html: `<div class="app-grid" data-gap="l" data-min="m">${items(6)}</div>` } };

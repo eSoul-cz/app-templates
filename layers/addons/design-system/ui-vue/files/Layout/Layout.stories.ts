@@ -17,6 +17,18 @@ export const Stack: Story = {
     render: () => ({ setup: () => () => h('div', { class: 'app-stack', 'data-gap': 'm' }, [h('h2', 'A stack'), ...items(3)]) }),
 };
 
+// A stack without data-gap keeps the default gap inside a stack that has one: the options of a primitive do not reach the ones nested in it.
+export const NestedStacks: Story = {
+    render: () => ({
+        setup: () => () =>
+            h('div', { class: 'app-stack', 'data-gap': 'xl' }, [
+                h('h2', 'An extra large gap between these'),
+                h('div', { class: 'app-stack' }, [h('p', 'A nested stack'), h('p', 'with the default gap')]),
+                h('div', { class: 'app-cluster' }, [h('p', 'and a nested cluster'), h('p', 'with the default gap')]),
+            ]),
+    }),
+};
+
 export const Cluster: Story = {
     render: () => ({
         setup: () => () => h('div', { class: 'app-cluster', 'data-gap': 's', 'data-justify': 'between' }, items(5)),

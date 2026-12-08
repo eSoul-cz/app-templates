@@ -26,7 +26,13 @@ describe('eslint rules of the design system in .astro files', () => {
     it('lets a component of the design system set custom properties in a style attribute, and nothing else', async () => {
         const inside = 'src/components/ui/AppMarquee/AppMarquee.astro';
         const markup = (attribute: string) => `---\n---\n<p ${attribute}>x</p>\n`;
-        for (const attribute of ['style="--marquee-duration: 225s"', 'style="--x: 1; --y: 2"', "style={{ '--marquee-duration': duration }}"]) {
+        for (const attribute of [
+            'style="--marquee-duration: 225s"',
+            'style="--x: 1; --y: 2"',
+            "style={{ '--marquee-duration': duration }}",
+            'style={`--marquee-duration: ${n}s`}',
+            'style={`--a: ${x}; --b: 1`}',
+        ]) {
             expect(await rules(inside, markup(attribute))).toEqual([]);
             expect(await rules('src/pages/index.astro', markup(attribute))).toEqual(['design-system/no-inline-style']);
         }
@@ -35,6 +41,11 @@ describe('eslint rules of the design system in .astro files', () => {
             'style="--x: 1; color: red"',
             "style={{ color: 'red' }}",
             "style={{ '--x': 1, color: 'red' }}",
+            'style={`color: ${x}`}',
+            'style={`--a: 1; color: ${x}`}',
+            'style={`${name}: 1`}',
+            'style={`--${name}: 1`}',
+            'style={`--a: 1;${rest}`}',
             'style={styles}',
         ]) {
             expect(await rules(inside, markup(attribute))).toEqual(['design-system/no-inline-style']);

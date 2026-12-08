@@ -26,6 +26,14 @@ Migration: what an existing project must do (or "none").
 
 ## Unreleased
 
+### 2026-12-08: The style attribute accepts a template literal of custom properties, and `.text-nowrap` joins the utilities
+
+Affects: addon `design-system` (variants `laravel-inertia`, `laravel-inertia-filament`, `laravel-lunar`, `lsr-inertia`, `astro-static`, `astro-cms-frontend`) / layers `addons/design-system/lint` (`design-system/lint/eslint-plugin.mjs`), `addons/design-system/css` (`design-system/utilities.css`), `addons/design-system/astro` (`components/ui/lint/lint-astro.test.ts`), `addons/design-system/core` (`docs/design-system/README.md`)
+
+Inside the design system, `design-system/no-inline-style` with `allowCustomProperties` also accepts an Astro template literal whose static parts name every declaration as a custom property: ``style={`--marquee-duration: ${n}s`}`` and ``style={`--a: ${x}; --b: 1`}`` pass; ``style={`color: ${x}`}`` and a name made by an expression (``style={`--${name}: 1`}``) are errors. The closed list of utilities in `utilities.css` gets `.text-nowrap { white-space: nowrap; }`, for a word with a hyphen that must not break; components use it, pages still do not.
+
+Migration: copy `eslint-plugin.mjs` of the template's `design-system/lint/` into the project's, and add the rule `.text-nowrap { white-space: nowrap; }` to `design-system/utilities.css` (after `.text-balance`); a project that did not take the entry "A component of the design system may set custom properties in a style attribute" takes that one first.
+
 ### 2026-12-08: A component of the design system may set custom properties in a style attribute
 
 Affects: addon `design-system` (variants `laravel-inertia`, `laravel-inertia-filament`, `laravel-lunar`, `lsr-inertia`, `astro-static`, `astro-cms-frontend`) / layer `addons/design-system/lint` (`design-system/lint/eslint-plugin.mjs`, `eslint-config.mjs`, `lint.test.ts`; Astro: `components/ui/lint/lint-astro.test.ts` of `addons/design-system/astro`; `docs/design-system/README.md` of `addons/design-system/core`)

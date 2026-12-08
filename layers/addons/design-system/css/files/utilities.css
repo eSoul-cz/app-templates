@@ -17,3 +17,8 @@
 .text-balance {
     text-wrap: balance;
 }
+
+/* A word that must not break at a hyphen (a name, a code, a unit). */
+.text-nowrap {
+    white-space: nowrap;
+}

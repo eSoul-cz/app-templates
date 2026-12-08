@@ -84,12 +84,28 @@ const declaresCustomPropertiesOnly = (text) => {
 };
 
 /**
- * Whether the value of an Astro `style` attribute declares custom properties only: a string, or an object whose keys are all `'--name'` strings.
+ * Whether a template literal declares custom properties only: its static parts name every declaration (`--a: ${x}; --b: 1`), and an expression
+ * stands in a value, never in a name or across a `;`. The static parts are read as one text where each expression is a placeholder without `;` or `:`.
+ * @param {any} literal
+ */
+const templateDeclaresCustomPropertiesOnly = (literal) => {
+    const text = literal.quasis.map((/** @type {any} */ quasi) => quasi.value.cooked ?? '').join('\u0000');
+    const declarations = text
+        .split(';')
+        .map((declaration) => declaration.trim())
+        .filter(Boolean);
+    // The name is static and before the first colon; an expression (the placeholder) belongs to the value only.
+    return declarations.length > 0 && declarations.every((declaration) => /^--[\w-]+\s*:/.test(declaration));
+};
+
+/**
+ * Whether the value of an Astro `style` attribute declares custom properties only: a string, a template literal, or an object whose keys are all `'--name'` strings.
  * @param {any} value the JSX attribute value
  */
 const jsxDeclaresCustomPropertiesOnly = (value) => {
     if (value?.type === 'Literal' && typeof value.value === 'string') return declaresCustomPropertiesOnly(value.value);
     const object = value?.type === 'JSXExpressionContainer' ? value.expression : null;
+    if (object?.type === 'TemplateLiteral') return templateDeclaresCustomPropertiesOnly(object);
     return (
         object?.type === 'ObjectExpression' &&
         object.properties.length > 0 &&

@@ -15,16 +15,19 @@
 #   CMS_ADMIN_PATH_MODE  false (default)                       true     (Livewire update/upload routes under /admin)
 #   CMS_FORMS_ALLOWED_ORIGINS  https://example.com             https://example.com
 #   CMS_API_URL       https://admin.example.com/cms-api/v1     https://example.com/cms-api/v1
-#                     (frontend build, Jenkinsfile `releaseEnv.CMS_API_URL`)
+#                     (Jenkins fallback only: frontend build, Jenkinsfile `releaseEnv.CMS_API_URL`; the publisher reads the
+#                     export over FastCGI on the project network)
 #   SITE_URL          https://example.com                      https://example.com
 #   TRUSTED_PROXIES   the TLS proxy in front of nginx (both modes), never `*`
-#   CORS              not needed: the static build fetches the export server-side (Node, in Jenkins) and visitors' browsers
+#   CORS              not needed: the static build fetches the export server-side (Node, in the publisher) and visitors' browsers
 #                     post forms as plain navigations. The JSON variant of the form endpoint sets its own CORS header.
-#   CMS_API_ALLOWED_IPS  both modes: the address of the Jenkins build agent. /cms-api is reachable from the internet (Jenkins
-#                     uses the public URL), so the allowlist is the only gate besides the bearer tokens.
+#   CMS_API_ALLOWED_IPS  both modes: empty. /cms-api is refused below: the publisher reaches it over FastCGI on the project
+#                     network, and the tokens of the sites are the control. Only a site on the Jenkins fallback (README,
+#                     "Jenkins fallback") routes /cms-api to php-fpm, with the address of the build agent in the allowlist.
 #
-# The build checks every media file with HEAD against the ORIGIN OF CMS_API_URL, so the backend host serves /_cms/ too (same
-# alias). The site serves /_cms/ on its own domain as well, because the HTML refers to it with a relative URL.
+# The publisher checks every media file with HEAD against its own gateway, which serves the backend's public media. A build on the
+# Jenkins fallback checks them against the ORIGIN OF CMS_API_URL, so the backend host serves /_cms/ too (same alias). The site serves
+# /_cms/ on its own domain as well, because the HTML refers to it with a relative URL.
 #
 # TLS ends on a proxy in front: HTTP with X-Forwarded-* arrives here. php-fpm runs in the container of the backend's Komodo stack
 # without a published port; the upstream name is the service name in the compose file. Everything is served from the run
@@ -32,16 +35,16 @@
 #
 # The backend gets only this:
 #   /admin            Filament admin
-#   /cms-api          content export for the site build + the callback of Jenkins (IP allowlist in the backend)
 #   /forms            form endpoint (POST /forms/contact), called by the browsers of the visitors
 #   /livewire-<hash>  Livewire (script, update and upload endpoints; the prefix is derived from APP_KEY)
 #   /up               health check
+# Refused (404): /cms-api and /index.php/cms-api, the export and the callbacks, which answer only the publishers.
 # Served from the backend's directories, not by php (aliases below):
 #   /_cms/            content-addressed public media (written by the export, pruned by cms:prune-public-media)
 #   /cms-media/       uploads of the admin (previews in Filament)
 #   /build, /css|js|fonts/filament   assets of the admin panel (public/ of the backend, copied from the image after each deploy)
-# Everything else is the static site: the Komodo deploy hook of the frontend stack copies the image into releases/<id> and
-# switches the link `web/current`; nginx resolves it on every request.
+# Everything else is the static site: the publisher installs each build into releases/<id> of the frontend stack and switches
+# the link `site/current`; nginx resolves it on every request.
 #
 # Security headers: docker/nginx-security-headers.conf as /etc/nginx/snippets/security-headers.conf.
 
@@ -86,7 +89,7 @@ server {
     }
 
     # Symlink to the current release; nginx resolves it on every request.
-    root /data/apps/example-project/web/current;
+    root /data/apps/example-project/site/current;
     index index.html;
 
     location = /404.html {
@@ -125,7 +128,7 @@ server {
 
     # Hashed names = immutable files, served from the current release. A page opened before a deploy can ask for a lazy chunk
     # that the new release no longer holds and gets a 404 until it is reloaded (guidelines: deployment.md, "Hashed _astro files");
-    # when the deploy hook shares `_astro` between releases (planned), point `root` at web/shared here.
+    # when the deploy hook shares `_astro` between releases (planned), point `root` at site/shared here.
     location ^~ /_astro/ {
         try_files $uri =404;
         add_header Cache-Control "public, max-age=31536000, immutable";
@@ -170,7 +173,7 @@ server {
         deny all;
     }
 
-    # The export build checks the media on the origin of CMS_API_URL (this host).
+    # A build on the Jenkins fallback checks the media on the origin of CMS_API_URL (this host).
     location ^~ /_cms/ {
         alias /data/apps/example-project/be/storage/app/cms-public/;
         try_files $uri =404;
@@ -218,7 +221,13 @@ server {
         include /etc/nginx/snippets/security-headers.conf;
     }
 
-    location ~ ^/(admin|cms-api|forms|livewire[^/]*)(/|$)|^/up$ {
+    # The CMS API answers only its publishers, over FastCGI on the project network. Laravel routes /index.php/cms-api/... as
+    # /cms-api/..., so that path is refused too. A site on the Jenkins fallback drops this block and adds cms-api to the list below.
+    location ~ ^/(index\.php/)?cms-api(/|$) {
+        return 404;
+    }
+
+    location ~ ^/(admin|forms|livewire[^/]*)(/|$)|^/up$ {
         fastcgi_pass example-project-be;
         include fastcgi_params;
         fastcgi_param SCRIPT_FILENAME /var/www/public/index.php;
@@ -252,7 +261,7 @@ server {
 #  - Livewire posts its updates and uploads to /livewire-<hash>/..., which is outside /admin, so the cookie would not be sent
 #    and the panel would break. CMS_ADMIN_PATH_MODE=true moves the Livewire update and upload routes to /admin/livewire/...
 #    (CmsServiceProvider). Only the script and the signed preview URLs stay on /livewire-<hash>/ (GET, no session needed).
-#  - The form endpoint /forms/contact has no session at all; /cms-api uses bearer tokens.
+#  - The form endpoint /forms/contact has no session at all; /cms-api is refused as in the default variant.
 #  - Only the backend's own paths are routed to it; everything else is the static site.
 # ====================================================================================================================
 #
@@ -271,7 +280,7 @@ server {
 #         return 301 https://$server_name$request_uri;
 #     }
 #
-#     root /data/apps/example-project/web/current;
+#     root /data/apps/example-project/site/current;
 #     index index.html;
 #
 #     location = /404.html {
@@ -349,8 +358,12 @@ server {
 #         include /etc/nginx/snippets/security-headers.conf;
 #     }
 #
+#     location ~ ^/(index\.php/)?cms-api(/|$) {
+#         return 404;
+#     }
+#
 #     # The backend's own paths only.
-#     location ~ ^/(admin|cms-api|forms|livewire[^/]*)(/|$)|^/up$ {
+#     location ~ ^/(admin|forms|livewire[^/]*)(/|$)|^/up$ {
 #         fastcgi_pass example-project-be;
 #         include fastcgi_params;
 #         fastcgi_param SCRIPT_FILENAME /var/www/public/index.php;

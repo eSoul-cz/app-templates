@@ -197,6 +197,62 @@ final class SharedBlockTest extends TestCase
         $this->get('/admin/shared-blocks')->assertOk()->assertSee('Opening hours');
     }
 
+    public function test_changing_only_the_language_of_a_page_checks_its_stored_shared_blocks(): void
+    {
+        $site = Sites::create('main', ['en', 'cs']);
+        $czechOnly = CommandBus::dispatch(new SaveSharedBlockCommand(null, ['name' => 'Akce', 'locale' => 'cs', 'blocks' => self::BLOCKS], null));
+        $key = SharedBlock::query()->findOrFail($czechOnly)->translation_key;
+        $page = PageFixtures::page('akce', 'Akce', blocks: [['type' => 'shared', 'data' => ['shared_block' => $key]]], site: $site, locale: 'cs');
+
+        try {
+            CommandBus::dispatch(new SavePageCommand($page->id, ['locale' => 'en'], RevisionSource::Admin, null));
+            self::fail('A page was moved to a language that cannot show its shared block.');
+        } catch (InvalidPageContent $invalid) {
+            self::assertSame(["The shared block {$key} has no variant in en or in the default language of the page's sites."], $invalid->problems);
+        }
+
+        self::assertSame('cs', $page->refresh()->locale);
+    }
+
+    public function test_changing_only_the_sites_of_a_page_checks_its_stored_shared_blocks(): void
+    {
+        $english = Sites::create('main', ['en', 'cs']);
+        $czech = Sites::create('other', ['cs', 'en']);
+        $englishOnly = CommandBus::dispatch(new SaveSharedBlockCommand(null, ['name' => 'Contact', 'locale' => 'en', 'blocks' => self::BLOCKS], null));
+        $key = SharedBlock::query()->findOrFail($englishOnly)->translation_key;
+        // The Czech page falls back to the English variant, the default language of its site.
+        $page = PageFixtures::page('kontakt', 'Kontakt', blocks: [['type' => 'shared', 'data' => ['shared_block' => $key]]], site: $english, locale: 'cs');
+
+        try {
+            CommandBus::dispatch(new SavePageCommand($page->id, ['sites' => [['site_id' => $czech->id]]], RevisionSource::Admin, null));
+            self::fail('A page was moved to a site that cannot show its shared block.');
+        } catch (InvalidPageContent $invalid) {
+            self::assertSame(["The shared block {$key} has no variant in cs or in the default language of the page's sites."], $invalid->problems);
+        }
+
+        self::assertSame([$english->id], $page->refresh()->siteIds());
+    }
+
+    public function test_the_last_variant_a_page_needs_is_not_deleted_after_another_variant_was(): void
+    {
+        $site = Sites::create('main', ['en', 'cs']);
+        $id = CommandBus::dispatch(new SaveSharedBlockCommand(null, ['name' => 'Contact', 'locale' => 'en', 'blocks' => self::BLOCKS], null));
+        $key = SharedBlock::query()->findOrFail($id)->translation_key;
+        $czech = CommandBus::dispatch(new SaveSharedBlockCommand(null, ['name' => 'Kontakt', 'locale' => 'cs', 'translation_key' => $key, 'blocks' => self::BLOCKS], null));
+        PageFixtures::page('kontakt', 'Kontakt', blocks: [['type' => 'shared', 'data' => ['shared_block' => $key]]], site: $site, locale: 'cs');
+
+        CommandBus::dispatch(new DeleteSharedBlockCommand($id));
+
+        try {
+            CommandBus::dispatch(new DeleteSharedBlockCommand($czech));
+            self::fail('The last variant of a shared block in use was deleted.');
+        } catch (InvalidSharedBlock $invalid) {
+            self::assertSame(['The shared block is used by: Kontakt (/kontakt, cs). Remove it from these pages first.'], $invalid->problems);
+        }
+
+        self::assertNull(SharedBlock::query()->findOrFail($czech)->deleted_at);
+    }
+
     public function test_the_admin_creates_a_shared_block_in_the_default_language_of_a_multilingual_site(): void
     {
         $this->actingAs(User::factory()->create(['is_admin' => true]));

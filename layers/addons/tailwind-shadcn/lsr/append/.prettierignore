@@ -1,7 +1,1 @@
 assets/js/design-system/ui/*
-
-# Agent skills installed by the eSoul skills installer (and the lock file it writes)
-.agents
-.claude
-.codex
-skills-lock.json

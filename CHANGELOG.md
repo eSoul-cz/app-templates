@@ -26,6 +26,18 @@ Migration: what an existing project must do (or "none").
 
 ## Unreleased
 
+### 2026-12-08: CMS fixes from a second project review: shared-block delete, last failed publish try, migration rerun
+
+Affects: `laravel-cms` / `laravel/cms` (`app/Domain/CQRS/Command/Cms/DeleteSharedBlockCommandHandler.php`, `app/Infrastructure/Cms/AutoPublishSite.php`, `database/migrations/2026_12_07_000002_move_content_onto_sites.php`, `.env.example`, `README.md`, tests)
+
+- **Deleting a shared block** reads the block's translation key before its transaction. The first read inside the transaction is now the lock of every variant. Under REPEATABLE READ (MySQL, MariaDB) the earlier plain read fixed the snapshot, so a page saved while the delete waited for the lock was not seen as using the block, and the variant it needed was deleted.
+- **Automatic publishing:** a change saved while the publisher refused the last try is no longer ended with the burst that gave up. It starts a burst of its own, which its job publishes.
+- **Site data migration:** run again after a rollback of only that migration, it places the pages that the single-site CMS wrote during the rollback (pages without a language) on the site again.
+- `CMS_AUTO_PUBLISH_DEBOUNCE` and `CMS_AUTO_PUBLISH_MAX_WAIT` are documented as positive integers, which is what is accepted.
+- The tests check access to form submissions with two members, and no longer compare the text of error messages.
+
+Migration: take the listed files from the template. Call `DeleteSharedBlockCommand` outside of any other database transaction, as the admin does.
+
 ### 2026-12-08: Publisher builds keep CMS images in Astro's image cache
 
 Affects: `astro-cms-frontend` / `astro/cms-client` (`publisher/gateway.go`, `publisher/gateway_test.go`), `astro-cms` / `astro-cms/root` (`docs/contract.md`)

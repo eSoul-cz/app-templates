@@ -219,7 +219,7 @@ route except `/healthz`; a wrong or missing token answers `401`.
 - The backend's admin rolls back with `to` set (an administrator's **Roll back to this release** on a build of the history), records
   each attempt in its history and, after a successful one, pauses its automatic publishing of the site until an administrator resumes
   it: an automatic publish would undo the rollback at once. When the answer to `POST /rollbacks` is lost (a timeout, a dropped
-  connection), the backend reads `/.well-known/release` of the site to learn whether it switched. A rollback by hand on the server is
+  connection), the backend asks `GET /release` to learn whether the site switched. A rollback by hand on the server is
   not known to the backend.
 
 **Publisher -> backend**, over FastCGI to `cms:9000` (`SCRIPT_FILENAME /var/www/public/index.php`), with no web server in between:

@@ -41,8 +41,6 @@ final class RollbackTest extends TestCase
 {
     private const string PUBLISHER = 'http://publisher-main:8787';
 
-    private const string SITE_RELEASE = 'https://main.example.com/.well-known/release';
-
     private const string OLDER = 'r20261208T090000Z-aaaaaaa';
 
     private const string NEWER = 'r20261208T100000Z-bbbbbbb';
@@ -212,7 +210,7 @@ final class RollbackTest extends TestCase
     {
         Http::fake([
             self::PUBLISHER . '/rollbacks' => Http::failedConnection(),
-            self::SITE_RELEASE => Http::response(self::OLDER . "\n"),
+            self::PUBLISHER . '/release' => Http::response(['current' => self::OLDER]),
         ]);
 
         CommandBus::dispatch(new RollBackSiteCommand($this->admin, $this->site->id, self::OLDER));
@@ -220,13 +218,16 @@ final class RollbackTest extends TestCase
         $rollback = Publish::query()->where('trigger', PublishTrigger::Rollback)->sole();
         self::assertSame([PublishStatus::Success, self::OLDER, self::NEWER], [$rollback->status, $rollback->release, $rollback->previous_release]);
         self::assertTrue(app(CurrentPublish::class)->autoPublishPaused($this->site->id));
+        Http::assertSent(fn (Request $request): bool => $request->url() === self::PUBLISHER . '/release'
+            && $request->method() === 'GET'
+            && $request->hasHeader('Authorization', 'Bearer publisher-secret'));
     }
 
     public function test_a_lost_answer_is_a_failure_when_the_site_still_serves_another_release(): void
     {
         Http::fake([
             self::PUBLISHER . '/rollbacks' => Http::failedConnection(),
-            self::SITE_RELEASE => Http::response(self::NEWER),
+            self::PUBLISHER . '/release' => Http::response(['current' => self::NEWER]),
         ]);
 
         try {

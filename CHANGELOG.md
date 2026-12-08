@@ -26,6 +26,14 @@ Migration: what an existing project must do (or "none").
 
 ## Unreleased
 
+### 2026-12-08: The CMS asks the publisher which release a site serves
+
+Affects: `laravel-cms` / `laravel/cms` (`app/Application/Contract/Cms/SiteRollback.php`, `app/Infrastructure/Cms/PublisherClient.php`, `app/Domain/CQRS/Command/Cms/RollBackSiteCommandHandler.php`, `README.md`, `tests/Feature/Cms/RollbackTest.php`), `astro-cms` / `astro-cms/root` (`docs/contract.md`)
+
+After a rollback whose answer was lost, the CMS asks the site's publisher `GET /release`, on the project network with the site's publisher token. Before, it read the site's public `/.well-known/release`. A staging site behind basic auth answered that with `401`, so its rollback was always recorded as failed and automatic publishing did not pause.
+
+Migration: take the listed files from the template, with a publisher that has `GET /release` (the entry "The publisher names the live release"). In a custom `SiteRollback`, `servedRelease()` takes the site key instead of the site URL.
+
 ### 2026-12-08: The publisher names the live release
 
 Affects: `astro-cms-frontend` / `astro/cms-client` (`publisher/rollback.go`, `publisher/api.go`, `publisher/config.go`, `publisher/rollback_test.go`, `publisher/helpers_test.go`, `README.md`), `astro-cms` / `astro-cms/root` (`docs/contract.md`)

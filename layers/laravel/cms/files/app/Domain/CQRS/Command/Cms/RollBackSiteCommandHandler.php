@@ -93,9 +93,9 @@ final readonly class RollBackSiteCommandHandler implements CommandHandlerInterfa
         try {
             $switched = $this->rollback->rollBack($site->key, $command->release);
         } catch (RollbackRefused $refused) {
-            // A lost answer (a timeout, a dropped connection, a proxy error) says nothing of the switch: the site is asked
-            // which release it serves, and a switch that happened is recorded as one.
-            $served = $refused->reason === RollbackRefusal::Failed ? $this->rollback->servedRelease($site->url) : null;
+            // A lost answer (a timeout, a dropped connection, a proxy error) says nothing of the switch: the publisher is asked
+            // which release the site serves, and a switch that happened is recorded as one.
+            $served = $refused->reason === RollbackRefusal::Failed ? $this->rollback->servedRelease($site->key) : null;
 
             if ($served === null || $served !== $command->release) {
                 $known = $refused->reason !== RollbackRefusal::Failed ? '' : ($served === null

@@ -63,7 +63,7 @@ asks the publisher of a site to build it, and each site's build reads its conten
   Publish page) names the release. **Resume publishing** (administrators) ends the pause and publishes the current content. With
   `DEPLOY_SCHEME=manual` the banner warns that the next publish replaces the rollback. Any successful build after the rollback (a publish,
   Rebuild now, the build of a new publisher container at a deploy) ends it. Rollbacks are per site, in either `CMS_SITE_MODE`. A lost answer
-  of the publisher is checked against the site's `/.well-known/release`: a switch that happened is recorded as a rollback and pauses. A
+  of the publisher is checked against its `GET /release` (a staging site's basic auth does not stand in the way): a switch that happened is recorded as a rollback and pauses. A
   rollback and an automatic publish of the same site take one lock (`SitePublishLock`), so none starts between the switch and the pause.
   The media prune keeps the files of every release the publisher keeps (the newest three, the active and the previous one).
 - **Contract v2:** the export of a site holds `site`, its `locales` with their settings, and its published pages of every language. A language

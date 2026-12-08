@@ -524,7 +524,7 @@ project's; the skill resolves conflicts with them, it does not overwrite them.
   Pulse's own path so that `PULSE_PATH=admin/pulse` does not collide) and its test. `nginx` (`astro-cms` only) adds the `/pulse` location to the backend server. The provider
   line is a fully qualified `::class` reference that Pint turns into an import (see "Formatting inserted PHP"). In the CMS path layout (`CMS_ADMIN_PATH_MODE=true`, the cookie only
   reaches `/admin`) the backend sets `PULSE_PATH=admin/pulse`.
-- i18n addon (`addons/i18n.json`, ADR-0007): `core` requires `lsr/text-catalog ^0.4`, `lsr/translations ^0.2` and `symfony/html-sanitizer`, ships `lang/locales.json` (the one locale list, Czech
+- i18n addon (`addons/i18n.json`, ADR-0007): `core` requires `lsr/text-catalog ^0.5`, `lsr/translations ^0.2` and `symfony/html-sanitizer`, ships `lang/locales.json` (the one locale list, Czech
   for source and default) read by the published `config/text-catalog.php` and `config/lsr-translations.php` (driver `TRANSLATIONS_DRIVER`, the `laravel` gettext domain on) through the framework-free
   `App\Domain\Localization\SupportedLocales`, the `langText()` / `langHtmlText()` helpers (`autoload.files`), the starter `layout.neon` (the compiler refuses a catalog without NEON), the Czech `laravel.po` (seeded from laravel-lang once, the package itself is not a dependency), the `Route::localized()` and
   `URL::localizedRoute()` macros (`LocalizationServiceProvider`; the default locale unprefixed with the plain route names, every other locale under its segment with `<segment>.` names, the locale in the

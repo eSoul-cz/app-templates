@@ -187,8 +187,9 @@ about `composer.json`, `package.json`, `.gitignore`, `.env.example`, ... goes th
 An **addon** is an optional capability a project takes on top of its variant, when it is created or later (Laravel Pulse, a connector,
 Socialite, ...). A variant is a fixed list of layers; an addon is a list of layers per variant that **only add** to the project, so applying
 it to a project that has changed the template's files keeps the project's changes. Design: [ADR-0005](https://github.com/eSoul-cz/esoul-infrastructure/blob/main/docs/adr/0005-template-addons.md).
-The addons of this repository: Laravel Pulse (`addons/pulse.json`, layers `layers/addons/pulse/{core,filament,nginx}`) and internationalisation (`addons/i18n.json`, layers
-`layers/addons/i18n/{core,vue}`, for `laravel-inertia`, `laravel-inertia-filament` and `laravel-lunar`).
+The addons of this repository: Laravel Pulse (`addons/pulse.json`, layers `layers/addons/pulse/{core,filament,nginx}`) and internationalisation (`addons/i18n.json`: the PHP part
+`layers/addons/i18n/core` for every Laravel variant (`laravel-cms`, which always carries it, `laravel-filament`, `laravel-inertia`, `laravel-inertia-filament`, `laravel-lunar`), and the Inertia and Vue part
+`layers/addons/i18n/vue` for the variants with Inertia).
 
 ### Addons a variant carries
 
@@ -525,12 +526,12 @@ project's; the skill resolves conflicts with them, it does not overwrite them.
   reaches `/admin`) the backend sets `PULSE_PATH=admin/pulse`.
 - i18n addon (`addons/i18n.json`, ADR-0007): `core` requires `lsr/text-catalog ^0.4`, `lsr/translations ^0.2` and `symfony/html-sanitizer`, ships `lang/locales.json` (the one locale list, Czech
   for source and default) read by the published `config/text-catalog.php` and `config/lsr-translations.php` (driver `TRANSLATIONS_DRIVER`, the `laravel` gettext domain on) through the framework-free
-  `App\Domain\Localization\SupportedLocales`, the starter NEON copy, the Czech `laravel.po` (seeded from laravel-lang once, the package itself is not a dependency), the `Route::localized()` and
+  `App\Domain\Localization\SupportedLocales`, the `langText()` / `langHtmlText()` helpers (`autoload.files`), the starter `layout.neon` (the compiler refuses a catalog without NEON), the Czech `laravel.po` (seeded from laravel-lang once, the package itself is not a dependency), the `Route::localized()` and
   `URL::localizedRoute()` macros (`LocalizationServiceProvider`; the default locale unprefixed with the plain route names, every other locale under its segment with `<segment>.` names, the locale in the
   `locale` route action; prefixed locales are registered first), the `SetLocale` middleware (`web-middleware` slot: the locale of the route, else the session choice, else the default; the only redirect
-  is the localized `/`; `Content-Language` on the answer), `LocaleController` (`routes` slot), the shared `locale` prop with hreflang alternates (`inertia-shared-props` slot), the HTML sanitizer, `docs/i18n.md`,
+  is the localized `/`; `Content-Language` on the answer), `LocaleController` (`routes` slot), the HTML sanitizer, `docs/i18n.md`,
   the feature tests with a fixture catalog compiled into a temporary directory (the rendering tests run both drivers), and the `texts:cache:compile` / `translations:compile` steps in the image (`php-build`)
-  and in `extraPrepareCommands` (`pipeline-options`). `merge/pint.json` excludes `lang/gettext` (the generated PHP catalogs). `vue` adds the packages (`jsdom` for the DOMPurify test), `resources/js/i18n`,
+  and in `extraPrepareCommands` (`pipeline-options`). `core` needs no Inertia and no JS: `text-catalog.frontend_directory` is null when `resources/js/i18n` is missing, so `laravel-cms` and `laravel-filament` take `core` alone. `merge/pint.json` excludes `lang/gettext` (the generated PHP catalogs). `vue` adds the shared `locale` prop with hreflang alternates (`LocaleProps`, `inertia-shared-props` slot) and its test, `welcome.neon`, the packages (`jsdom` for the DOMPurify test), `resources/js/i18n`,
   `useLocale()`, the `textCatalog` Vite plugin (`vite-imports`, `vite-plugins`; runtime mode for `--mode development`, compiled otherwise, because the `vite.config.ts` callback only destructures `mode`) and the
   catalog bootstrap in `resources/js/app.ts` (`app-imports`, `app-bootstrap`, `vue-plugins`): the first page's locale is read from the `<script data-page="app">` Inertia embeds, and a wrapped HTTP client
   switches the catalog on a page visit whose answer says another locale, before Inertia renders it. The root view has no slot, so the hreflang links are set by the client (docs/i18n.md has the Blade snippet).

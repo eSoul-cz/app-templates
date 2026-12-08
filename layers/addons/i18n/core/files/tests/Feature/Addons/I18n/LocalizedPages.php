@@ -18,15 +18,11 @@ trait LocalizedPages
     {
         FixtureCatalog::install($this->app);
 
-        // The pages of the project vary by variant; the tests only need Inertia's response, not a component file.
-        config(['inertia.testing.ensure_pages_exist' => false]);
-
         Route::middleware('web')->group(static function (): void {
             Route::localized(static function (): void {
                 Route::get('/', static fn (): string => Blade::render("@langText('fixture.title')"))->name('fixture.home');
                 Route::get('fixture/page', static fn (): string => Blade::render("@langText('fixture.title')"))->name('fixture.page');
                 Route::get('fixture/link', static fn (): string => URL::localizedRoute('fixture.page'))->name('fixture.link');
-                Route::inertia('fixture/inertia', 'Welcome')->name('fixture.inertia');
                 Route::get('/{slug}', static fn (string $slug): string => 'slug:' . $slug)->name('fixture.slug');
             });
 

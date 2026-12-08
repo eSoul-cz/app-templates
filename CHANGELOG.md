@@ -26,6 +26,17 @@ Migration: what an existing project must do (or "none").
 
 ## Unreleased
 
+### 2026-12-08: The i18n addon's PHP part works without Inertia
+
+Affects: addon `i18n` / layers `addons/i18n/core` (`app/Infrastructure/Localization/helpers.php`, `composer.json` `autoload.files`, `config/text-catalog.php`, `app/Infrastructure/Http/Middleware/SetLocale.php`, `docs/i18n.md`, `tests/Feature/Addons/I18n/{CatalogRenderingTest,LocalizedPages}.php`), `addons/i18n/vue` (`app/Infrastructure/Localization/LocaleProps.php`, `resources/text-catalog/welcome.neon`, `tests/Feature/Addons/I18n/SetLocaleMiddlewareTest.php`, the `inertia-shared-props` insert, all moved from `core`)
+
+`addons/i18n/core` no longer needs Inertia or a JS build, so `addons/i18n.json` declares `laravel-cms` and `laravel-filament` with `core` alone. The Inertia pieces moved to `vue`, which every variant with Inertia applies together with `core`: the shared `locale` prop, its insert and test, and the starter `welcome.neon`. A project with the addon gets the same files there as before, apart from these changes:
+- `langText()` and `langHtmlText()` are global PHP helpers, loaded through Composer's `autoload.files`, for code outside Blade. They call `TextTranslator`, and `langHtmlText()` returns an `HtmlString`.
+- `text-catalog.frontend_directory` is null when the project has no `resources/js/i18n`, so a project without the Vue part compiles no TypeScript modules.
+- `LocalizedPages` no longer registers the Inertia test route; `SetLocaleMiddlewareTest` registers it itself.
+
+Migration: take `app/Infrastructure/Localization/helpers.php`, add it to `autoload.files` in `composer.json` and run `composer dump-autoload`. Take the `frontend_directory` line of `config/text-catalog.php`, `docs/i18n.md` and the two test files. Nothing else changes in a project that has the addon.
+
 ### 2026-12-08: A variant can carry addons
 
 Affects: the builder (`bin/templates build`, `publish`, `list`, `variants --json`, `addons --json`; the optional `addons` key of `variants/*.json`) and the `Jenkinsfile`; no layer.

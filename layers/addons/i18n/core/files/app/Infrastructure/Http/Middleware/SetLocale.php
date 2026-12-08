@@ -15,7 +15,7 @@ use Illuminate\Routing\Route;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * Applies the locale of the request, on every web request, before HandleInertiaRequests (`bootstrap/app.php`, slot `web-middleware`).
+ * Applies the locale of the request, on every web request, before HandleInertiaRequests where the project has it (`bootstrap/app.php`, slot `web-middleware`).
  * Laravel stays the only authority: this is the one place that calls `App::setLocale()`, and the translators, the shared `locale` prop,
  * mails and generated URLs read it from there. A worker that does not apply its locale on every request answers in the previous one's.
  *

@@ -96,6 +96,14 @@ final class StylingAddonsTest extends TestCase
             self::assertFileExists($built . '/' . $components . '/AppDialog/AppDialog.a11y.spec.ts');
             self::assertFileDoesNotExist($built . '/' . $components . '/AppDialog/index.ts');
 
+            // Astro: a page loads only the CSS of the components it renders (the Vite plugins of src/integrations/designSystem.mjs).
+            if (is_file($built . '/astro.config.mjs')) {
+                $config = (string) file_get_contents($built . '/astro.config.mjs');
+                self::assertStringContainsString("import { designSystem } from './src/integrations/designSystem.mjs';", $config);
+                self::assertStringContainsString('designSystem(),', $config);
+                self::assertFileExists($built . '/src/integrations/designSystem.mjs');
+            }
+
             $package = (string) file_get_contents($built . '/package.json');
             self::assertStringNotContainsString('@esoul-cz/ui', $package);
             self::assertStringContainsString('"reka-ui"', $package);

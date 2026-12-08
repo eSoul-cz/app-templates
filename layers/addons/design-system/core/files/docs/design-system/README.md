@@ -3,7 +3,7 @@
 This project takes the eSoul design system: pages are composed only from components, and the components read only tokens. The `design-system` addon of the eSoul app
 templates (`.esoul/template.json` lists it) wired it in. The rules are in the project guidelines (`docs/project_guidelines/`: `tools.md` › Design system, `frontend.md`, `testing.md`); this file is the how-to.
 
-- **The components are the project's code.** The addon copied them into the project: the foundation CSS and the token contract, the components with their CSS, stories and tests, the polyfill loader and the lint. There is no package to install or to wait for:
+- **The components are the project's code.** The addon copied them into the project: the foundation CSS, the components with their CSS, stories and tests, the polyfill loader and the lint. There is no package to install or to wait for:
   edit a component where the design needs it, like any other file of the project. `reka-ui` (and `@floating-ui/dom`, the polyfill packages) are ordinary dependencies; an own component may be built on them (see [Components of the project](#components-of-the-project)).
 - **Later fixes and new components** arrive as entries of the template's changelog; the `esoul-project-update` skill applies them with a three-way merge against the commit in `.esoul/template.json`, so a component the project changed keeps its change.
   A project may decline an entry with a reason. A general improvement of a component goes back to `app-templates` as a pull request (see [Changing a component](#changing-a-component)).
@@ -19,7 +19,7 @@ Tailwind baseline has the addon `tailwind-shadcn` instead; the two exclude each 
 | -------------------------------------------------------------------------------------- | ------------------------------------------------------------------ | ------------------------------------------------------ | ----------------------------------------------------------- |
 | Token file                                                                             | `resources/css/tokens.css`                                         | `assets/css/tokens.css`                                | `src/styles/tokens.css`                                     |
 | CSS entry                                                                              | `resources/css/app.css`                                            | `assets/css/app.css`                                   | `src/styles/global.css`                                     |
-| Foundation CSS (layers, reset, base, layout primitives, utilities; the token contract) | `resources/css/design-system/` (`layers.css`, `contract.css`, ...) | `assets/css/design-system/`                            | `src/styles/design-system/`                                 |
+| Foundation CSS (layers, reset, base, layout primitives, utilities)                     | `resources/css/design-system/` (`layers.css`, ...)                 | `assets/css/design-system/`                            | `src/styles/design-system/`                                 |
 | Design-system entry                                                                    | `@/design-system` (`resources/js/design-system/index.ts`)          | `@/design-system` (`assets/js/design-system/index.ts`) | `src/components/ui/index.ts` (and `vue.ts` for Vue islands) |
 | Vue components                                                                         | `resources/js/design-system/ui/<Name>/`                            | `assets/js/design-system/ui/<Name>/`                   | `src/components/ui/vue/<Name>/` (the islands)               |
 | Astro components                                                                       |                                                                    |                                                        | `src/components/ui/<Name>/`                                 |
@@ -34,8 +34,8 @@ What it adds:
 - the dependencies the components are built on, `reka-ui`, `@floating-ui/dom`, `@oddbird/popover-polyfill` and `invokers-polyfill`, and as dev dependencies Storybook, `stylelint`, `postcss-html`, `stylelint-declaration-strict-value`, `vue-eslint-parser`, `@playwright/test` and `@axe-core/playwright`; the Astro variants also get `@astrojs/vue` and `vue`, because the Vue components (the form fields) render as islands (`astro-static` registers the integration in `astro.config.mjs`);
 - the scripts `stylelint`, `storybook`, `storybook:build` and `test:a11y`;
 - `.storybook/` (`main.ts`, `preview.ts`; the Laravel and LSR variants also have `vite.config.ts`, a Vite config of its own for Storybook), which loads every `*.stories.ts` of the project and runs the polyfill loader;
-- `stylelint.config.mjs` (the preset in `lint/stylelint-preset.mjs`; `contract.css` and the project's `tokens.css` are its reference files, so a `var(--x)` without a definition is an error);
-- the CSS entry (the layers, the contract, then `tokens.css`; nothing else, see [CSS](#css)) and the token file with the contract's neutral values: **placeholders until the design is read**;
+- `stylelint.config.mjs` (the preset in `lint/stylelint-preset.mjs`; the project's `tokens.css` is its reference file, so a `var(--x)` without a definition is an error);
+- the CSS entry (the layers, then `tokens.css`; nothing else, see [CSS](#css)) and the token file `tokens.css`, which holds a neutral value for every token the components read: **placeholders until the design is read**;
 - the sample files, composed only from components, layout primitives and semantic elements: the Welcome page and `AppLayout` (the Inertia variants without the sign-in), the sign-in pages, layouts and account menu of `laravel-inertia`, the Home page of LSR, the layout, the 404 page and the home page of the Astro sites and the header, blocks, mobile menu and page of the CMS frontend. A small own component, `AppSkipLink`, is a place with a `<style>` block;
 - the project's ESLint rules in `eslint.config.js` (the slots `eslint-imports` and `eslint-configs`), the rule prefix is `design-system/`;
 - `storybook-static/`, `playwright-report/` and `test-results/` in `.gitignore` and the guideline layer `package/design-system` in `esoul-guidelines.json` (run `esoul-guidelines sync`).
@@ -77,7 +77,7 @@ Call `loadPolyfills()` once, early, in the application's entry. No page or compo
 Two kinds of CSS, loaded in different ways:
 
 - **The global entry** (the table above has its path) holds what every page needs, in this order: `design-system/layers.css` (the layer order `@layer reset, tokens, base, layout, components, utilities;`, then the reset, the base styles, the layout primitives and the utilities),
-  `design-system/contract.css`, then this project's `tokens.css`. The first `@layer` statement fixes the order for every chunk that comes after it, so the entry is loaded before any component CSS. Nothing else belongs in it except what the design needs (fonts).
+  then this project's `tokens.css`. The first `@layer` statement fixes the order for every chunk that comes after it, so the entry is loaded before any component CSS. Nothing else belongs in it except what the design needs (fonts).
 - **Component CSS** is not in the entry. Each component's CSS lies beside the component and the component imports it, so the bundler (Vite in Laravel and LSR, Astro per page) loads a component's CSS only on the pages where the component is used; Inertia's lazy pages load it with the page. In Laravel and LSR the components a page uses are grouped into a few larger modules, not one file each (the rule below).
   An own component's `<style>` block is split by the bundler the same way. Import nothing of it yourself, and write no `@import` of a component's CSS into the entry. Markup written by hand with a component's class (`class="app-button"`) without the component gets no style: use the component.
   Every component stylesheet starts with the same layer statement as `layers.css`, so the order holds whichever chunk the bundler loads first; never change it in one file only. In Astro a page with a Vue island loads only the CSS of the components the island uses, because `vue.ts` re-exports each Vue component from its own file.
@@ -91,12 +91,11 @@ Two kinds of CSS, loaded in different ways:
     So a guest page loads the global entry's CSS and `design-system.css` (two stylesheets) and never the engine; a page with the menu adds `design-system-engine.css`. A component of the group that a page does not use is still loaded with the group, when another page uses it: the price of the larger module. A page's own `<style>` block still goes into the page's chunk.
     **Tuning the groups.** The groups are a starting point for a project with a handful of pages. As the pages grow, change them in `vite.config.ts`, and check the result in `public/build/manifest.json` (Laravel; LSR: `build/.vite/manifest.json`), where each page lists the CSS and JS files it loads: an own widget built on `reka-ui` joins the engine group (add its folder to that group's `test`), a heavy widget that only some pages use (a carousel, a chart, an editor) gets a group of its own with a higher `priority` than `design-system` and its folder in its `test`, and a module that no page loads together with the others is split off the same way. Keep a guest page at two stylesheets and without `reka-ui`; do not collapse everything into one bundle, because the guest page would load the menu engine.
 
-A section with its own page shell (an area with a login-only or admin layout) **may** have an entry of its own. It starts with the same three imports, so the layer order and the tokens are the same, then adds only what the section needs:
+A section with its own page shell (an area with a login-only or admin layout) **may** have an entry of its own. It starts with the same two imports, so the layer order and the tokens are the same, then adds only what the section needs:
 
 ```css
 /* resources/css/auth.css */
 @import './design-system/layers.css';
-@import './design-system/contract.css';
 @import './tokens.css';
 ```
 
@@ -143,11 +142,10 @@ The sources to copy from are the layers `layers/addons/design-system/*` of `eSou
     - The Tailwind Vite plugin: the blocks in `vite.config.ts` (in Astro the `vite.plugins` of `astro.config.mjs`); in LSR the `tailwind.css` blocks of `templates/@layout.latte` and of the `entry` list of `vite.config.ts`, and the `@tailwindcss/oxide` and shadcn-vue advisory entries of `pnpm-workspace.yaml`.
     - Utility classes in templates (`class="flex gap-4 ..."`), `@apply` and `@theme`: replace them with the components, the layout primitives (`AppStack`, `AppCluster`, `AppGrid`, `AppSidebar`, `AppCenter`) and tokens. A page or layout has no `<style>` and no one-off CSS;
       what a component cannot do becomes a variant or slot of that component, or an own component.
-3. **Rewrite the CSS entry** (the table above has its path) to the layers, the contract, then the project's tokens (the foundation files come with step 8). Nothing else is imported there except what the design needs (fonts):
+3. **Rewrite the CSS entry** (the table above has its path) to the layers, then the project's tokens (the foundation files come with step 8). Nothing else is imported there except what the design needs (fonts):
 
     ```css
     @import './design-system/layers.css';
-    @import './design-system/contract.css';
     @import './tokens.css';
     ```
 

@@ -26,6 +26,14 @@ Migration: what an existing project must do (or "none").
 
 ## Unreleased
 
+### 2026-12-08: The design-system addon has one token file
+
+Affects: addon `design-system` (variants `laravel-inertia`, `laravel-inertia-filament`, `laravel-lunar`, `lsr-inertia`, `astro-static`, `astro-cms-frontend`) / layers `addons/design-system/css`, `addons/design-system/vue`, `addons/design-system/lsr`, `addons/design-system/astro`, `addons/design-system/core`, `addons/design-system/lint`, `addons/design-system/ui-vue` (removed: `design-system/contract.css`; `tokens.css`, the CSS entry `app.css` or `global.css`, `stylelint.config.mjs`, `stylelint-preset.mjs`, `docs/design-system/README.md`, `docs/design-system/tokens.md`)
+
+The kit has no separate token contract any more: it is a baseline the project edits in place, so keeping its defaults in one file and the project's values in another only duplicated them. `tokens.css` is the one token file. It holds a neutral value for every token the components read (the semantic and component tokens of the removed `design-system/contract.css`, and the primitives they reference: `--color-success-*` and `--color-warning-*` are new), and the project edits those values to its design, adds its own tokens and removes none that a component still reads. The CSS entry imports `design-system/layers.css`, then `tokens.css`; `referenceFiles` of stylelint lists `tokens.css` only; the stylelint preset allows literals in `tokens.css` only. `docs/design-system/tokens.md` lists every token of `tokens.css` with its value and design source; a token the design does not set keeps the neutral value and its row says "neutral, not in the design". The guideline detects the addon by `design-system/layers.css` (it was `contract.css`). A later kit change to a token arrives as an entry of this changelog, merged into `tokens.css` by hand.
+
+Migration: copy every token of the project's `design-system/contract.css` that its `tokens.css` does not declare into `tokens.css` (same value, inside `@layer tokens`; the template's `tokens.css` shows the sections: primitives, semantic tokens, component tokens), then delete `design-system/contract.css`, drop `@import './design-system/contract.css';` from the CSS entry (`resources/css/app.css`, `assets/css/app.css` or `src/styles/global.css`, and the entry of any section) and its path from `referenceFiles` in `stylelint.config.mjs`; in `design-system/lint/stylelint-preset.mjs` drop `'**/contract.css'` from the `tokens.css` override. Add the tokens that `docs/design-system/tokens.md` lacks as rows. Skip any value the project already set in `tokens.css`: it wins.
+
 ### 2026-12-08: The `.prettierignore` of `lsr-inertia` keeps the agent-skill entries in the base
 
 Affects: `lsr-inertia` / layer `lsr/base` (`.prettierignore`; the append of `addons/tailwind-shadcn/lsr` to it loses the same lines)

@@ -89,8 +89,8 @@ final class StylingAddonsTest extends TestCase
             $built = new Builder($this->catalog)->build($variant, $out);
 
             // The foundation: the marker the guideline layer package/design-system is selected by.
-            self::assertFileExists($built . '/' . $cssRoot . '/design-system/contract.css');
             self::assertFileExists($built . '/' . $cssRoot . '/design-system/layers.css');
+            self::assertFileDoesNotExist($built . '/' . $cssRoot . '/design-system/contract.css');
             self::assertFileExists($built . '/' . $components . '/AppDialog/AppDialog.vue');
             self::assertFileExists($built . '/' . $components . '/AppDialog/AppDialog.css');
             self::assertFileExists($built . '/' . $components . '/AppDialog/AppDialog.a11y.spec.ts');

@@ -7,7 +7,7 @@ const COLOUR_LITERAL = '/^(?!.*var\\(--).*\\b(rgba?|hsla?|hwb|lab|lch|oklab|oklc
 
 /**
  * The stylelint preset of the design system: strict values, no hex, no `!important`, no ids, no unknown custom properties, described disables.
- * The project's config names the files that declare custom properties in `referenceFiles` (the design system's contract.css and the project's tokens.css).
+ * The project's config names the files that declare custom properties in `referenceFiles` (the project's tokens.css).
  * @type {import('stylelint').Config}
  */
 export default {
@@ -16,7 +16,7 @@ export default {
     reportInvalidScopeDisables: true,
     reportNeedlessDisables: true,
     rules: {
-        // A colour is a token. Literals live in tokens.css (and contract.css), below.
+        // A colour is a token. Literals live in tokens.css, below.
         'color-no-hex': true,
         'scale-unlimited/declaration-strict-value': [
             COLOUR_PROPERTIES,
@@ -39,7 +39,7 @@ export default {
     overrides: [
         {
             // Primitives and values are written here, so literals are allowed.
-            files: ['**/tokens.css', '**/contract.css'],
+            files: ['**/tokens.css'],
             rules: {
                 'color-no-hex': null,
                 'color-named': null,

@@ -1,6 +1,6 @@
 import type { Preview } from '@storybook/vue3-vite';
 
-// The CSS entry of the application: the layers and the contract, then tokens.css (docs/design-system/README.md).
+// The CSS entry of the application: the layers, then tokens.css (docs/design-system/README.md).
 import '../resources/css/app.css';
 import { loadPolyfills } from '../resources/js/design-system/polyfills';
 

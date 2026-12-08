@@ -1,8 +1,10 @@
 /*
- * The project's design tokens: primitives (palette, scales) and a value for each semantic token of the contract
- * (design-system/contract.css). The values below are the contract's neutral defaults, placed here so the file shows the shape.
+ * The project's design tokens, in one file: primitives (palette, scales), the semantic tokens and the component tokens the design system's
+ * components read. The values below are neutral, placed here so the file shows the shape.
  * REWRITE THEM FROM THE DESIGN (the esoul-design-system skill reads the Pencil file) and record each one in docs/design-system/tokens.md.
- * Components read semantic tokens only: never a primitive, never a literal colour.
+ * Edit the values in place and add the project's own tokens; remove no token a component still reads (stylelint reports a `var()` without a definition).
+ * Components read semantic and component tokens only: never a primitive, never a literal colour.
+ * Colour mode is light-dark() on color-scheme; other theme axes are [data-theme] and [data-density] overrides in @layer tokens.
  */
 @layer tokens {
     :root {
@@ -20,6 +22,10 @@
         --color-accent-300: oklch(0.75 0.14 260);
         --color-danger-600: oklch(0.55 0.22 27);
         --color-danger-400: oklch(0.7 0.19 27);
+        --color-success-600: oklch(0.5 0.14 150);
+        --color-success-300: oklch(0.75 0.17 150);
+        --color-warning-600: oklch(0.55 0.13 75);
+        --color-warning-300: oklch(0.82 0.15 85);
 
         /* Semantic tokens: surfaces and text (--text and --text-muted need 4.5:1 on --surface and --surface-raised, in both schemes) */
         --surface: light-dark(var(--color-neutral-0), var(--color-neutral-950));
@@ -27,12 +33,15 @@
         --text: light-dark(var(--color-neutral-900), var(--color-neutral-50));
         --text-muted: light-dark(var(--color-neutral-700), var(--color-neutral-400));
 
-        /* Accent, borders, focus and danger */
+        /* Accent, borders, focus and status: danger carries its own text colour; success and warning tint a message and are never text */
         --accent: light-dark(var(--color-accent-500), var(--color-accent-300));
         --accent-contrast: light-dark(var(--color-neutral-0), var(--color-neutral-950));
         --border: light-dark(var(--color-neutral-200), var(--color-neutral-700));
         --focus-ring: var(--accent);
         --danger: light-dark(var(--color-danger-600), var(--color-danger-400));
+        --danger-contrast: light-dark(var(--color-neutral-0), var(--color-neutral-950));
+        --success: light-dark(var(--color-success-600), var(--color-success-300));
+        --warning: light-dark(var(--color-warning-600), var(--color-warning-300));
 
         /* Space and radii */
         --space-3xs: 0.125rem;
@@ -59,7 +68,23 @@
         --step-5: 3.052rem;
 
         /* Elevation and layering */
-        --shadow-raised: 0 1px 3px oklch(0 0 0 / 0.15);
+        --shadow-raised: 0 0.0625rem 0.1875rem oklch(0 0 0 / 0.15);
         --z-overlay: 100;
+
+        /* Component tokens: override one only where the design needs a component to differ; each has a semantic default */
+        --control-min-block-size: 2.75rem;
+        --button-padding-block: var(--space-xs);
+        --button-padding-inline: var(--space-m);
+        --button-radius: var(--radius-control);
+        --button-font-weight: 600;
+        --field-padding-inline: var(--space-s);
+        --card-padding: var(--space-l);
+        --dialog-inline-size: 32rem;
+        --dialog-padding: var(--space-l);
+        --menu-min-inline-size: 12rem;
+        --grid-min-inline-size: 16rem;
+        --sidebar-inline-size: 16rem;
+        --center-max-inline-size: 72rem;
+        --center-gutter: var(--space-m);
     }
 }

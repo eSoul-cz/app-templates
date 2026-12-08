@@ -1,6 +1,6 @@
 import type { Preview } from '@storybook-astro/framework';
 
-// The CSS entry of the application: the layers and the contract, then tokens.css (docs/design-system/README.md).
+// The CSS entry of the application: the layers, then tokens.css (docs/design-system/README.md).
 import '../src/styles/global.css';
 import { loadPolyfills } from '../src/components/ui/polyfills';
 

@@ -23,6 +23,24 @@ describe('eslint rules of the design system in .astro files', () => {
         expect(await rules('src/components/ui/AppTeaser/AppTeaser.astro', component)).toEqual([]);
     });
 
+    it('lets a component of the design system set custom properties in a style attribute, and nothing else', async () => {
+        const inside = 'src/components/ui/AppMarquee/AppMarquee.astro';
+        const markup = (attribute: string) => `---\n---\n<p ${attribute}>x</p>\n`;
+        for (const attribute of ['style="--marquee-duration: 225s"', 'style="--x: 1; --y: 2"', "style={{ '--marquee-duration': duration }}"]) {
+            expect(await rules(inside, markup(attribute))).toEqual([]);
+            expect(await rules('src/pages/index.astro', markup(attribute))).toEqual(['design-system/no-inline-style']);
+        }
+        for (const attribute of [
+            'style="color: red"',
+            'style="--x: 1; color: red"',
+            "style={{ color: 'red' }}",
+            "style={{ '--x': 1, color: 'red' }}",
+            'style={styles}',
+        ]) {
+            expect(await rules(inside, markup(attribute))).toEqual(['design-system/no-inline-style']);
+        }
+    });
+
     it('lets a page import the entry point only', async () => {
         const deep = "---\nimport AppCard from '../components/ui/AppCard/AppCard.astro';\n---\n<AppCard />\n";
         expect(await rules('src/pages/index.astro', deep)).toEqual(['design-system/no-deep-imports']);

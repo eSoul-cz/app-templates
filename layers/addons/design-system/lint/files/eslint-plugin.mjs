@@ -70,26 +70,72 @@ const noDeepImports = importRule(
     deepImportMessage,
 );
 
-/** Static or bound `style` attribute on any element of a Vue template, or any `style` attribute in Astro markup. */
+/**
+ * Whether the text of a static `style` attribute declares custom properties only (`--marquee-duration: 225s`). An empty text, a real property and a
+ * declaration that cannot be read (a `;` inside a value) are not.
+ * @param {string} text
+ */
+const declaresCustomPropertiesOnly = (text) => {
+    const declarations = text
+        .split(';')
+        .map((declaration) => declaration.trim())
+        .filter(Boolean);
+    return declarations.length > 0 && declarations.every((declaration) => /^--[\w-]+\s*:/.test(declaration));
+};
+
+/**
+ * Whether the value of an Astro `style` attribute declares custom properties only: a string, or an object whose keys are all `'--name'` strings.
+ * @param {any} value the JSX attribute value
+ */
+const jsxDeclaresCustomPropertiesOnly = (value) => {
+    if (value?.type === 'Literal' && typeof value.value === 'string') return declaresCustomPropertiesOnly(value.value);
+    const object = value?.type === 'JSXExpressionContainer' ? value.expression : null;
+    return (
+        object?.type === 'ObjectExpression' &&
+        object.properties.length > 0 &&
+        object.properties.every(
+            (/** @type {any} */ property) =>
+                property.type === 'Property' &&
+                !property.computed &&
+                property.key.type === 'Literal' &&
+                typeof property.key.value === 'string' &&
+                property.key.value.startsWith('--'),
+        )
+    );
+};
+
+/**
+ * Static or bound `style` attribute on any element of a Vue template, or any `style` attribute in Astro markup.
+ * With `allowCustomProperties` (the design-system folder) a static attribute that sets custom properties only is allowed: the per-instance value of a component.
+ */
 /** @type {import('eslint').Rule.RuleModule} */
 const noInlineStyle = {
     meta: {
         type: 'problem',
-        schema: [],
+        schema: [{ type: 'object', properties: { allowCustomProperties: { type: 'boolean' } }, additionalProperties: false }],
         docs: {
             description: "No `style` attribute: arrangement is the layout primitives' props, appearance is a token.",
         },
     },
     create(context) {
-        const message = 'An inline style is not allowed. Use a layout primitive prop, a component variant, or an own component.';
+        const allowCustomProperties = context.options[0]?.allowCustomProperties === true;
+        const message = allowCustomProperties
+            ? 'An inline style may set custom properties only (style="--name: value"). Use a layout primitive prop, a component variant, or an own component for anything else.'
+            : 'An inline style is not allowed. Use a layout primitive prop, a component variant, or an own component.';
         const services = context.sourceCode.parserServices;
         if (services?.defineTemplateBodyVisitor) {
             return services.defineTemplateBodyVisitor({
-                'VAttribute[directive=false][key.name="style"]': (node) => context.report({ node, message }),
+                'VAttribute[directive=false][key.name="style"]': (node) => {
+                    if (allowCustomProperties && node.value && declaresCustomPropertiesOnly(node.value.value)) return;
+                    context.report({ node, message });
+                },
             });
         }
         return {
-            'JSXAttribute[name.name="style"]': (node) => context.report({ node, message }),
+            'JSXAttribute[name.name="style"]': (node) => {
+                if (allowCustomProperties && jsxDeclaresCustomPropertiesOnly(node.value)) return;
+                context.report({ node, message });
+            },
         };
     },
 };

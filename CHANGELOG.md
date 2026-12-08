@@ -26,6 +26,14 @@ Migration: what an existing project must do (or "none").
 
 ## Unreleased
 
+### 2026-12-08: A component of the design system may set custom properties in a style attribute
+
+Affects: addon `design-system` (variants `laravel-inertia`, `laravel-inertia-filament`, `laravel-lunar`, `lsr-inertia`, `astro-static`, `astro-cms-frontend`) / layer `addons/design-system/lint` (`design-system/lint/eslint-plugin.mjs`, `eslint-config.mjs`, `lint.test.ts`; Astro: `components/ui/lint/lint-astro.test.ts` of `addons/design-system/astro`; `docs/design-system/README.md` of `addons/design-system/core`)
+
+Inside the design system (`**/design-system/**`, `**/components/ui/**`) the rule `design-system/no-inline-style` takes the option `allowCustomProperties`: a static `style` attribute that sets custom properties only (`style="--marquee-duration: 225s"`; in Astro also an object with `'--name'` keys) is allowed, for the per-instance value of a component. A real property (`style="color: red"`, `--x: 1; color: red`) is still an error there, and outside the design system every `style` attribute is still an error.
+
+Migration: copy `eslint-plugin.mjs` and `eslint-config.mjs` of the template's `design-system/lint/` into the project's (the config's `design-system/templates` block now ignores the design-system folder, and the new block `design-system/templates-inside` sets the option there); the tests are optional.
+
 ### 2026-12-08: The design-system addon has one token file
 
 Affects: addon `design-system` (variants `laravel-inertia`, `laravel-inertia-filament`, `laravel-lunar`, `lsr-inertia`, `astro-static`, `astro-cms-frontend`) / layers `addons/design-system/css`, `addons/design-system/vue`, `addons/design-system/lsr`, `addons/design-system/astro`, `addons/design-system/core`, `addons/design-system/lint`, `addons/design-system/ui-vue` (removed: `design-system/contract.css`; `tokens.css`, the CSS entry `app.css` or `global.css`, `stylelint.config.mjs`, `stylelint-preset.mjs`, `docs/design-system/README.md`, `docs/design-system/tokens.md`)

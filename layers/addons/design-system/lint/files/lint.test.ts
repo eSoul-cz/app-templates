@@ -23,10 +23,20 @@ describe('eslint rules of the design system', () => {
         expect(await lint('src/design-system/ui/AppTeaser/AppTeaser.vue', sfc)).toEqual([]);
     });
 
-    it('bans a static style attribute everywhere, the design system included', async () => {
-        const sfc = '<template><p style="color: red">x</p></template>\n';
-        expect(await lint('src/pages/Home.vue', sfc)).toEqual(['design-system/no-inline-style']);
-        expect(await lint('src/design-system/ui/AppTeaser/AppTeaser.vue', sfc)).toEqual(['design-system/no-inline-style']);
+    it('bans a style attribute outside the design system, custom properties included', async () => {
+        for (const style of ['color: red', '--x: 1', '--x: 1; color: red']) {
+            expect(await lint('src/pages/Home.vue', `<template><p style="${style}">x</p></template>\n`)).toEqual(['design-system/no-inline-style']);
+        }
+    });
+
+    it('lets a component of the design system set custom properties in a style attribute, and nothing else', async () => {
+        const inside = 'src/design-system/ui/AppTeaser/AppTeaser.vue';
+        for (const style of ['--marquee-duration: 225s', '--x: 1; --y: calc(var(--space-m) * 2);']) {
+            expect(await lint(inside, `<template><p style="${style}">x</p></template>\n`)).toEqual([]);
+        }
+        for (const style of ['color: red', '--x: 1; color: red', 'color: red; --x: 1', '']) {
+            expect(await lint(inside, `<template><p style="${style}">x</p></template>\n`)).toEqual(['design-system/no-inline-style']);
+        }
     });
 
     it('bans the engine outside the design system, in scripts and in .vue, and allows it inside', async () => {

@@ -24,9 +24,19 @@ export default [
     {
         name: 'design-system/templates',
         files: ['**/*.{vue,astro}'],
+        ignores: DESIGN_SYSTEM,
         plugins: { 'design-system': plugin },
         rules: {
             'design-system/no-inline-style': 'error',
+        },
+    },
+    {
+        // Inside the design system a style attribute may set custom properties only: the per-instance value of a component (`style="--marquee-duration: 225s"`).
+        name: 'design-system/templates-inside',
+        files: DESIGN_SYSTEM.map((glob) => `${glob}/*.{vue,astro}`),
+        plugins: { 'design-system': plugin },
+        rules: {
+            'design-system/no-inline-style': ['error', { allowCustomProperties: true }],
         },
     },
     {

@@ -26,6 +26,26 @@ Migration: what an existing project must do (or "none").
 
 ## Unreleased
 
+### 2026-12-08: CMS fixes from a project review: auto-publish races, form access, origins, migration rerun
+
+Affects: laravel-cms / laravel/cms
+
+Fixes found by a review of a project built from the template:
+- **Automatic publishing.** Each burst has an identity: a failure or an end of an older burst no longer counts on a newer one. Burst state is changed only under its lock. A finished burst leaves a marker, so a duplicate job neither starts the tries again nor notifies twice. The pause after a failed try holds for every copy of the job. The job's retry window grows with `CMS_AUTO_PUBLISH_MAX_WAIT`, so a long debounce no longer lets it expire before its first run.
+- **Form submissions.** In the `shared` mode a site member now reads only the form submissions of their own sites; before, they read those of every site.
+- **CMS tokens.** The token of site `0123` no longer runs under site `123` (exact key match).
+- **Form origins.** A site URL with the default port (`https://b.example:443`) now matches the origin the browser sends (`https://b.example`), so its posts reach its own recipients.
+- **Pages.** A page whose language or sites change without new blocks is checked against its stored shared blocks.
+- **Shared blocks.** Concurrent deletes of two variants can no longer remove the last one a page needs. Restoring a revision refreshes the open edit form, so a later Save no longer overwrites the restore.
+- **Site data migration.** `2026_12_07_000002_move_content_onto_sites` run again after a rollback of only that migration keeps a deleted site's submissions without a site and keeps the existing site's default language.
+
+Migration: take the layer's files from the template. A project that overrides any of these must carry the changes over:
+- `AutoPublishBurst`: `failedOnce()` takes a third argument `array $backoff` and returns `?AutoPublishBurst`, and the constructor has a new first argument `string $id`. A burst cached before the upgrade still reads.
+- `EditSharedBlock` / `SharedBlockRevisionsRelationManager`: the `REVISION_RESTORED` event and its listener.
+- `FormSubmissionResource`: the `CmsAdmin::scopeByMemberSites()` query.
+
+Site URLs or extra origins that differ only by a default port now collide and are refused, like any duplicate origin. A page save that changes only the language or the sites is now refused when a stored shared block has no variant for the new language or site.
+
 ### 2026-12-08: Publisher gateway and export checks from a project review
 
 Affects: astro-cms-frontend, astro-cms / astro/cms-client, astro-cms/root

@@ -81,7 +81,7 @@ Values are build arguments (`.env.example` lists them); the process environment 
 | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `SITE_URL`                     | Canonical origin: canonical links, `og:url`, sitemap, `llms.txt`, Markdown links.                                                                 |
 | `PUBLIC_NOINDEX`               | `true` while the preview is protected: `noindex` everywhere, `robots.txt` disallows everything, no sitemap.                                       |
-| `CMS_API_URL`, `CMS_API_TOKEN` | Export endpoint of the backend (`https://admin.<domain>/cms-api/v1`) and its bearer token (a Jenkins credential, never a file in the repository). |
+| `CMS_API_URL`, `CMS_API_TOKEN` | Export endpoint (the publisher sets its gateway; Jenkins fallback: `https://admin.<domain>/cms-api/v1`) and its token (a secret, never in Git).   |
 | `CMS_SOURCE`                   | `api` or `fixture`. Unset: `api` when a token is set, else `fixture`. In CI the fixture needs `CMS_SOURCE=fixture` in the process environment.    |
 | `SITE_KEY`                     | The key of the site this frontend builds (`[a-z0-9-]`); a build of the export of another site fails. Set by the publisher's stack; unset locally. |
 

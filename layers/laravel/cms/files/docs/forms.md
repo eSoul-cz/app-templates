@@ -1,8 +1,8 @@
 # Forms
 
 The static site (`frontend/`) has no server of its own, so its forms post to this backend. `POST /forms/contact` (route
-`forms.contact`) is a public endpoint for the browsers of the visitors. It is not part of `/cms-api` (that one is for the build agent:
-IP allowlist and token) and not part of the `web` middleware group: a plain cross-origin form post has no CSRF token, and the
+`forms.contact`) is a public endpoint for the browsers of the visitors. It is not part of `/cms-api` (that one is for the publishers of
+the sites, over FastCGI on the project network, with their tokens) and not part of the `web` middleware group: a plain cross-origin form post has no CSRF token, and the
 endpoint needs no cookie or session.
 
 ## How a post is handled

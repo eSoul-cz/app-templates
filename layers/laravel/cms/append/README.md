@@ -90,6 +90,7 @@ asks the publisher of a site to build it, and each site's build reads its conten
   by the hash of the export against the hash of the last successful publish.
 - **Where this backend lives:** on a subdomain of the site (default) or, as a documented exception, under `/admin` of the site's domain (`CMS_ADMIN_PATH_MODE=true`,
   `SESSION_PATH=/admin`); see `.env.example` and the README of the `astro-cms` monorepo.
-- **Persistent paths** (bind mounts of the stack): `storage/app/cms-public`, `storage/app/cms-media`, `storage/app/private/forms-last-resort`. The build agent has to be in
-  `CMS_API_ALLOWED_IPS`.
+- **Persistent paths** (bind mounts of the stack): `storage/app/cms-public`, `storage/app/cms-media`, `storage/app/private/forms-last-resort`. The site's NGINX refuses
+  `/cms-api/` (the publishers reach it over FastCGI on the project network) and `CMS_API_ALLOWED_IPS` stays empty; only a site on the Jenkins
+  fallback keeps `/cms-api/` public, with its build agent in `CMS_API_ALLOWED_IPS`.
 - A static site without a CMS that only needs forms starts from this template too: it creates its site (`cms:site:create`) for the form's origin and ignores the pages.

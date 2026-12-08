@@ -26,6 +26,14 @@ Migration: what an existing project must do (or "none").
 
 ## Unreleased
 
+### 2026-12-08: The CMS docs describe publishing through the publisher
+
+Affects: `astro-cms` / `astro-cms/root` (`README.md`, `docker/nginx.example`), `laravel-cms` / `laravel/cms` (`README.md`, `docs/forms.md`), `astro-cms-frontend` / `astro/cms-client` (`.env.example`, `README.md`)
+
+The monorepo README's "Publish flow" now describes the publisher (`DEPLOY_SCHEME` auto and manual, what the editor sees, failures, rollback, sites and their `CMS_SITE_<KEY>_*` tokens) instead of the Jenkins job; the Jenkins publish is the new subsection "Jenkins fallback", and the section "Publisher and project network" is folded into "Publish flow". The setup checklist names the site tokens and the manifest keys. `docker/nginx.example` refuses `/cms-api/` and serves `site/current`. The texts that put the build agent in `CMS_API_ALLOWED_IPS` or named `CMS_EXPORT_TOKEN` now say that the allowlist stays empty and name the site's export token.
+
+Migration: none for the code. A project that has moved to the publisher takes the README text and the `/cms-api/` refusal of `docker/nginx.example`; a project on the Jenkins fallback keeps routing `/cms-api/`.
+
 ### 2026-12-07: Incremental publisher builds behind `PUBLISHER_INCREMENTAL`
 
 Affects: `astro-cms-frontend` / `astro/cms-client` (`astro.config.mjs`, `src/lib/cms/site.ts`, `src/pages/[...slug].astro`, `src/pages/[...slug].md.ts`, `scripts/publish-build.sh`, `publisher/`, `README.md`)

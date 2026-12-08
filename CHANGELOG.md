@@ -36,6 +36,19 @@ Fixes from a review of the catalog move:
 - **Form tests:** they assert the answer's code and the offered contact address, or compare with the catalog in the page's language, instead of fixed message text.
 
 Migration: take the listed files.
+### 2026-12-08: i18n review fixes: the language switch, links in HTML copy, named route groups, Accept-Language q=0, Czech framework messages
+
+Affects: addon `i18n` / layers `addons/i18n/core` (`app/Infrastructure/Http/Controllers/LocaleController.php`, `app/Infrastructure/Localization/{CatalogHtmlSanitizer,LocalizedRoutes}.php`, `app/Infrastructure/Http/Middleware/SetLocale.php`, `lang/gettext/cs_CZ/LC_MESSAGES/laravel.po`, `docs/i18n.md`, `tests/Feature/Addons/I18n/{CatalogHtmlSanitizerTest,LocaleRedirectTest,LocalizedPages,LocalizedRoutesTest,SwitchLocaleTest}.php`), `addons/i18n/vue` (`resources/js/i18n/sanitize.ts`, new `resources/js/i18n/sanitize.test.ts`)
+
+Fixes from a review of the addon in a project:
+- **Language switch:** a `Referer` that is not a URL (`http://:80`) answered `400`. The switch now returns the visitor to `/`, as it does for one from another host.
+- **Links in HTML copy:** the PHP sanitizer kept link targets that the compiler refuses in a literal `href`. These were paths relative to the page (`kontakt`, `../x`) and the protocol-relative `//host`. Through an interpolated value, a link could leave the site. Now only `/path`, `#`, `?`, `https:`, `mailto:` and `tel:` stay, as in `sanitize.ts`. Both sanitizers also refuse `/\host`, which browsers read as `//host`.
+- **Named route groups:** for `Route::localized()` inside a named group (`Route::name('account.')`), Laravel names the variants `account.contact` and `account.en.contact`. `URL::localizedRoute()`, the language switch and the hreflang alternates looked for `en.account.contact`, so they fell back to the default locale. They now keep the group's prefix in front.
+- **Accept-Language:** a language the visitor refuses with `q=0` (`fr, en;q=0`) no longer redirects `/` to it.
+- **Czech framework messages (`laravel.po`):** `any_of` and `in_array_keys` now start with a capital letter. `doesnt_start_with` and `doesnt_end_with` now say "nesmí" ("must not"), and `doesnt_start_with` loses a stray "Číslo". `lte.file` now says "menší nebo rovna" (it said "menší než"); `gte.file` and `lte.numeric` get the same wording fix. `alpha_dash` loses the claim that Czech letters are not supported: the rule accepts them unless it is given `ascii`.
+- **docs/i18n.md:** the PHP helper `langText()` returns unescaped text, so print it with `{{ }}`. Only `catalog.po` is checked strictly at build: `translations:compile` drops fuzzy entries of `laravel.po` and accepts an incomplete one. The example of adding a locale uses `de_DE`, because `texts:locale:add` refuses a PO file that already exists.
+
+Migration: take the listed files. A project test that asserts one of the changed Czech messages must expect the new wording.
 
 ### 2026-12-08: Czech plurals have their 2-4 form (lsr/text-catalog 0.5)
 

@@ -26,6 +26,19 @@ Migration: what an existing project must do (or "none").
 
 ## Unreleased
 
+### 2026-12-08: CMS rollback: an unknown outcome pauses, the release decides what ends a rollback
+
+Affects: `laravel-cms` / `laravel/cms` (`app/Domain/Cms/{PublishStatus,RollbackRefusal}.php`, `app/Domain/CQRS/Cms/CurrentPublish.php`, `app/Domain/CQRS/Command/Cms/RollBackSiteCommandHandler.php`, `app/Infrastructure/Filament/{RollbackNotice,Pages/PublishWebsite}.php`, `app/Infrastructure/Console/Commands/PrunePublicMedia.php`, `README.md`, `tests/Feature/Cms/{RollbackTest,PrunePublicMediaTest}.php`)
+
+Fixes from a second review of the admin rollback:
+- **Unknown outcome:** a rollback whose answer was lost, and whose release the publisher cannot name, is recorded with the new status `unknown`. It pauses automatic publishing like a rollback, and the banner asks the administrator to check the site.
+- **Pause always written:** the pause is written by a query, so a resume during the switch can no longer leave a fresh rollback unpaused.
+- **What ends a rollback:** a build ends a rollback only when it installs a newer release than the one the rollback left. A late or repeated start report of an older build no longer ends it, and a publish started while the rollback was being recorded ends it once installed.
+- **Media prune:** nothing is pruned from a site that may serve a release whose build the history does not hold.
+- **Banner test:** a test shows that the banner escapes the site name.
+
+Migration: take the listed files from the template. Code that matches on `PublishStatus` handles `unknown`, and `isFinished()` is true for it.
+
 ### 2026-12-08: The CMS asks the publisher which release a site serves
 
 Affects: `laravel-cms` / `laravel/cms` (`app/Application/Contract/Cms/SiteRollback.php`, `app/Infrastructure/Cms/PublisherClient.php`, `app/Domain/CQRS/Command/Cms/RollBackSiteCommandHandler.php`, `README.md`, `tests/Feature/Cms/RollbackTest.php`), `astro-cms` / `astro-cms/root` (`docs/contract.md`)

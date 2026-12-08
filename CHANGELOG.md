@@ -26,6 +26,21 @@ Migration: what an existing project must do (or "none").
 
 ## Unreleased
 
+### 2026-12-08: CMS rollback: lost answers, one lock with automatic publishing, the media of kept releases
+
+Affects: `laravel-cms` / `laravel/cms` (new: `app/Application/Cms/SitePublishLock.php`, `database/factories/PublishFactory.php`; changed: `RollBackSiteCommandHandler`, `SiteRollback`, `PublisherClient`, `AutoPublishSite`, `PrunePublicMedia`, `PublishWebsite`, `Publish`, `README.md`, `tests/Feature/Cms/{RollbackTest,PrunePublicMediaTest}.php`), `astro-cms` / `astro-cms/root` (`docs/contract.md`)
+
+Fixes from a project review of the admin rollback:
+- **Lost answer:** when the publisher's answer to a rollback is lost, the site's `/.well-known/release` decides. If the site serves the release, the rollback is recorded and automatic publishing pauses; otherwise the failure says whether the release could be read.
+- **One transaction:** the rollback row and the pause are written in one transaction.
+- **One lock:** a rollback and an automatic publish of the same site share a lock (`SitePublishLock`), so an automatic publish no longer starts between the switch and the pause. A rollback that cannot get the lock within 15 s is refused as busy.
+- **Resume publishing:** the dialog always lists the sites it resumes, and only the confirmed sites that are still paused are resumed.
+- **Status:** a failed build before a rollback no longer shows the site as failed.
+- **Media prune:** the prune keeps the files of every release the publisher keeps (the newest three, the active and the previous one), so a rollback never lands on missing images.
+- **Tests:** they build publishes with the new `PublishFactory`.
+
+Migration: take the listed files from the template. A custom `SiteRollback` implements `servedRelease()`.
+
 ### 2026-12-08: Roll a site back from the CMS admin, and pause automatic publishing after it
 
 Affects: `laravel-cms` / `laravel/cms` (new: `app/Application/Contract/Cms/SiteRollback.php`, `app/Domain/Cms/{RollbackRefused,RollbackRefusal}.php`, `app/Domain/CQRS/Command/Cms/{RollBackSite,ResumeAutoPublish}Command{,Handler}.php`, `app/Infrastructure/Filament/RollbackNotice.php`, `resources/views/filament/cms/rollback-banner.blade.php`, `database/migrations/2026_12_08_000001_add_site_rollbacks.php`, `tests/Feature/Cms/RollbackTest.php`; changed: `PublisherClient`, `CurrentPublish`, `PublishTrigger`, `Publish`, `Site`, `QueueAutoPublish`, `AutoPublishSite`, `PublishWebsite`, `PrunePublicMedia`, the publish overview and changes queries, `CmsServiceProvider`, `README.md`, `tests/Feature/Cms/ScopedSiteModeTest.php`), `astro-cms` / `astro-cms/root` (`docs/contract.md`)

@@ -5,6 +5,8 @@ the guideline `package/design-system` (`frontend.md`, "Design to component map")
 
 ## Component map
 
+Only components are listed: a component has behaviour, CSS of its own, or a structure that pages reuse for different content. The layout classes (`app-stack`, `app-cluster`, `app-grid`, `app-sidebar`, `app-center`) and the utilities of `utilities.css` are not components, and a structure used once stays in the page's HTML.
+
 `Status` is one of `template` (the copy as the addon shipped it), `edited` (the copy changed; the reason is in the Deviations table) or `own` (the project's own component).
 
 | Pencil component › variant | Component | Props / variant | Status |

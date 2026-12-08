@@ -1,6 +1,6 @@
 {
     "name": "design-system",
-    "description": "The default styling system: the design system as code the project owns. Plain CSS layers, Vue and Astro components (on reka-ui) with their CSS, stories and keyboard and axe tests, a polyfill loader, the project's lint (ESLint plugin, stylelint preset), the CSS entry, the token file with a neutral value for every token the components read, the sample, sign-in and layout files composed from the components, Storybook, docs/design-system/ and the guideline layer package/design-system. A project has this addon or tailwind-shadcn, not both; a project that has Tailwind migrates with docs/design-system/README.md.",
+    "description": "The default styling system: the design system as code the project owns. Plain CSS layers with the layout classes and utilities, Vue and Astro components (on reka-ui) with their CSS, stories and keyboard and axe tests, a polyfill loader, the project's lint (ESLint plugin, stylelint preset), the CSS entry, the token file with a neutral value for every token the components read, the sample, sign-in and layout files written with the components and the layout classes, Storybook, docs/design-system/ and the guideline layer package/design-system. A project has this addon or tailwind-shadcn, not both; a project that has Tailwind migrates with docs/design-system/README.md.",
     "conflicts": [
         "tailwind-shadcn"
     ],

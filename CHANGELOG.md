@@ -26,6 +26,14 @@ Migration: what an existing project must do (or "none").
 
 ## Unreleased
 
+### 2026-12-08: The Filament panel runs in the language each user picks
+
+Affects: `laravel-filament`, `laravel-inertia-filament`, `laravel-cms` / `laravel/filament` (`app/Domain/Providers/Filament/AdminPanelProvider.php`, `app/Infrastructure/Filament/PanelLanguage.php`, `app/Infrastructure/Http/Middleware/SetPanelLanguage.php`, `app/Infrastructure/Models/User.php`, `config/admin.php`, `database/migrations/0001_01_01_000005_add_locale_to_users_table.php`, `.env.example`, `README.md`, `tests/Feature/AdminPanelLanguageTest.php`), `laravel/cms` (`app/Infrastructure/Models/User.php`, the `@property` only); addon `i18n` / `addons/i18n/core` (`docs/i18n.md`)
+
+Step 0 of the admin localisation (option (c) of `docs/plan/cms-admin-localisation.md` in esoul-infrastructure). The user menu of the panel lists the languages of the new `ADMIN_LOCALES` (`config/admin.php`, `.env.example` `en,cs`) by their own names. A pick is stored in the new nullable `users.locale`. The panel middleware `SetPanelLanguage`, also persistent for Livewire's requests, runs the panel in it. Without a choice, or with one the list no longer holds, the panel stays in `APP_LOCALE`. Filament's own interface follows from Filament's translation files. The project's own panel text stays as it is; moving it into the text catalog is a later step.
+
+Migration: take the listed files and run the migration. In `AdminPanelProvider`, add `SetPanelLanguage` to `->middleware()` after `SubstituteBindings`, `->persistentMiddleware([SetPanelLanguage::class])` and `->userMenuItems(PanelLanguage::menuItems())`. Set `ADMIN_LOCALES` in every environment (a Czech client's project: `APP_LOCALE=cs`, `ADMIN_LOCALES=cs,en`); without it the panel stays in `APP_LOCALE` and the menu offers no languages.
+
 ### 2026-12-08: CMS rollback: an unknown outcome pauses, the release decides what ends a rollback
 
 Affects: `laravel-cms` / `laravel/cms` (`app/Domain/Cms/{PublishStatus,RollbackRefusal}.php`, `app/Domain/CQRS/Cms/CurrentPublish.php`, `app/Domain/CQRS/Command/Cms/RollBackSiteCommandHandler.php`, `app/Infrastructure/Filament/{RollbackNotice,Pages/PublishWebsite}.php`, `app/Infrastructure/Console/Commands/PrunePublicMedia.php`, `README.md`, `tests/Feature/Cms/{RollbackTest,PrunePublicMediaTest}.php`)

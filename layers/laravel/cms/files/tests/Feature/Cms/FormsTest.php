@@ -236,8 +236,8 @@ final class FormsTest extends FormsTestCase
         $this->submit(['locale' => 'cs', 'email' => 'not-an-email', 'name' => ''], json: true)
             ->assertStatus(422)
             ->assertJsonPath('message', 'Zkontrolujte prosím formulář a zkuste to znovu.')
-            ->assertJsonPath('errors.email.0', 'Pole e-mail musí být platná e-mailová adresa.')
-            ->assertJsonPath('errors.name.0', 'Pole jméno je povinné.');
+            ->assertJsonPath('errors.email.0', 'E-mail není platný formát.')
+            ->assertJsonPath('errors.name.0', 'Jméno musí být vyplněno.');
 
         $this->submit(['locale' => 'cs'], headers: ['Origin' => 'https://evil.example.net'], json: true)
             ->assertForbidden()

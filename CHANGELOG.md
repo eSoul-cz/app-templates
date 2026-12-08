@@ -26,6 +26,16 @@ Migration: what an existing project must do (or "none").
 
 ## Unreleased
 
+### 2026-12-08: laravel-cms always carries the i18n addon
+
+Affects: `laravel-cms` (`variants/laravel-cms.json`: `"addons": ["i18n"]`, so every build applies the layers of `addons/i18n/core`) / `laravel/cms` (removed: `lang/cs/validation.php`; `docs/forms.md`, `tests/Feature/Cms/FormsTest.php`)
+
+Step 3 of the admin localisation (option (c) of `docs/plan/cms-admin-localisation.md` in esoul-infrastructure). The CMS gets the text catalog in every build: `lsr/text-catalog`, `lsr/translations`, `lang/locales.json`, the `laravel` gettext domain, `langText()` and `langHtmlText()`, and the compiles in the image, in the Jenkinsfile and in CI. Its `.esoul/template.json` lists `i18n` among the `addons`. Nothing in `laravel/cms` uses the catalog yet: moving the admin copy into NEON is the next step, and it will rely on this one.
+
+The form endpoint's Czech validation errors now come from the addon's `laravel.po`, which serves Laravel's validation messages for every locale in `lang/locales.json`. The partial `lang/cs/validation.php` no longer had any effect, so it was removed. The Czech errors now read, for example, `E-mail není platný formát.` and `Jméno musí být vyplněno.`.
+
+Migration: from an `app-templates` checkout at this commit or later, run `bin/templates addon:apply i18n <project>`. It adds the catalog to the project and lists the addon in `.esoul/template.json`, then runs `composer update` for the new packages and `esoul-guidelines sync` (it adds `package/i18n`). Run `php artisan translations:compile` and `php artisan texts:cache:compile` once and commit the PO files they write under `lang/gettext`. The release image needs the `php-fpm-laravel` base with `ext-gettext` for the default `native` driver; `TRANSLATIONS_DRIVER=php` works without it. Delete `lang/cs/validation.php`, or move its wording into `lang/gettext/cs_CZ/LC_MESSAGES/laravel.po`. Take `docs/forms.md`, and in your tests expect the PO's wording for the validation errors. A project that already took the addon: only the `laravel/cms` files.
+
 ### 2026-12-08: The i18n addon's PHP part works without Inertia
 
 Affects: addon `i18n` / layers `addons/i18n/core` (`app/Infrastructure/Localization/helpers.php`, `composer.json` `autoload.files`, `config/text-catalog.php`, `app/Infrastructure/Http/Middleware/SetLocale.php`, `docs/i18n.md`, `tests/Feature/Addons/I18n/{CatalogRenderingTest,LocalizedPages}.php`), `addons/i18n/vue` (`app/Infrastructure/Localization/LocaleProps.php`, `resources/text-catalog/welcome.neon`, `tests/Feature/Addons/I18n/SetLocaleMiddlewareTest.php`, the `inertia-shared-props` insert, all moved from `core`)

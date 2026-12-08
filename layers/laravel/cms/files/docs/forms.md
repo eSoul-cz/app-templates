@@ -14,9 +14,10 @@ of the page the form is on (`cs`, `en`, `de-at`; ADR-0012).
 
 0. **Language** (middleware `UseFormLocale`): every answer, the validation errors and a refused origin included, is in the language of
    `locale`, looked up by its language part (`de-at` reads `lang/de`); without `locale` in `APP_LOCALE`, and a language
-   without translations falls back to `APP_FALLBACK_LOCALE`. The template ships `lang/en` and `lang/cs` (`forms.php`, and `validation.php` for the rules of the form); a project
-   adds `lang/<language>/forms.php` **and** `lang/<language>/validation.php` (the rules of the form) for each language of its sites, e.g. `lang/de/`; without
-   `validation.php` the validation errors of that language fall back to `APP_FALLBACK_LOCALE`. The submission records the language (`locale`; a value that is not a
+   without translations falls back to `APP_FALLBACK_LOCALE`. The template ships `lang/en/forms.php` and `lang/cs/forms.php`; the validation errors of a locale listed in
+   `lang/locales.json` come from its `laravel.po` (the `laravel` gettext domain, `docs/i18n.md`; the template ships the Czech one). For another language of its sites a
+   project adds `lang/<language>/forms.php` **and** either lists the locale with its `laravel.po` or adds `lang/<language>/validation.php` (the rules of the form), e.g.
+   `lang/de/`; without either the validation errors of that language fall back to `APP_FALLBACK_LOCALE`. The submission records the language (`locale`; a value that is not a
    language code is not recorded).
 
 1. **Origin check** (middleware `RequireAllowedFormOrigin`, `FormOrigins`): the `Origin` header, else the origin of the `Referer`, must be the

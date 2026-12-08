@@ -45,11 +45,12 @@ def publishVariants() {
     // Variant name -> its checks, filled in `Publish: prepare` (a variant without a `ci` key is neither checked nor published).
     Map<String, Map> publishable = [:]
 
-    // On the Quick node or a general one, like the checks above, so that a publish does not wait behind the long test
-    // runs. On trial since 2026-11-23: Quick has one executor and is meant for builds of up to 15 minutes, and this step
-    // keeps its own 90 minute limit while its real duration is measured. If it turns out to hold the node for long, it
-    // goes back to a plain `node`.
-    node('quick || general') {
+    // On a general node only, never on Quick. The publish runs 18 full variant checks and takes 25 to 30 minutes, past
+    // the 15 minutes Quick is meant for. A general node sets CI_RESOURCE_LOCK_LABEL, so the test containers take the
+    // linux-ci-slot lock and do not run alongside the long test runs of other repositories. Quick takes no lock: main
+    // #83 and #84 ran there next to such builds and failed on process timeouts while the host waited on memory 68-88%
+    // of the time (ledger T-261208-s4tz). The builder checks above stay on `quick || general`.
+    node('general') {
         try {
             timeout(time: 90, unit: 'MINUTES') {
                 String sourceCommit

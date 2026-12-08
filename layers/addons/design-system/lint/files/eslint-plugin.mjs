@@ -130,14 +130,14 @@ const noInlineStyle = {
         type: 'problem',
         schema: [{ type: 'object', properties: { allowCustomProperties: { type: 'boolean' } }, additionalProperties: false }],
         docs: {
-            description: "No `style` attribute: arrangement is the layout primitives' props, appearance is a token.",
+            description: 'No `style` attribute: arrangement is a layout class, appearance is a token.',
         },
     },
     create(context) {
         const allowCustomProperties = context.options[0]?.allowCustomProperties === true;
         const message = allowCustomProperties
-            ? 'An inline style may set custom properties only (style="--name: value"). Use a layout primitive prop, a component variant, or an own component for anything else.'
-            : 'An inline style is not allowed. Use a layout primitive prop, a component variant, or an own component.';
+            ? 'An inline style may set custom properties only (style="--name: value"). Use a layout class, a utility, a component variant, or an own component for anything else.'
+            : 'An inline style is not allowed. Use a layout class, a utility, a component variant, or an own component.';
         const services = context.sourceCode.parserServices;
         if (services?.defineTemplateBodyVisitor) {
             return services.defineTemplateBodyVisitor({
@@ -173,12 +173,16 @@ const noStyleBinding = {
     },
 };
 
-/** A `<style>` block of a Vue single-file component, or a `<style>` element of an Astro component. */
+/**
+ * A `<style>` block of a Vue single-file component, or a `<style>` element of an Astro component. Reported as a warning outside the design system:
+ * a rule of its own in a page is a sign that it belongs in a component, a layout primitive or a utility.
+ */
 /** @type {import('eslint').Rule.RuleModule} */
 const noStyleBlock = {
-    meta: { type: 'problem', schema: [], docs: { description: 'No `<style>` block outside the design system.' } },
+    meta: { type: 'problem', schema: [], docs: { description: 'A `<style>` block outside the design system is discouraged.' } },
     create(context) {
-        const message = 'A <style> block is not allowed outside the design system. Only a component of the design system has one.';
+        const message =
+            'A <style> block outside the design system is discouraged: a rule of its own belongs in a component, a layout primitive or a utility.';
         const services = context.sourceCode.parserServices;
         if (services?.getDocumentFragment) {
             return {

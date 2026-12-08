@@ -17,10 +17,20 @@ async function rules(config: Linter.Config[], filePath: string, code: string): P
 describe('eslint rules of the design system', () => {
     const lint = (filePath: string, code: string) => rules([vue, ...designSystem], filePath, code);
 
-    it('bans <style> and :style in a page, and allows both in the design system', async () => {
+    it('bans :style in a page and warns about <style>, and allows both in the design system', async () => {
         const sfc = '<template><div :style="{ color: c }" /></template>\n<style>a { color: red }</style>\n';
         expect(await lint('src/pages/Home.vue', sfc)).toEqual(['design-system/no-style-binding', 'design-system/no-style-block']);
         expect(await lint('src/design-system/ui/AppTeaser/AppTeaser.vue', sfc)).toEqual([]);
+    });
+
+    it('reports a <style> block outside the design system as a warning, not an error', async () => {
+        const eslint = new ESLint({ overrideConfigFile: true, overrideConfig: [vue, ...designSystem] });
+        const [result] = await eslint.lintText('<template><p>x</p></template>\n<style>p { color: red }</style>\n', {
+            filePath: 'src/pages/Home.vue',
+        });
+        expect(result?.messages.map((message) => [message.ruleId, message.severity])).toEqual([['design-system/no-style-block', 1]]);
+        expect(result?.errorCount).toBe(0);
+        expect(result?.warningCount).toBe(1);
     });
 
     it('bans a style attribute outside the design system, custom properties included', async () => {
@@ -78,7 +88,7 @@ describe('eslint rules of the design system', () => {
         const sibling = [
             "import AppButton from '../AppButton/AppButton.vue';",
             "import { items } from '../AppMenu/items';",
-            "import AppStack from '../AppStack/AppStack.vue';",
+            "import AppLink from '../AppLink/AppLink.vue';",
             "import AppCard from '../AppCard/AppCard.astro';",
             "import AppButtonIsland from '../vue/AppButton/AppButton.vue';",
             "import AppCarouselSlide from './AppCarouselSlide.vue';",

@@ -12,7 +12,15 @@ async function rules(filePath: string, code: string): Promise<string[]> {
 }
 
 describe('eslint rules of the design system in .astro files', () => {
-    it('bans <style>, a style attribute and the engine in a page, and allows <style> in a component of the design system', async () => {
+    it('reports a <style> element outside the design system as a warning, not an error', async () => {
+        const config: Linter.Config[] = [...astro.configs.recommended, ...designSystem];
+        const eslint = new ESLint({ overrideConfigFile: true, overrideConfig: config });
+        const [result] = await eslint.lintText('---\n---\n<p>x</p>\n<style>p { color: red }</style>\n', { filePath: 'src/pages/index.astro' });
+        expect(result?.messages.map((message) => [message.ruleId, message.severity])).toEqual([['design-system/no-style-block', 1]]);
+        expect(result?.errorCount).toBe(0);
+    });
+
+    it('bans a style attribute and the engine and warns about <style> in a page, and allows <style> in a component of the design system', async () => {
         const page = '---\nimport { DropdownMenuRoot } from \'reka-ui\';\n---\n<p style="color: red">x</p>\n<style>p { color: red }</style>\n';
         expect((await rules('src/pages/index.astro', page)).sort()).toEqual([
             'design-system/no-engine-imports',

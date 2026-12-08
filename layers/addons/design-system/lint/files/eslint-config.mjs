@@ -45,7 +45,8 @@ export default [
         ignores: DESIGN_SYSTEM,
         plugins: { 'design-system': plugin },
         rules: {
-            'design-system/no-style-block': 'error',
+            // A rule of its own in a page is discouraged, not forbidden: it belongs in a component, a layout primitive or a utility.
+            'design-system/no-style-block': 'warn',
             'design-system/no-style-binding': 'error',
         },
     },

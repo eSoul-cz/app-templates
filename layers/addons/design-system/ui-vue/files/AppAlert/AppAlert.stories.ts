@@ -1,6 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/vue3';
 import { h } from 'vue';
-import AppStack from '../AppStack/AppStack.vue';
 import AppAlert from './AppAlert.vue';
 
 const meta = {
@@ -27,7 +26,9 @@ export const WithoutTitle: Story = { args: { title: undefined } };
 export const Tones: Story = {
     render: () => ({
         setup: () => () =>
-            h(AppStack, { gap: 's' }, () =>
+            h(
+                'div',
+                { class: 'app-stack', 'data-gap': 's' },
                 (['info', 'success', 'warning', 'danger'] as const).map((tone) =>
                     h(AppAlert, { tone, title: tone }, () => `A message in the ${tone} tone.`),
                 ),

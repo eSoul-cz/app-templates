@@ -1,6 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/vue3';
 import { h } from 'vue';
-import AppCluster from '../AppCluster/AppCluster.vue';
 import AppButton from './AppButton.vue';
 
 const meta = {
@@ -31,7 +30,7 @@ export const DisabledLink: Story = { args: { href: '#target', disabled: true } }
 export const Sizes: Story = {
     render: () => ({
         setup: () => () =>
-            h(AppCluster, null, () => [
+            h('div', { class: 'app-cluster' }, [
                 h(AppButton, { size: 's' }, () => 'Small'),
                 h(AppButton, { size: 'm' }, () => 'Medium'),
                 h(AppButton, { size: 'l' }, () => 'Large'),

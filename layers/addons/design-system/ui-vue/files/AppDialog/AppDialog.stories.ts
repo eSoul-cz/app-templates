@@ -1,7 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/vue3';
 import { h } from 'vue';
 import AppButton from '../AppButton/AppButton.vue';
-import AppCluster from '../AppCluster/AppCluster.vue';
 import AppDialog from './AppDialog.vue';
 
 const meta = {
@@ -50,7 +49,7 @@ export const OpenerAndCluster: Story = {
     render: (args) => ({
         setup: () => () =>
             h('div', [
-                h(AppCluster, null, () => [
+                h('div', { class: 'app-cluster' }, [
                     h(AppButton, { commandfor: 'story-dialog', command: 'show-modal' }, () => 'Open'),
                     h(AppButton, { variant: 'secondary' }, () => 'Another control'),
                 ]),

@@ -1,6 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/vue3';
 import { h } from 'vue';
-import AppCluster from '../AppCluster/AppCluster.vue';
 import AppLink from './AppLink.vue';
 
 const meta = {
@@ -33,7 +32,7 @@ export const AsComponent: Story = {
         setup: () => {
             const RouterLinkStandIn = (props: { href?: string }, { slots }: { slots: { default?: () => unknown } }) =>
                 h('a', { href: props.href, 'data-router-link': '' }, slots.default?.() as never);
-            return () => h(AppCluster, null, () => [h(AppLink, { ...args, as: RouterLinkStandIn }, () => 'Through a component')]);
+            return () => h('div', { class: 'app-cluster' }, [h(AppLink, { ...args, as: RouterLinkStandIn }, () => 'Through a component')]);
         },
     }),
 };

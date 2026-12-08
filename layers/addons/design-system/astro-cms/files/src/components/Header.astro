@@ -4,7 +4,7 @@
 // its links are in the server HTML too, the island only folds them behind a button.
 import type { Dictionary } from '../i18n/locales';
 import type { LanguageLink, MenuLink } from '../lib/cms/routes';
-import { AppCenter, AppCluster, AppLink, AppResponsiveNav } from './ui';
+import { AppLink, AppResponsiveNav } from './ui';
 import MobileMenu from './MobileMenu.vue';
 
 interface Props {
@@ -20,12 +20,12 @@ const { siteName, homeHref, links, languages, texts } = Astro.props;
 ---
 
 <header>
-    <AppCenter>
-        <AppCluster justify="between">
+    <div class="app-center">
+        <div class="app-cluster" data-justify="between">
             <AppLink href={homeHref}>{siteName}</AppLink>
             <AppResponsiveNav>
                 <nav slot="desktop" aria-label={texts.mainNavigation}>
-                    <AppCluster as="ul" gap="m">
+                    <ul class="app-cluster" data-gap="m">
                         {
                             links.map((link) => (
                                 <li>
@@ -33,14 +33,14 @@ const { siteName, homeHref, links, languages, texts } = Astro.props;
                                 </li>
                             ))
                         }
-                    </AppCluster>
+                    </ul>
                 </nav>
                 <MobileMenu slot="mobile" client:visible links={links} label={texts.menu} />
             </AppResponsiveNav>
             {
                 languages.length > 0 && (
                     <nav aria-label={texts.languages}>
-                        <AppCluster as="ul" gap="s">
+                        <ul class="app-cluster">
                             {languages.map((link) => (
                                 <li>
                                     <AppLink
@@ -53,10 +53,10 @@ const { siteName, homeHref, links, languages, texts } = Astro.props;
                                     </AppLink>
                                 </li>
                             ))}
-                        </AppCluster>
+                        </ul>
                     </nav>
                 )
             }
-        </AppCluster>
-    </AppCenter>
+        </div>
+    </div>
 </header>

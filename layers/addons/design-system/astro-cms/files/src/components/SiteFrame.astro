@@ -6,7 +6,7 @@ import type { Alternate } from '../lib/cms/routes';
 import { loadSite } from '../lib/cms/site';
 import type { CmsPage } from '../lib/cms/schema';
 import Header from './Header.astro';
-import { AppCenter, AppLink, AppStack } from './ui';
+import { AppLink } from './ui';
 
 interface Props {
     page?: CmsPage;
@@ -54,8 +54,8 @@ const languages =
     />
     <slot />
     <footer slot="footer">
-        <AppCenter>
-            <AppStack gap="xs">
+        <div class="app-center">
+            <div class="app-stack" data-gap="xs">
                 <p><strong>{settings.siteName}</strong></p>
                 {settings.footerText && <p>{settings.footerText}</p>}
                 {
@@ -65,7 +65,7 @@ const languages =
                         </p>
                     )
                 }
-            </AppStack>
-        </AppCenter>
+            </div>
+        </div>
     </footer>
 </BaseLayout>

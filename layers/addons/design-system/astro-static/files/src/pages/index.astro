@@ -1,5 +1,4 @@
 ---
-import { AppCenter, AppStack } from '../components/ui';
 import BaseLayout from '../layouts/BaseLayout.astro';
 import { pageByPath, siteLocale, siteName } from '../lib/site-pages';
 
@@ -7,10 +6,10 @@ const page = pageByPath('/')!;
 ---
 
 <BaseLayout title={page.title} lang={siteLocale} description={page.description} siteName={siteName}>
-    <AppCenter>
-        <AppStack gap="l">
+    <div class="app-center">
+        <div class="app-stack" data-gap="l">
             <h1>It works</h1>
             <p>Replace this page. Layout, the design system, fonts, sitemap, llms.txt and the robots switch are already wired.</p>
-        </AppStack>
-    </AppCenter>
+        </div>
+    </div>
 </BaseLayout>

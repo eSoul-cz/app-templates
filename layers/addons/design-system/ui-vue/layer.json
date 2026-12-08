@@ -1,5 +1,5 @@
 {
-    "description": "The Vue components of the design system, written once and placed in each variant: the components with their CSS, stories and keyboard and axe specs, the shared types and the Playwright harness. Laravel and LSR: <js-root>/design-system/ui/; Astro: src/components/ui/vue/ (the islands).",
+    "description": "The Vue components of the design system, written once and placed in each variant: the components with their CSS, stories and keyboard and axe specs and the Playwright harness. Laravel and LSR: <js-root>/design-system/ui/; Astro: src/components/ui/vue/ (the islands).",
     "into": {
         "laravel-inertia": "resources/js/design-system/ui",
         "laravel-inertia-filament": "resources/js/design-system/ui",

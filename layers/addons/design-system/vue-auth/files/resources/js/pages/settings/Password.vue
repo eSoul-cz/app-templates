@@ -2,7 +2,7 @@
 import { Head, useForm } from '@inertiajs/vue3';
 
 import { useTranslations } from '@/composables/useTranslations';
-import { AppAlert, AppButton, AppCenter, AppStack, AppTextField } from '@/design-system';
+import { AppAlert, AppButton, AppTextField } from '@/design-system';
 import AuthenticatedLayout from '@/layouts/AuthenticatedLayout.vue';
 import passwordRoutes from '@/routes/password';
 
@@ -41,8 +41,8 @@ function submit(): void {
 <template>
     <Head :title="t('sign-in.password.title')" />
 
-    <AppCenter width="narrow">
-        <AppStack>
+    <div class="app-center" data-width="narrow">
+        <div class="app-stack">
             <h1>{{ t('sign-in.password.title') }}</h1>
             <p>{{ t('sign-in.password.description') }}</p>
 
@@ -50,7 +50,7 @@ function submit(): void {
             <AppAlert v-else-if="status" tone="success">{{ status }}</AppAlert>
 
             <form novalidate @submit.prevent="submit">
-                <AppStack>
+                <div class="app-stack">
                     <AppTextField
                         v-model="form.current_password"
                         name="current_password"
@@ -81,8 +81,8 @@ function submit(): void {
                     />
 
                     <AppButton type="submit" :loading="form.processing">{{ t('sign-in.password.submit') }}</AppButton>
-                </AppStack>
+                </div>
             </form>
-        </AppStack>
-    </AppCenter>
+        </div>
+    </div>
 </template>

@@ -3,7 +3,7 @@ import { Head, Link, useForm } from '@inertiajs/vue3';
 
 import { store } from '@/actions/App/Infrastructure/Http/Controllers/Auth/AuthenticatedSessionController';
 import { useTranslations } from '@/composables/useTranslations';
-import { AppAlert, AppButton, AppCheckbox, AppLink, AppStack, AppTextField } from '@/design-system';
+import { AppAlert, AppButton, AppCheckbox, AppLink, AppTextField } from '@/design-system';
 import AuthLayout from '@/layouts/AuthLayout.vue';
 import passwordRoutes from '@/routes/password';
 
@@ -33,14 +33,14 @@ function submit(): void {
 <template>
     <Head :title="t('sign-in.login.title')" />
 
-    <AppStack>
+    <div class="app-stack">
         <h1>{{ t('sign-in.login.title') }}</h1>
         <p>{{ t('sign-in.login.description') }}</p>
 
         <AppAlert v-if="status">{{ status }}</AppAlert>
 
         <form novalidate @submit.prevent="submit">
-            <AppStack>
+            <div class="app-stack">
                 <AppTextField
                     v-model="form.email"
                     name="email"
@@ -65,7 +65,7 @@ function submit(): void {
                 <AppButton type="submit" :loading="form.processing">{{ t('sign-in.login.submit') }}</AppButton>
 
                 <AppLink :as="Link" :href="passwordRoutes.request().url">{{ t('sign-in.login.forgot') }}</AppLink>
-            </AppStack>
+            </div>
         </form>
-    </AppStack>
+    </div>
 </template>

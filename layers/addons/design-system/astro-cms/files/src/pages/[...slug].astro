@@ -4,7 +4,6 @@
 // interface of its language, marks its content with the language of that content and names the original as canonical.
 import Blocks from '../components/Blocks.astro';
 import SiteFrame from '../components/SiteFrame.astro';
-import { AppCenter, AppStack } from '../components/ui';
 import { loadSite } from '../lib/cms/site';
 import type { CmsPage } from '../lib/cms/schema';
 
@@ -30,13 +29,13 @@ const contentLang = page.fallback?.contentLocale;
     canonicalPath={page.fallback?.originalPath ?? null}
     alternates={routes.alternates(page)}
 >
-    <AppCenter>
-        <AppStack gap="xl">
+    <div class="app-center">
+        <div class="app-stack" data-gap="xl">
             {page.fallback && <p role="note">{texts.fallbackNotice}</p>}
-            <AppStack as="article" gap="xl" lang={contentLang}>
+            <article class="app-stack" data-gap="xl" lang={contentLang}>
                 <h1>{page.title}</h1>
                 <Blocks blocks={page.blocks} />
-            </AppStack>
-        </AppStack>
-    </AppCenter>
+            </article>
+        </div>
+    </div>
 </SiteFrame>

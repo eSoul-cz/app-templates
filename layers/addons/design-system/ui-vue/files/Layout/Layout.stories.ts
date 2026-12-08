@@ -1,56 +1,73 @@
 import type { Meta, StoryObj } from '@storybook/vue3';
 import { h, type VNodeChild } from 'vue';
-import AppCenter from '../AppCenter/AppCenter.vue';
-import AppCluster from '../AppCluster/AppCluster.vue';
-import AppGrid from '../AppGrid/AppGrid.vue';
-import AppSidebar from '../AppSidebar/AppSidebar.vue';
-import AppStack from '../AppStack/AppStack.vue';
 
-// The layout primitives arrange; the placeholders below are plain elements whose look comes from the base layer only.
+// The layout primitives are classes (`layout.css`), written straight into markup. The placeholders are plain elements whose look comes from the base layer only.
 const items = (count: number): VNodeChild[] => Array.from({ length: count }, (_, index) => h('p', `Item ${index + 1}`));
 
 const meta = {
-    title: 'Layout/Primitives',
+    title: 'Layout/Classes',
     // Rendered by Vue also where the Storybook framework is @storybook-astro/framework (the Astro projects); other frameworks ignore it.
     parameters: { renderer: 'vue' },
-    component: AppStack,
-} satisfies Meta<typeof AppStack>;
+} satisfies Meta;
 
 export default meta;
 type Story = StoryObj<typeof meta>;
 
 export const Stack: Story = {
-    args: { gap: 'm' },
-    render: (args) => ({ setup: () => () => h(AppStack, args, () => [h('h2', 'A stack'), ...items(3)]) }),
+    render: () => ({ setup: () => () => h('div', { class: 'app-stack', 'data-gap': 'm' }, [h('h2', 'A stack'), ...items(3)]) }),
 };
 
 export const Cluster: Story = {
     render: () => ({
-        setup: () => () => h(AppCluster, { gap: 's', justify: 'between' }, () => items(5)),
+        setup: () => () => h('div', { class: 'app-cluster', 'data-gap': 's', 'data-justify': 'between' }, items(5)),
     }),
 };
 
 export const Grid: Story = {
     render: () => ({
-        setup: () => () => h(AppGrid, { gap: 'l', min: 'm' }, () => items(6)),
+        setup: () => () => h('div', { class: 'app-grid', 'data-gap': 'l', 'data-min': 'm' }, items(6)),
+    }),
+};
+
+// As many columns as fit; `data-columns="1 2 3"` is one column, two from the medium breakpoint and three from the large one.
+export const GridWithColumns: Story = {
+    render: () => ({
+        setup: () => () => h('div', { class: 'app-grid', 'data-columns': '1 2 3' }, items(6)),
+    }),
+};
+
+export const GridWithTwoNumbers: Story = {
+    render: () => ({
+        setup: () => () => h('div', { class: 'app-grid', 'data-columns': '2 4' }, items(8)),
     }),
 };
 
 export const Sidebar: Story = {
     render: () => ({
-        setup: () => () => h(AppSidebar, { gap: 'l' }, { sidebar: () => h('nav', 'Side column'), default: () => h('main', 'Content column') }),
+        setup: () => () =>
+            h('div', { class: 'app-sidebar', 'data-gap': 'l' }, [
+                h('nav', { class: 'app-sidebar__side' }, 'Side column'),
+                h('main', { class: 'app-sidebar__content' }, 'Content column'),
+            ]),
     }),
 };
 
 export const SidebarAtTheEnd: Story = {
     render: () => ({
         setup: () => () =>
-            h(AppSidebar, { gap: 'l', side: 'end' }, { sidebar: () => h('aside', 'Side column'), default: () => h('main', 'Content column') }),
+            h('div', { class: 'app-sidebar', 'data-gap': 'l' }, [
+                h('main', { class: 'app-sidebar__content' }, 'Content column'),
+                h('aside', { class: 'app-sidebar__side' }, 'Side column'),
+            ]),
     }),
 };
 
 export const Center: Story = {
     render: () => ({
-        setup: () => () => h(AppCenter, { width: 'narrow', text: 'center' }, () => [h('h2', 'A centred column'), h('p', 'Narrow, with a gutter.')]),
+        setup: () => () =>
+            h('div', { class: 'app-center', 'data-width': 'narrow', 'data-text': 'center' }, [
+                h('h2', 'A centred column'),
+                h('p', 'Narrow, with a gutter.'),
+            ]),
     }),
 };

@@ -2,7 +2,6 @@
 // Renders the content blocks of a page. Text is escaped by Astro (the contract never carries HTML). A block inlined from a
 // shared block that fell back to the default language carries that language as `lang`.
 import type { CmsBlock } from '../lib/cms/schema';
-import { AppStack } from './ui';
 
 interface Props {
     blocks: CmsBlock[];
@@ -16,7 +15,7 @@ const paragraphs = (body: string) =>
         .filter(Boolean);
 ---
 
-<AppStack gap="l">
+<div class="app-stack" data-gap="l">
     {
         blocks.map((block) => {
             if (block.type === 'heading') {
@@ -24,15 +23,15 @@ const paragraphs = (body: string) =>
             }
             if (block.type === 'text') {
                 return (
-                    <AppStack lang={block.lang}>
+                    <div class="app-stack" lang={block.lang}>
                         {paragraphs(block.body).map((paragraph) => (
                             <p>{paragraph}</p>
                         ))}
-                    </AppStack>
+                    </div>
                 );
             }
             return (
-                <AppStack as="figure" gap="xs" lang={block.lang}>
+                <figure class="app-stack" data-gap="xs" lang={block.lang}>
                     <img
                         src={block.image.url}
                         alt={block.alt}
@@ -41,8 +40,8 @@ const paragraphs = (body: string) =>
                         loading="lazy"
                     />
                     {block.caption && <figcaption>{block.caption}</figcaption>}
-                </AppStack>
+                </figure>
             );
         })
     }
-</AppStack>
+</div>

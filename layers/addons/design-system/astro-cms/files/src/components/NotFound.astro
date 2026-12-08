@@ -2,7 +2,7 @@
 // The 404 page of one language, with its menu and texts.
 import { loadSite } from '../lib/cms/site';
 import SiteFrame from './SiteFrame.astro';
-import { AppCenter, AppLink, AppStack } from './ui';
+import { AppLink } from './ui';
 
 interface Props {
     locale: string;
@@ -14,10 +14,10 @@ const { texts } = language(locale);
 ---
 
 <SiteFrame locale={locale} title={texts.notFoundTitle} noindex>
-    <AppCenter>
-        <AppStack gap="l">
+    <div class="app-center">
+        <div class="app-stack" data-gap="l">
             <h1>{texts.notFoundTitle}</h1>
             <p><AppLink href={routes.homePath(locale)}>{texts.backHome}</AppLink></p>
-        </AppStack>
-    </AppCenter>
+        </div>
+    </div>
 </SiteFrame>

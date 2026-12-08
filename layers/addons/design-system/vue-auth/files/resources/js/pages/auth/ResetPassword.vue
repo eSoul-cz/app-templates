@@ -2,7 +2,7 @@
 import { Head, useForm } from '@inertiajs/vue3';
 
 import { useTranslations } from '@/composables/useTranslations';
-import { AppButton, AppStack, AppTextField } from '@/design-system';
+import { AppButton, AppTextField } from '@/design-system';
 import AuthLayout from '@/layouts/AuthLayout.vue';
 import passwordRoutes from '@/routes/password';
 
@@ -32,11 +32,11 @@ function submit(): void {
 <template>
     <Head :title="t('sign-in.reset.title')" />
 
-    <AppStack>
+    <div class="app-stack">
         <h1>{{ t('sign-in.reset.title') }}</h1>
 
         <form novalidate @submit.prevent="submit">
-            <AppStack>
+            <div class="app-stack">
                 <AppTextField
                     v-model="form.email"
                     name="email"
@@ -68,7 +68,7 @@ function submit(): void {
                 />
 
                 <AppButton type="submit" :loading="form.processing">{{ t('sign-in.reset.submit') }}</AppButton>
-            </AppStack>
+            </div>
         </form>
-    </AppStack>
+    </div>
 </template>

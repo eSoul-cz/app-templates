@@ -1,7 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/vue3';
 import { h } from 'vue';
 import AppButton from '../AppButton/AppButton.vue';
-import AppCluster from '../AppCluster/AppCluster.vue';
 import AppCard from './AppCard.vue';
 
 const meta = {
@@ -18,7 +17,11 @@ type Story = StoryObj<typeof meta>;
 
 const heading = () => h('h2', 'Team plan');
 const body = () => h('p', 'Up to ten members, shared projects and a monthly invoice.');
-const footer = () => h(AppCluster, { justify: 'end' }, () => [h(AppButton, { variant: 'secondary' }, () => 'Compare'), h(AppButton, () => 'Choose')]);
+const footer = () =>
+    h('div', { class: 'app-cluster', 'data-justify': 'end' }, [
+        h(AppButton, { variant: 'secondary' }, () => 'Compare'),
+        h(AppButton, () => 'Choose'),
+    ]);
 
 export const Outlined: Story = {
     render: (args) => ({ setup: () => () => h(AppCard, args, { heading, default: body, footer }) }),

@@ -28,7 +28,7 @@ Migration: what an existing project must do (or "none").
 
 ### 2026-12-08: CMS fixes from a project review: auto-publish races, form access, origins, migration rerun
 
-Affects: laravel-cms / laravel/cms
+Affects: `laravel-cms` / `laravel/cms`
 
 Fixes found by a review of a project built from the template:
 - **Automatic publishing.** Each burst has an identity: a failure or an end of an older burst no longer counts on a newer one. Burst state is changed only under its lock. A finished burst leaves a marker, so a duplicate job neither starts the tries again nor notifies twice. The pause after a failed try holds for every copy of the job. The job's retry window grows with `CMS_AUTO_PUBLISH_MAX_WAIT`, so a long debounce no longer lets it expire before its first run.

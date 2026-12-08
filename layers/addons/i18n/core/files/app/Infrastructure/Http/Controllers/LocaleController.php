@@ -32,12 +32,15 @@ final readonly class LocaleController
 
         $request->session()->put(SetLocale::SESSION_KEY, $locale->code);
 
-        $previous = $request->headers->get('referer');
-        $page = $previous === null ? null : Request::create($previous);
-
         // `/` is the one URL every project has: it answers in the stored choice (SetLocale), so a visitor who came from nowhere
         // known, or from another host, starts there.
-        if ($previous === null || $page === null || $page->getHost() !== $request->getHost()) {
+        $previous = $request->headers->get('referer');
+        if ($previous === null) {
+            return redirect()->to('/');
+        }
+
+        $page = Request::create($previous);
+        if ($page->getHost() !== $request->getHost()) {
             return redirect()->to('/');
         }
 

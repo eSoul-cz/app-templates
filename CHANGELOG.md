@@ -26,6 +26,14 @@ Migration: what an existing project must do (or "none").
 
 ## Unreleased
 
+### 2026-12-08: The i18n language switch passes PHPStan 2.4
+
+Affects: `laravel-inertia`, `laravel-inertia-filament`, `laravel-lunar` with the `i18n` addon / `addons/i18n/core` (`app/Infrastructure/Http/Controllers/LocaleController.php`)
+
+`LocaleController` returns early when there is no referer instead of testing a `Request` that cannot be null, which PHPStan 2.4 reports as `identical.alwaysFalse`. Behaviour is unchanged.
+
+Migration: a project with the `i18n` addon takes the file, or removes the `$page === null` test itself once it updates to PHPStan 2.4.
+
 ### 2026-12-08: The CMS docs describe publishing through the publisher
 
 Affects: `astro-cms` / `astro-cms/root` (`README.md`, `docker/nginx.example`), `laravel-cms` / `laravel/cms` (`README.md`, `docs/forms.md`), `astro-cms-frontend` / `astro/cms-client` (`.env.example`, `README.md`)

@@ -317,6 +317,8 @@ rolled_back=$(sed -n 's/.*"current":"\([^"]*\)".*/\1/p' <<<"$body")
 [[ $body == *"\"previous\":\"$before\""* ]] && [ -n "$rolled_back" ] && [ "$rolled_back" != "$before" ] ||
     fail "the rollback from $before: $body"
 [ "$(live_release)" = "$rolled_back" ] || fail "NGINX serves $(live_release), not the rolled back $rolled_back"
+api GET /release
+[ "$status" = 200 ] && [[ $body == *"\"current\":\"$rolled_back\""* ]] || fail "GET /release after the rollback: $status $body"
 api POST /rollbacks '{"to":"r20000101000000-0000000"}'
 [ "$status" = 422 ] || fail "a rollback to an unknown release: $status $body"
 # A rollback by a person on the server: the comparison (and the nightly build) find that the site serves another release

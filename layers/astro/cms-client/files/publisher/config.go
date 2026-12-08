@@ -23,6 +23,7 @@ type config struct {
 	stateFile     string // PUBLISHER_STATE
 	sourceInfo    string // the export the last build used (src/lib/cms/client.ts writes it)
 	mediaRoot     string // CMS_PUBLIC_MEDIA, the CMS's public media, mounted read-only
+	siteRoot      string // PUBLISHER_SITE_ROOT, the release layout the build installs into (as scripts/publish-build.sh)
 	timeout       time.Duration
 	buildOnStart  bool
 	container     string // the container's hostname, its id in Docker: a deploy creates a new one, a restart keeps it
@@ -64,6 +65,7 @@ func loadConfig(getenv func(string) string, workDir string) (config, error) {
 		stateFile:     under(workDir, get("PUBLISHER_STATE", "node_modules/.astro/publisher/state.json")),
 		sourceInfo:    filepath.Join(under(workDir, get("CMS_CACHE_DIR", "node_modules/.astro/cms")), "source.json"),
 		mediaRoot:     get("CMS_PUBLIC_MEDIA", "/cms-public"),
+		siteRoot:      get("PUBLISHER_SITE_ROOT", "/site"),
 		buildOnStart:  get("PUBLISHER_BUILD_ON_START", "1") == "1",
 		incremental:   getenv("PUBLISHER_INCREMENTAL") == "1",
 		cms: fcgiTarget{

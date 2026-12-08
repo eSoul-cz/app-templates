@@ -159,9 +159,10 @@ of the monorepo, "Publisher API".
 
 **Rollback.** `/site` belongs to the publisher's user, so the publisher switches it back: `POST /rollbacks` (`{"to": "<release>"}`,
 default the release that was live before the current one) runs `scripts/publish-build.sh --rollback`, which is
-`static-site-release.sh rollback` under the lock of the release layout. It answers `409` while a build runs or a publish waits. The
-release stays live until the next publish, which builds the current content again, or the next deploy (a new container builds at start;
-a restart of the same container builds nothing); Jenkins' `rollbackStaticSite` is not for a site with a publisher (ADR-0010, Decision 7).
+`static-site-release.sh rollback` under the lock of the release layout. It answers `409` while a build runs or a publish waits, and
+`GET /release` names the live release. The release stays live until the next publish, which builds the current content again, or the
+next deploy (a new container builds at start; a restart of the same container builds nothing); Jenkins' `rollbackStaticSite` is not
+for a site with a publisher (ADR-0010, Decision 7).
 
 The image is `publisher/Dockerfile`, built from the repository root:
 `docker build -f publisher/Dockerfile --build-arg GIT_COMMIT=$(git rev-parse HEAD) .`. Its first stage runs `go vet` and

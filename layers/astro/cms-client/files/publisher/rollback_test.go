@@ -190,3 +190,27 @@ func TestARestartKeepsARollbackAndADeployEndsIt(t *testing.T) {
 		})
 	}
 }
+
+// GET /release names the release the site serves, for the CMS's check after a rollback whose answer was lost.
+func TestTheAPINamesTheLiveRelease(t *testing.T) {
+	p, _ := newTestPublisher(t, rollbackScript)
+	if status, body := call(t, p, "GET", "/release", "publisher-token", ""); status != http.StatusOK || len(body) != 1 || body["current"] != nil {
+		t.Errorf("before the first release: %d %v", status, body)
+	}
+
+	site := p.cfg.siteRoot
+	for _, release := range []string{"r20261208101500-abc1234", "r20261208111500-abc1234"} {
+		if err := os.MkdirAll(filepath.Join(site, "releases", release), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Symlink("releases/r20261208101500-abc1234", filepath.Join(site, "current")); err != nil {
+		t.Fatal(err)
+	}
+	if status, body := call(t, p, "GET", "/release", "publisher-token", ""); status != http.StatusOK || body["current"] != "r20261208101500-abc1234" {
+		t.Errorf("live release: %d %v", status, body)
+	}
+	if status, _ := call(t, p, "GET", "/release", "wrong", ""); status != http.StatusUnauthorized {
+		t.Errorf("wrong token: %d", status)
+	}
+}

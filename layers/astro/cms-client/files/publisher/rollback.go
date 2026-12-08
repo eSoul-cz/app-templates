@@ -3,11 +3,30 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
+	"io/fs"
 	"net/http"
+	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 )
+
+// getRelease answers the release the site serves (`current` of the release layout), `null` before the first release. The
+// CMS asks it after a rollback whose answer was lost: the site's own /.well-known/release may be behind basic auth on staging.
+func (p *publisher) getRelease(w http.ResponseWriter, _ *http.Request) {
+	target, err := os.Readlink(filepath.Join(p.cfg.siteRoot, "current"))
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		writeJSON(w, http.StatusOK, map[string]any{"current": nil})
+	case err != nil:
+		p.log.Error("cannot read the live release", "error", err.Error())
+		writeJSON(w, http.StatusInternalServerError, map[string]any{"message": "The publisher cannot read the live release."})
+	default:
+		writeJSON(w, http.StatusOK, map[string]any{"current": filepath.Base(target)})
+	}
+}
 
 // A release of the site, as static-site-release.sh names them: one safe path component (`r<UTC time>-<commit>` from the
 // publisher, other names from earlier Jenkins deploys).

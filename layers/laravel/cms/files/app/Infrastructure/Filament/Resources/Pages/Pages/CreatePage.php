@@ -7,6 +7,7 @@ namespace App\Infrastructure\Filament\Resources\Pages\Pages;
 use App\Domain\Cms\InvalidPageContent;
 use App\Domain\Cms\RevisionSource;
 use App\Domain\CQRS\Command\Cms\SavePageCommand;
+use App\Infrastructure\Filament\CmsAdmin;
 use App\Infrastructure\Filament\Resources\Pages\PageResource;
 use App\Infrastructure\Models\Page;
 use App\Infrastructure\Models\User;
@@ -19,6 +20,13 @@ use Illuminate\Database\Eloquent\Model;
 final class CreatePage extends CreateRecord
 {
     protected static string $resource = PageResource::class;
+
+    protected function getCreatedNotificationTitle(): ?string
+    {
+        $record = $this->getRecord();
+
+        return ($record instanceof Page && $record->is_published ? CmsAdmin::publishingTitle() : null) ?? parent::getCreatedNotificationTitle();
+    }
 
     /** @param  array<string, mixed>  $data */
     protected function handleRecordCreation(array $data): Model

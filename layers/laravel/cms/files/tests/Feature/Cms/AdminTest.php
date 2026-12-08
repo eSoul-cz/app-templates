@@ -101,6 +101,7 @@ final class AdminTest extends TestCase
 
     public function test_the_publish_button_asks_the_publisher_of_the_site(): void
     {
+        config(['cms.deploy_scheme' => 'manual']);
         $site = Sites::main();
         PageFixtures::page('home', 'Home', home: true);
         Sites::tokens();
@@ -119,6 +120,7 @@ final class AdminTest extends TestCase
 
     public function test_a_site_that_is_not_configured_is_not_published(): void
     {
+        config(['cms.deploy_scheme' => 'manual']);
         Sites::main();
         PageFixtures::page('home', 'Home', home: true);
         Http::fake();

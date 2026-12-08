@@ -63,15 +63,16 @@ final readonly class StartPublishCommandHandler implements CommandHandlerInterfa
 
         $publish = Publish::query()->create([
             'site_id' => $site->id,
-            'user_id' => $command->user->id,
+            'user_id' => $command->user?->id,
             'status' => PublishStatus::Queued,
+            'trigger' => $command->trigger,
             // The content as it is now; the build reports the hash it really built.
             'content_hash' => $export->payload['contentHash'] ?? null,
             'started_at' => now(),
         ]);
 
         try {
-            $publish->update(['build_ref' => $this->builds->triggerBuild($site->key, $publish->id)]);
+            $publish->update(['build_ref' => $this->builds->triggerBuild($site->key, $publish->id, $command->trigger)]);
         } catch (Throwable $exception) {
             report($exception);
 

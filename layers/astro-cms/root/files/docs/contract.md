@@ -121,19 +121,29 @@ New block types are added to the exporter, to `blockSchema` in `frontend/src/lib
 
 ## 2. Publish callback: `POST /cms-api/v1/publishes/{id}/status`
 
-Jenkins reports the result of a build started by the Publish button.
+The site's build reports the result of a publish: its publisher (section 7), or with `CMS_BUILD_TRIGGER=jenkins` its Jenkins job.
 
-- Authorization: `Authorization: Bearer <CMS_JENKINS_CALLBACK_TOKEN>` (404 when unset, 401 when wrong).
-- Body: `{ "result": "SUCCESS" | "UNSTABLE" | "FAILURE" | "ABORTED" | …, "buildUrl": "https://…", "contentHash": "sha256:…", "message": "…" }`.
-  Only `result` is required. `SUCCESS` and `UNSTABLE` count as deployed (`UNSTABLE` adds a note), everything else as failed.
+- Authorization: `Authorization: Bearer <CMS_SITE_<KEY>_CALLBACK_TOKEN>` of the publish's site (`CMS_CALLBACK_TOKEN` of the publisher);
+  404 when no site has one, 401 when it matches no site or more than one, 404 for a publish of another site.
+- Body: `{ "result": "SUCCESS" | "UNSTABLE" | "FAILURE" | "ABORTED" | …, "contentHash": "sha256:…", "message": "…" }`, plus
+  `"release": "r…"` from the publisher or `"buildUrl": "https://…"` from Jenkins. Only `result` is required. `SUCCESS` and `UNSTABLE`
+  count as deployed (`UNSTABLE` adds a note), everything else as failed.
 - Answer: `200 {"status": "success" | "failed"}`.
 - A result that arrives after the publish was ended by the timeout or by an admin is recorded with a note; it does not reopen the publish.
+- The publisher's start build goes to `POST /cms-api/v1/publishes` with the same token and body plus `"trigger": "start"`
+  (`201 {"publishId": …}`, section 7).
 
-## 3. Trigger: backend -> Jenkins
+## 3. Trigger: backend -> build
 
-`POST {CMS_JENKINS_JOB_URL}/buildWithParameters` with basic auth (`CMS_JENKINS_USER` + API token) and the form
-parameter `CMS_PUBLISH_ID=<id>`. Jenkins answers `201` with the queue item in `Location`. As a fallback for a missing
-callback the backend polls `<queue item>/api/json`, then `<build>/api/json`.
+- **`CMS_BUILD_TRIGGER=publisher`** (default): `POST {CMS_PUBLISHER_URL}/publishes` (`http://publisher-{site}:8787` on the project
+  network) with `Authorization: Bearer <CMS_SITE_<KEY>_PUBLISHER_TOKEN>` and `{"publishId": <id>, "trigger": "manual" | "auto"}`;
+  `202` means queued, anything else fails the publish. A publish may start while another one runs (the publisher coalesces them).
+  **Refresh status** reads `GET /publishes/{id}`; `404` marks the publish failed. With `DEPLOY_SCHEME=auto` the backend sends every
+  accepted change itself, a few seconds after the last one (`trigger: "auto"`). Details in section 7.
+- **`CMS_BUILD_TRIGGER=jenkins`**: `POST {CMS_SITE_<KEY>_JENKINS_JOB_URL}/buildWithParameters` with basic auth (`CMS_JENKINS_USER` + API
+  token) and the form parameter `CMS_PUBLISH_ID=<id>`. Jenkins answers `201` with the queue item in `Location`. As a fallback for a
+  missing callback the backend polls `<queue item>/api/json`, then `<build>/api/json`. One publish of a site at a time; not with
+  `DEPLOY_SCHEME=auto`.
 
 ## 4. Golden export, golden copy and fixture
 

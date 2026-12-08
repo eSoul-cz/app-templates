@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Infrastructure\Filament;
 
 use App\Application\Cms\CmsSettings;
+use App\Domain\Cms\DeployScheme;
 use App\Domain\Cms\SiteMode;
 use App\Infrastructure\Models\Site;
 use App\Infrastructure\Models\SiteLocale;
@@ -22,6 +23,12 @@ final class CmsAdmin
     public static function isScoped(): bool
     {
         return CmsSettings::siteMode() === SiteMode::Scoped;
+    }
+
+    /** "Saved. Publishing…" with `DEPLOY_SCHEME=auto`, where a saved change publishes itself; null keeps Filament's title. */
+    public static function publishingTitle(): ?string
+    {
+        return CmsSettings::deployScheme() === DeployScheme::Auto ? 'Saved. Publishing…' : null;
     }
 
     /** The current site of the `scoped` mode; null in the `shared` mode. */

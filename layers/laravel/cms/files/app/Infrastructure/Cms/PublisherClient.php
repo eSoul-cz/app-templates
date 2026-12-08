@@ -6,6 +6,7 @@ namespace App\Infrastructure\Cms;
 
 use App\Application\Cms\SiteSecrets;
 use App\Application\Contract\Cms\CoalescingBuildTrigger;
+use App\Domain\Cms\PublishTrigger;
 use App\Domain\Cms\SiteVariable;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
@@ -37,10 +38,10 @@ final readonly class PublisherClient implements CoalescingBuildTrigger
     }
 
     /** @return string the publisher's address of the publish */
-    public function triggerBuild(string $siteKey, int $publishId): string
+    public function triggerBuild(string $siteKey, int $publishId, PublishTrigger $trigger): string
     {
         $base = $this->baseUrl($siteKey);
-        $response = $this->send(fn (): Response => $this->request($siteKey)->post("{$base}/publishes", ['publishId' => $publishId, 'trigger' => 'manual']), $base);
+        $response = $this->send(fn (): Response => $this->request($siteKey)->post("{$base}/publishes", ['publishId' => $publishId, 'trigger' => $trigger->value]), $base);
 
         if ($response->status() !== 202) {
             throw new RuntimeException("The publisher responded with HTTP {$response->status()}.");

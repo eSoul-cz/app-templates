@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Application\Contract\Cms;
 
+use App\Domain\Cms\PublishTrigger;
 use RuntimeException;
 
 /**
@@ -26,7 +27,7 @@ interface BuildTrigger
      *
      * @throws RuntimeException the build was not accepted
      */
-    public function triggerBuild(string $siteKey, int $publishId): string;
+    public function triggerBuild(string $siteKey, int $publishId, PublishTrigger $trigger): string;
 
     /**
      * Poll fallback for when the callback of the build did not arrive.

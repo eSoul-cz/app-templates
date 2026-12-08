@@ -36,6 +36,7 @@ final class PublishTest extends TestCase
 
         config([
             'cms.build_trigger' => 'jenkins',
+            'cms.deploy_scheme' => 'manual',
             'cms.jenkins.user' => 'robot',
             'cms.jenkins.api_token' => 'token',
             'cms.publish_timeout_minutes' => 30,

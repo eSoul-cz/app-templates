@@ -6,6 +6,7 @@ namespace App\Infrastructure\Cms;
 
 use App\Application\Cms\SiteSecrets;
 use App\Application\Contract\Cms\BuildTrigger;
+use App\Domain\Cms\PublishTrigger;
 use App\Domain\Cms\SiteVariable;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Support\Facades\Http;
@@ -39,11 +40,11 @@ final readonly class JenkinsClient implements BuildTrigger
     }
 
     /**
-     * Starts the job with the parameter `CMS_PUBLISH_ID`.
+     * Starts the job with the parameter `CMS_PUBLISH_ID`; the job does not need the trigger.
      *
      * @return string URL of the Jenkins queue item
      */
-    public function triggerBuild(string $siteKey, int $publishId): string
+    public function triggerBuild(string $siteKey, int $publishId, PublishTrigger $trigger): string
     {
         $jobUrl = $this->jobUrl($siteKey);
         $response = $this->request()

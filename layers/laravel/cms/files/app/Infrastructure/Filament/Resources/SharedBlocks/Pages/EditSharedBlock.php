@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace App\Infrastructure\Filament\Resources\SharedBlocks\Pages;
 
+use App\Application\Cms\ContentChanges;
 use App\Domain\Cms\InvalidSharedBlock;
 use App\Domain\CQRS\Command\Cms\DeleteSharedBlockCommand;
 use App\Domain\CQRS\Command\Cms\SaveSharedBlockCommand;
+use App\Infrastructure\Filament\CmsAdmin;
 use App\Infrastructure\Filament\Resources\SharedBlocks\SharedBlockResource;
 use App\Infrastructure\Filament\Translations\TranslationSwitcher;
 use App\Infrastructure\Models\Page;
@@ -24,6 +26,14 @@ use LogicException;
 final class EditSharedBlock extends EditRecord
 {
     protected static string $resource = SharedBlockResource::class;
+
+    /** Whether the save changed what a site shows: the block is on a published page. */
+    private bool $publishes = false;
+
+    protected function getSavedNotificationTitle(): ?string
+    {
+        return ($this->publishes ? CmsAdmin::publishingTitle() : null) ?? parent::getSavedNotificationTitle();
+    }
 
     /** @return array<Action> */
     protected function getHeaderActions(): array
@@ -71,6 +81,7 @@ final class EditSharedBlock extends EditRecord
         $user = auth()->user();
         // The language of an existing shared block does not change.
         unset($data['locale']);
+        $announced = ContentChanges::announced();
 
         try {
             CommandBus::dispatch(new SaveSharedBlockCommand($record->id, $data, $user instanceof User ? $user : null));
@@ -79,6 +90,8 @@ final class EditSharedBlock extends EditRecord
 
             throw new Halt();
         }
+
+        $this->publishes = ContentChanges::announced() > $announced;
 
         return $record->refresh();
     }

@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace App\Infrastructure\Filament\Resources\Pages\Pages;
 
+use App\Application\Cms\ContentChanges;
 use App\Domain\Cms\InvalidPageContent;
 use App\Domain\Cms\RevisionSource;
 use App\Domain\CQRS\Command\Cms\SavePageCommand;
+use App\Infrastructure\Filament\CmsAdmin;
 use App\Infrastructure\Filament\Resources\Pages\PageResource;
 use App\Infrastructure\Filament\Translations\TranslationSwitcher;
 use App\Infrastructure\Models\Page;
@@ -23,6 +25,14 @@ use LogicException;
 final class EditPage extends EditRecord
 {
     protected static string $resource = PageResource::class;
+
+    /** Whether the save changed what a site shows: a published page saved, or one taken offline; a draft changes nothing. */
+    private bool $publishes = false;
+
+    protected function getSavedNotificationTitle(): ?string
+    {
+        return ($this->publishes ? CmsAdmin::publishingTitle() : null) ?? parent::getSavedNotificationTitle();
+    }
 
     protected function getHeaderActions(): array
     {
@@ -60,6 +70,7 @@ final class EditPage extends EditRecord
         }
 
         $user = auth()->user();
+        $announced = ContentChanges::announced();
 
         try {
             CommandBus::dispatch(new SavePageCommand($record->id, PageResource::withPlacements($data), RevisionSource::Admin, $user instanceof User ? $user : null));
@@ -69,6 +80,8 @@ final class EditPage extends EditRecord
             // Stops the save without an error page, like halt() does.
             throw new Halt();
         }
+
+        $this->publishes = ContentChanges::announced() > $announced;
 
         return $record->refresh();
     }

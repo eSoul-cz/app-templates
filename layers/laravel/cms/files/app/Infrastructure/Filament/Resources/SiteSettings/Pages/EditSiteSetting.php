@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Infrastructure\Filament\Resources\SiteSettings\Pages;
 
+use App\Application\Cms\ContentChanges;
+use App\Infrastructure\Filament\CmsAdmin;
 use App\Infrastructure\Filament\Resources\SiteSettings\SiteSettingResource;
 use App\Infrastructure\Models\SiteSetting;
 use Filament\Resources\Pages\EditRecord;
@@ -15,6 +17,14 @@ use LogicException;
 final class EditSiteSetting extends EditRecord
 {
     protected static string $resource = SiteSettingResource::class;
+
+    /** Whether the save changed what a site shows: only the exported fields do, not the form recipients. */
+    private bool $publishes = false;
+
+    protected function getSavedNotificationTitle(): ?string
+    {
+        return ($this->publishes ? CmsAdmin::publishingTitle() : null) ?? parent::getSavedNotificationTitle();
+    }
 
     /**
      * @param  array<string, mixed>  $data
@@ -50,6 +60,8 @@ final class EditSiteSetting extends EditRecord
         $locales = is_array($data['locales'] ?? null) ? $data['locales'] : [];
         unset($data['locales']);
 
+        $announced = ContentChanges::announced();
+
         DB::transaction(static function () use ($record, $data, $locales): void {
             $record->update($data);
 
@@ -58,6 +70,8 @@ final class EditSiteSetting extends EditRecord
                 SiteSetting::query()->updateOrCreate(['site_id' => $record->site_id, 'locale' => $locale], ['site_name' => '', ...$values]);
             }
         });
+
+        $this->publishes = ContentChanges::announced() > $announced;
 
         return $record->refresh();
     }

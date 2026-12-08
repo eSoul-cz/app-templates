@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Domain\Providers;
 
 use App\Application\Cms\CmsSettings;
+use App\Application\Cms\PublishFinished;
+use App\Application\Cms\SitesChanged;
 use App\Application\Contract\Cms\BuildTrigger;
 use App\Application\Contract\Cms\CaptchaVerifier;
 use App\Application\Contract\Cms\FormLastResort;
@@ -23,6 +25,8 @@ use App\Infrastructure\Cms\JenkinsClient;
 use App\Infrastructure\Cms\LastResortFile;
 use App\Infrastructure\Cms\PublicMedia;
 use App\Infrastructure\Cms\PublisherClient;
+use App\Infrastructure\Cms\PublishNotifications;
+use App\Infrastructure\Cms\QueueAutoPublish;
 use App\Infrastructure\Cms\RecaptchaVerifier;
 use App\Infrastructure\Console\Commands\CheckSiteMode;
 use App\Infrastructure\Console\Commands\CreateSite;
@@ -36,6 +40,7 @@ use Filament\Panel;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Routing\Middleware\SubstituteBindings;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
 
@@ -73,14 +78,23 @@ final class CmsServiceProvider extends ServiceProvider
             if (CmsSettings::siteMode() === SiteMode::Scoped) {
                 $panel->tenant(Site::class, slugAttribute: 'key')->tenantMenu();
             }
+
+            // "Live", "Failed" and unpublished changes of automatic publishing (PublishNotifications).
+            $panel->databaseNotifications()->databaseNotificationsPolling('15s');
         });
     }
 
     public function boot(): void
     {
-        // An unknown CMS_SITE_MODE or CMS_BUILD_TRIGGER stops the application instead of guessing.
+        // An unknown CMS_SITE_MODE, CMS_BUILD_TRIGGER or DEPLOY_SCHEME, or DEPLOY_SCHEME=auto with Jenkins, stops the
+        // application instead of guessing.
         CmsSettings::siteMode();
         CmsSettings::buildTrigger();
+        CmsSettings::deployScheme();
+
+        // DEPLOY_SCHEME=auto: content changes queue the publish of their sites, a build's result notifies the editors.
+        Event::listen(SitesChanged::class, QueueAutoPublish::class);
+        Event::listen(PublishFinished::class, PublishNotifications::class);
 
         // The allowlist goes first: it rejects a foreign address before model binding or the token.
         Route::middleware([RestrictToAllowedIps::class, AcceptJson::class, SubstituteBindings::class])

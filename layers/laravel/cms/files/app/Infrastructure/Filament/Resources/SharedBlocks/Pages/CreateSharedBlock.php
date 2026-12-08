@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace App\Infrastructure\Filament\Resources\SharedBlocks\Pages;
 
 use App\Application\Cms\CmsSettings;
+use App\Application\Cms\ContentChanges;
 use App\Domain\Cms\InvalidSharedBlock;
 use App\Domain\CQRS\Command\Cms\SaveSharedBlockCommand;
+use App\Infrastructure\Filament\CmsAdmin;
 use App\Infrastructure\Filament\Resources\SharedBlocks\SharedBlockResource;
 use App\Infrastructure\Models\SharedBlock;
 use App\Infrastructure\Models\SiteLocale;
@@ -32,6 +34,9 @@ final class CreateSharedBlock extends CreateRecord
 
     protected static string $resource = SharedBlockResource::class;
 
+    /** Whether the save changed what a site shows: a new block is on no page yet, so usually it does not. */
+    private bool $publishes = false;
+
     protected function fillForm(): void
     {
         $this->callHook('beforeFill');
@@ -45,6 +50,11 @@ final class CreateSharedBlock extends CreateRecord
         ], static fn (mixed $value): bool => $value !== null));
 
         $this->callHook('afterFill');
+    }
+
+    protected function getCreatedNotificationTitle(): ?string
+    {
+        return ($this->publishes ? CmsAdmin::publishingTitle() : null) ?? parent::getCreatedNotificationTitle();
     }
 
     /** @param  array<string, mixed>  $data */
@@ -67,6 +77,8 @@ final class CreateSharedBlock extends CreateRecord
 
         $data['locale'] ??= SiteLocale::query()->where('position', 0)->orderBy('site_id')->value('locale') ?? CmsSettings::contentLocale();
 
+        $announced = ContentChanges::announced();
+
         try {
             $id = CommandBus::dispatch(new SaveSharedBlockCommand(null, $data, $user instanceof User ? $user : null));
         } catch (InvalidSharedBlock $invalid) {
@@ -74,6 +86,8 @@ final class CreateSharedBlock extends CreateRecord
 
             throw new Halt();
         }
+
+        $this->publishes = ContentChanges::announced() > $announced;
 
         return SharedBlock::query()->findOrFail($id);
     }

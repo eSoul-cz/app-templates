@@ -1,54 +1,42 @@
 ---
-// Every page of the export: the home page at `/`, the others at `/<slug>/`.
-import { getCollection, getEntry } from 'astro:content';
-
+// Every page of the export, in every language of the site (src/lib/cms/routes.ts): the default language at `/` and
+// `/<slug>/`, the others at `/<code>/` and `/<code>/<slug>/`. A page shown in place of a missing translation keeps the
+// interface of its language, marks its content with the language of that content and names the original as canonical.
 import Blocks from '../components/Blocks.astro';
-import Header from '../components/Header.astro';
-import { AppCenter, AppLink, AppStack } from '../components/ui';
-import { markdownPath } from '../lib/cms/markdown';
-import BaseLayout from '../layouts/BaseLayout.astro';
+import SiteFrame from '../components/SiteFrame.astro';
+import { AppCenter, AppStack } from '../components/ui';
+import { loadSite } from '../lib/cms/site';
+import type { CmsPage } from '../lib/cms/schema';
 
 export async function getStaticPaths() {
-    const pages = await getCollection('pages');
-    return pages.map((entry) => ({
-        params: { slug: entry.data.isHome ? undefined : entry.data.slug },
-        props: { page: entry.data },
-    }));
+    const { routes, pageKey } = await loadSite();
+    return routes.pages.map((page) => ({ params: { slug: routes.param(page) }, props: { page }, cacheKey: pageKey(page) }));
 }
 
-const { page } = Astro.props;
-const settings = (await getEntry('settings', 'global'))!.data;
+const { page } = Astro.props as { page: CmsPage };
+const { routes, language } = await loadSite();
+const { settings, texts } = language(page.locale);
 const noindex = page.noindex ?? false;
+const contentLang = page.fallback?.contentLocale;
 ---
 
-<BaseLayout
+<SiteFrame
+    page={page}
     title={page.title}
     description={page.description ?? settings.description}
-    siteName={settings.siteName}
     ogImage={(page.ogImage ?? settings.ogImage)?.url}
     noindex={noindex}
-    markdownHref={noindex ? null : markdownPath(page)}
+    markdownHref={routes.markdownPathOf(page)}
+    canonicalPath={page.fallback?.originalPath ?? null}
+    alternates={routes.alternates(page)}
 >
-    <Header slot="header" siteName={settings.siteName} />
     <AppCenter>
-        <AppStack as="article" gap="xl">
-            <h1>{page.title}</h1>
-            <Blocks blocks={page.blocks} />
+        <AppStack gap="xl">
+            {page.fallback && <p role="note">{texts.fallbackNotice}</p>}
+            <AppStack as="article" gap="xl" lang={contentLang}>
+                <h1>{page.title}</h1>
+                <Blocks blocks={page.blocks} />
+            </AppStack>
         </AppStack>
     </AppCenter>
-    <footer slot="footer">
-        <AppCenter>
-            <AppStack gap="xs">
-                <p><strong>{settings.siteName}</strong></p>
-                {settings.footerText && <p>{settings.footerText}</p>}
-                {
-                    settings.contactEmail && (
-                        <p>
-                            <AppLink href={`mailto:${settings.contactEmail}`}>{settings.contactEmail}</AppLink>
-                        </p>
-                    )
-                }
-            </AppStack>
-        </AppCenter>
-    </footer>
-</BaseLayout>
+</SiteFrame>

@@ -1,9 +1,10 @@
 ---
 import { AppCenter, AppLink, AppStack } from '../components/ui';
 import BaseLayout from '../layouts/BaseLayout.astro';
+import { siteLocale } from '../lib/site-pages';
 ---
 
-<BaseLayout title="Page not found" noindex>
+<BaseLayout title="Page not found" lang={siteLocale} noindex>
     <AppCenter>
         <AppStack gap="l">
             <h1>Page not found</h1>

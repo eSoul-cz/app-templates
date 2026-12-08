@@ -1,29 +1,30 @@
 ---
-// Site header: the pages of the export as links. The desktop navigation is plain HTML; the mobile menu is the one Vue
-// island of the template (MobileMenu.vue): its links are in the server HTML too, the island only folds them behind a button.
-import { getCollection } from 'astro:content';
-
+// Site header of one language: its menu (the pages with `inMenu`) and, on a site with several languages, the language
+// switcher. The desktop navigation is plain HTML; the mobile menu is the one Vue island of the template (MobileMenu.vue):
+// its links are in the server HTML too, the island only folds them behind a button.
+import type { Dictionary } from '../i18n/locales';
+import type { LanguageLink, MenuLink } from '../lib/cms/routes';
 import { AppCenter, AppCluster, AppLink, AppResponsiveNav } from './ui';
 import MobileMenu from './MobileMenu.vue';
 
 interface Props {
     siteName: string;
+    homeHref: string;
+    links: MenuLink[];
+    /** Empty on a site with one language. */
+    languages: (LanguageLink & { label: string })[];
+    texts: Dictionary;
 }
 
-const { siteName } = Astro.props;
-const links = (await getCollection('pages'))
-    .map((entry) => entry.data)
-    .filter((page) => !page.noindex)
-    .sort((a, b) => a.sort - b.sort || a.id - b.id)
-    .map((page) => ({ href: page.isHome ? '/' : `/${page.slug}/`, label: page.title }));
+const { siteName, homeHref, links, languages, texts } = Astro.props;
 ---
 
 <header>
     <AppCenter>
         <AppCluster justify="between">
-            <AppLink href="/">{siteName}</AppLink>
+            <AppLink href={homeHref}>{siteName}</AppLink>
             <AppResponsiveNav>
-                <nav slot="desktop" aria-label="Main">
+                <nav slot="desktop" aria-label={texts.mainNavigation}>
                     <AppCluster as="ul" gap="m">
                         {
                             links.map((link) => (
@@ -34,8 +35,28 @@ const links = (await getCollection('pages'))
                         }
                     </AppCluster>
                 </nav>
-                <MobileMenu slot="mobile" client:visible links={links} />
+                <MobileMenu slot="mobile" client:visible links={links} label={texts.menu} />
             </AppResponsiveNav>
+            {
+                languages.length > 0 && (
+                    <nav aria-label={texts.languages}>
+                        <AppCluster as="ul" gap="s">
+                            {languages.map((link) => (
+                                <li>
+                                    <AppLink
+                                        href={link.path}
+                                        hreflang={link.locale}
+                                        lang={link.locale}
+                                        aria-current={link.current ? 'page' : undefined}
+                                    >
+                                        {link.label}
+                                    </AppLink>
+                                </li>
+                            ))}
+                        </AppCluster>
+                    </nav>
+                )
+            }
         </AppCluster>
     </AppCenter>
 </header>

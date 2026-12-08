@@ -26,6 +26,14 @@ Migration: what an existing project must do (or "none").
 
 ## Unreleased
 
+### 2026-12-08: Each layout class sets its own default gap, so a nested primitive does not take the gap of the one around it
+
+Affects: addon `design-system` (variants `laravel-inertia`, `laravel-inertia-filament`, `laravel-lunar`, `lsr-inertia`, `astro-static`, `astro-cms-frontend`) / layers `addons/design-system/css` (`design-system/layout.css`), `addons/design-system/ui-vue` (`Layout/Layout.stories.ts`), `addons/design-system/astro` (`ui/Layout/Layout.stories.ts`)
+
+`--_gap` is a custom property and custom properties are inherited, so an `app-stack`, `app-cluster`, `app-grid` or `app-sidebar` without `data-gap` inside an element with `data-gap` took the gap of that element instead of its own default. Each class now sets its default on itself (`--_gap` is `m`, and `s` for a cluster) before the `data-gap` rules, and `app-grid[data-columns]` sets its own `--_columns`, so the options of a primitive never reach the ones nested in it. A `NestedStacks` story in the `Layout` stories shows a default stack and a default cluster inside a stack with `data-gap="xl"`.
+
+Migration: copy `layout.css` from the template (`css/files/layout.css`) over the project's `design-system/layout.css`, and add the `NestedStacks` story to the `Layout` stories if the project has them; a project that changed `layout.css` merges the new default rules at the top of the file.
+
 ### 2026-12-08: Pages write their own HTML: the layout primitives are classes, `app-grid` gets `data-columns`, the utilities are an open list
 
 Affects: addon `design-system` (variants `laravel-inertia`, `laravel-inertia-filament`, `laravel-lunar`, `lsr-inertia`, `astro-static`, `astro-cms-frontend`) / layers `addons/design-system/css` (`design-system/layout.css`, `design-system/utilities.css`), `addons/design-system/ui-vue` (`AppStack`, `AppCluster`, `AppGrid`, `AppCenter`, `AppSidebar` and `types.ts` removed; `Layout/Layout.stories.ts`, the stories of `AppAlert`, `AppButton`, `AppCard`, `AppDialog`, `AppLink`), `addons/design-system/astro` (the five Astro components removed; `ui/index.ts`, `ui/vue.ts`, `ui/Layout/Layout.stories.ts`, new `ui/Layout/LayoutExample.astro`, `ui/lint/lint-astro.test.ts`), `addons/design-system/vue` and `addons/design-system/lsr` (`design-system/index.ts`; `layouts/AppLayout.vue`, `pages/Home.vue`), `addons/design-system/vue-auth` (the sign-in layouts and pages), `addons/design-system/astro-static` (`pages/index.astro`, `pages/404.astro`), `addons/design-system/astro-cms` (`Header.astro`, `Blocks.astro`, `MobileMenu.vue`, `NotFound.astro`, `SiteFrame.astro`, `pages/[...slug].astro`), `addons/design-system/lint` (`lint/eslint-config.mjs`, `lint/eslint-plugin.mjs`, `lint/lint.test.ts`), `addons/design-system/core` (`docs/design-system/README.md`, `docs/design-system/components.md`)

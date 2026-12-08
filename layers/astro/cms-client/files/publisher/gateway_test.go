@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -43,6 +44,57 @@ func TestTheGatewayForwardsReadsOfTheAPIToTheCMS(t *testing.T) {
 	}
 	if len(cms.received()) != 1 {
 		t.Errorf("the gateway let a write through: %v", cms.received())
+	}
+}
+
+// stubCMS answers every request with one response and keeps the headers of the last request.
+type stubCMS struct {
+	response fcgiResponse
+	header   http.Header
+}
+
+func (s *stubCMS) do(_ context.Context, _, _ string, header http.Header, _ []byte) (*fcgiResponse, error) {
+	s.header = header
+	response := s.response
+	return &response, nil
+}
+
+func TestTheGatewayForwardsNoHeaderOfOneConnection(t *testing.T) {
+	cms := &stubCMS{response: fcgiResponse{status: http.StatusOK, header: http.Header{
+		"Connection":     {"X-Upstream-Hop"},
+		"X-Upstream-Hop": {"cms"},
+		"Keep-Alive":     {"timeout=5"},
+		"Content-Type":   {"application/json"},
+	}, body: []byte("{}")}}
+	server := httptest.NewServer(gateway(cms, t.TempDir()))
+	t.Cleanup(server.Close)
+
+	request, _ := http.NewRequest("GET", server.URL+"/cms-api/v1/export", nil)
+	request.Header.Set("Connection", "X-Hop")
+	request.Header.Set("X-Hop", "local")
+	request.Header.Set("Proxy-Authorization", "Basic secret")
+	request.Header.Set("Authorization", "Bearer export-token")
+	response, err := http.DefaultClient.Do(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = response.Body.Close()
+
+	for _, name := range []string{"Connection", "X-Hop", "Proxy-Authorization"} {
+		if cms.header.Get(name) != "" {
+			t.Errorf("the CMS got %s: %q", name, cms.header.Get(name))
+		}
+	}
+	if cms.header.Get("Authorization") != "Bearer export-token" {
+		t.Errorf("the CMS got Authorization %q", cms.header.Get("Authorization"))
+	}
+	for _, name := range []string{"X-Upstream-Hop", "Keep-Alive"} {
+		if response.Header.Get(name) != "" {
+			t.Errorf("the build got %s: %q", name, response.Header.Get(name))
+		}
+	}
+	if response.Header.Get("Content-Type") != "application/json" {
+		t.Errorf("the build got Content-Type %q", response.Header.Get("Content-Type"))
 	}
 }
 

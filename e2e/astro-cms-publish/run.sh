@@ -17,7 +17,7 @@
 # E2E_INCREMENTAL=1 runs the same steps with incremental builds (PUBLISHER_INCREMENTAL=1, ADR-0010 Decision 10): the
 # publisher compares each incremental release with a forced build of the same content, and the test requires every
 # comparison to find them identical, after a change of a page in the menu, of a page outside it, of the settings and of a
-# shared block.
+# shared block. It also keeps the export in a CMS_CACHE_DIR of its own, so the comparison reads it from there.
 set -euo pipefail
 
 here=$(cd "$(dirname "$0")" && pwd)
@@ -98,6 +98,7 @@ start_publisher() {
     # No --init: the publisher is process 1 and reaps the build's orphans itself (publisher/process.go).
     docker run -d --name "$run-publisher" --network "$run" --network-alias publisher-e2e --memory 1g --cpus 2 \
         -e PUBLISHER_INCREMENTAL="${E2E_INCREMENTAL:-}" -e PUBLISHER_COMPARE_INTERVAL=1s \
+        ${E2E_INCREMENTAL:+-e CMS_CACHE_DIR=node_modules/.astro/cms-e2e} \
         -e PUBLISHER_TOKEN=$PUBLISHER_TOKEN -e CMS_API_TOKEN=e2e-export-token -e CMS_CALLBACK_TOKEN=e2e-callback-token \
         -e CMS_HOST=admin.e2e.test -e SITE_KEY=example -e SITE_URL=http://www.e2e.test -e PUBLIC_NOINDEX=false \
         -v "$run-site:/site" -v "$run-cache:/app/node_modules/.astro" \

@@ -221,9 +221,11 @@ func parseCGI(raw []byte) (*fcgiResponse, error) {
 	header := http.Header(mime)
 	status := http.StatusOK
 	if value := header.Get("Status"); value != "" {
-		fields := strings.Fields(value)
-		code, err := strconv.Atoi(fields[0])
-		if err != nil || code < 100 || code > 599 {
+		code := 0
+		if fields := strings.Fields(value); len(fields) > 0 {
+			code, _ = strconv.Atoi(fields[0])
+		}
+		if code < 100 || code > 599 {
 			return nil, fmt.Errorf("fastcgi: invalid Status header %q", value)
 		}
 		status = code

@@ -73,7 +73,8 @@ func TestTheFastCGIClientGivesUpOnAnUnreachableCMS(t *testing.T) {
 }
 
 func TestAMalformedCGIResponseIsAnError(t *testing.T) {
-	for _, raw := range []string{"Status: abc\r\n\r\nbody", "no headers at all"} {
+	// A status of white space only, also of Unicode white space that the MIME parser keeps (U+00A0), has no code.
+	for _, raw := range []string{"Status: abc\r\n\r\nbody", "Status: \u00a0\r\n\r\nbody", "no headers at all"} {
 		if _, err := parseCGI([]byte(raw)); err == nil {
 			t.Errorf("%q parsed", raw)
 		}

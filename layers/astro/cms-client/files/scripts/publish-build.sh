@@ -18,7 +18,7 @@ if [ "${1:-}" = --compare ]; then
     live_hash=${PUBLISHER_COMPARE_HASH:?the content hash of the live release}
     rm -rf dist
     node_modules/.bin/astro build --force
-    built_hash=$(node -p "JSON.parse(require('fs').readFileSync('node_modules/.astro/cms/source.json', 'utf8')).export.contentHash")
+    built_hash=$(node -p "JSON.parse(require('fs').readFileSync(process.argv[1], 'utf8')).export.contentHash" "${CMS_CACHE_DIR:-node_modules/.astro/cms}/source.json")
     if [ "$built_hash" != "$live_hash" ]; then
         echo "The content changed since the live release ($live_hash, now $built_hash): no comparison."
         exit 11

@@ -136,9 +136,14 @@ export const exportSchema = z
                 issue(
                     `Page ${page.id} in ${page.locale} falls back to ${page.fallback.contentLocale}; only another language falls back to the default one.`,
                 );
-            // The default language lives at the root: a slug equal to a language code would shadow that language's prefix.
-            if (page.locale === defaultCode && codes.includes(page.slug)) issue(`Slug ${page.slug} is the code of a language of the site.`);
-            if (page.slug === '404') issue(`Slug 404 is the error page of ${page.locale}.`);
+            // The home page lives at its language's root (routes.ts), so its slug is only an identifier and takes no path.
+            if (!page.isHome) {
+                // The default language lives at the root: a slug equal to a language code would shadow that language's prefix.
+                if (page.locale === defaultCode && codes.includes(page.slug)) issue(`Slug ${page.slug} is the code of a language of the site.`);
+                if (page.slug === '404') issue(`Slug 404 is the error page of ${page.locale}.`);
+                // The Markdown version of the home page is `index.md` of its language.
+                if (page.slug === 'index') issue(`Slug index is the Markdown version of the home page of ${page.locale}.`);
+            }
         }
         for (const code of codes) {
             const pages = data.pages.filter((page) => page.locale === code);

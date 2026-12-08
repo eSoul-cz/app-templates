@@ -69,8 +69,9 @@ meta tag, the sitemap, `llms.txt` and the Markdown versions, and `ogImage ?? set
 ### Languages and fallback
 
 - **URLs.** The default language lives at the root (`/`, `/<slug>/`, Markdown `/index.md`, `/<slug>.md`), every other language under its
-  code (`/<code>/`, `/<code>/<slug>/`, `/<code>/index.md`, `/<code>/<slug>.md`). A slug of the default language must not be a language
-  code, and no slug is `404`: each language has its error page, `/404.html` and `/<code>/404.html`.
+  code (`/<code>/`, `/<code>/<slug>/`, `/<code>/index.md`, `/<code>/<slug>.md`). The slug of a home page is only an identifier. Any other
+  page's slug is never `404` (each language has its error page, `/404.html` and `/<code>/404.html`) or `index` (the home page's Markdown),
+  and in the default language never a language code.
 - **Translations** of a page share `translationKey`. The frontend links them as `hreflang` alternates (absolute URLs, `x-default` = the
   default language's version) and in the sitemap, and its language switcher goes to the same page in every language.
 - **Fallback.** A published default-language page with no published translation in language `L` (and not marked "Not offered in other

@@ -26,6 +26,20 @@ Migration: what an existing project must do (or "none").
 
 ## Unreleased
 
+### 2026-12-08: Publisher gateway and export checks from a project review
+
+Affects: astro-cms-frontend, astro-cms / astro/cms-client, astro-cms/root
+
+Fixes found by the review of a project built from the template. The publisher's gateway forwards no header of one connection (RFC
+9110, 7.6.1: the fixed ones and those that `Connection` names) in either direction, and a CGI `Status` of white space only is an
+error instead of a crash. `publish-build.sh --compare` reads the export from `CMS_CACHE_DIR` like the build. The export check lets a
+home page take any slug (it is rendered at its language's root) and rejects a page slugged `index`, whose Markdown would be the home
+page's `index.md`; `docs/contract.md` lists the reserved slugs.
+
+Migration: copy `publisher/gateway.go`, `publisher/fastcgi.go`, `scripts/publish-build.sh` and `src/lib/cms/schema.ts` from the
+template (with `publisher/gateway_test.go`, `publisher/fastcgi_test.go` and `src/lib/cms/schema.test.ts`). A page slugged `index`
+other than a home page now fails the build: rename it in the CMS.
+
 ### 2026-12-08: The i18n language switch passes PHPStan 2.4
 
 Affects: `laravel-inertia`, `laravel-inertia-filament`, `laravel-lunar` with the `i18n` addon / `addons/i18n/core` (`app/Infrastructure/Http/Controllers/LocaleController.php`)

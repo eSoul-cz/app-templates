@@ -212,9 +212,9 @@ route except `/healthz`; a wrong or missing token answers `401`.
 - A build that takes longer than 10 minutes (`PUBLISHER_BUILD_TIMEOUT`) is killed and reported failed.
 - A rollback switches `current` back to a kept release (ADR-0010, Decision 7): the files belong to the publisher, so only it (or a
   person on the server as its user) switches them; Jenkins has no rollback for a site with a publisher. The rolled back release is
-  live until the next publish, which builds the current content again, or until a deploy of another publisher image. Until then the
-  publisher runs no nightly build and no comparison (incremental builds), and a restart of the same image builds nothing; it does the
-  same when a person rolled the site back on the server. A rollback without `to` twice in a row returns to where it started.
+  live until the next publish, which builds the current content again, or the next deploy (a new publisher container builds at start).
+  Until then the publisher runs no nightly build and no comparison (incremental builds), and a restart of its container builds nothing;
+  it does the same when a person rolled the site back on the server. A rollback without `to` twice in a row returns to where it started.
 
 **Publisher -> backend**, over FastCGI to `cms:9000` (`SCRIPT_FILENAME /var/www/public/index.php`), with no web server in between:
 

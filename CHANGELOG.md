@@ -26,6 +26,18 @@ Migration: what an existing project must do (or "none").
 
 ## Unreleased
 
+### 2026-12-08: A deploy ends a rollback, a restart keeps it
+
+Affects: `astro-cms-frontend` / `astro/cms-client` (`publisher/publisher.go`, `publisher/config.go`, `publisher/rollback.go`, `publisher/rollback_test.go`, `publisher/helpers_test.go`, `README.md`), `astro-cms` / `astro-cms/root` (`docs/contract.md`)
+
+A redeploy of the same image on a rolled back site built nothing at start, so the stack's post-deploy hook, which waits for a release
+of the deployed commit, failed the deploy. The publisher now tells a restart from a deploy by its container (the hostname, the
+container's id in Docker): a restart of the same container (a crash, a host reboot) keeps the rollback, and every deploy creates a new
+container, which builds at start and so ends it. The test of the restart cases goes through the state file.
+
+Migration: copy `publisher/` from the template and redeploy the publisher image. A stack that sets `hostname:` on the publisher
+would make every deploy look like a restart: leave it unset.
+
 ### 2026-12-08: A restart of the publisher keeps a rollback
 
 Affects: `astro-cms-frontend` / `astro/cms-client` (`publisher/publisher.go`, `publisher/rollback.go`, `publisher/rollback_test.go`, `README.md`), `astro-cms` / `astro-cms/root` (`docs/contract.md`, `README.md`)

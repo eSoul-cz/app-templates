@@ -160,8 +160,8 @@ of the monorepo, "Publisher API".
 **Rollback.** `/site` belongs to the publisher's user, so the publisher switches it back: `POST /rollbacks` (`{"to": "<release>"}`,
 default the release that was live before the current one) runs `scripts/publish-build.sh --rollback`, which is
 `static-site-release.sh rollback` under the lock of the release layout. It answers `409` while a build runs or a publish waits. The
-release stays live until the next publish, which builds the current content again, or until a deploy of another image (a restart of
-the same image builds nothing); Jenkins' `rollbackStaticSite` is not for a site with a publisher (ADR-0010, Decision 7).
+release stays live until the next publish, which builds the current content again, or the next deploy (a new container builds at start;
+a restart of the same container builds nothing); Jenkins' `rollbackStaticSite` is not for a site with a publisher (ADR-0010, Decision 7).
 
 The image is `publisher/Dockerfile`, built from the repository root:
 `docker build -f publisher/Dockerfile --build-arg GIT_COMMIT=$(git rev-parse HEAD) .`. Its first stage runs `go vet` and
@@ -196,7 +196,7 @@ would ship a stale page without an error, so the publisher guards it:
   from a forced build", for an alert in Grafana) and the next build is forced, which repairs the site. A key that changes what a page
   renders must change `pageKey` too.
 - after a rollback, through the API or by a person on the server (`PUBLISHER_EXPECT_CURRENT` finds it), neither the nightly build nor
-  the comparison runs until the next publish, and a restart of the same image builds nothing: each would replace or misjudge the
+  the comparison runs until the next publish, and a restart of the same container builds nothing: each would replace or misjudge the
   release that was chosen.
 
 Logs are JSON lines on stdout (Loki). Change the publisher with its tests: `cd publisher && go test ./...` (Go 1.27). The

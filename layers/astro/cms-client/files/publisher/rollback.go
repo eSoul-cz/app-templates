@@ -38,7 +38,8 @@ func (p *publisher) postRollback(w http.ResponseWriter, r *http.Request) {
 
 // rollback runs `publish-build.sh --rollback <to>` (static-site-release.sh rollback under the lock of the release layout) when
 // the publisher neither builds nor has a publish waiting, which would replace the rolled back release at once. The release
-// it switched to is live until the next publish; the nightly build and the comparison wait for that publish.
+// it switched to is live until the next publish or deploy; the nightly build, the comparison and a restart of the same
+// container leave it alone.
 func (p *publisher) rollback(to string) (int, map[string]any) {
 	if !p.work.TryLock() {
 		return http.StatusConflict, map[string]any{"message": "A build runs; roll back after it."}
@@ -66,7 +67,7 @@ func (p *publisher) rollback(to string) (int, map[string]any) {
 	}
 
 	p.mu.Lock()
-	p.live = liveRelease{Release: current, RolledBack: true, Commit: p.cfg.commit}
+	p.live = liveRelease{Release: current, RolledBack: true, Container: p.cfg.container}
 	p.save()
 	p.mu.Unlock()
 	p.log.Info("rolled back", "previous", previous, "current", current)

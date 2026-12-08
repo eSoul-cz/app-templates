@@ -40,7 +40,7 @@ func TestARollbackSwitchesTheSiteAndIsLiveUntilTheNextPublish(t *testing.T) {
 	if got := runs(t, p); len(got) != 2 || got[0] != "--rollback previous expect=" || got[1] != "--rollback r20261208101500-abc1234 expect=" {
 		t.Errorf("runs %q", got)
 	}
-	if p.live != (liveRelease{Release: "r20261208101500-abc1234", RolledBack: true, Commit: "abc1234"}) || !strings.Contains(readFile(t, p.cfg.stateFile), `"rolledBack":true`) {
+	if p.live != (liveRelease{Release: "r20261208101500-abc1234", RolledBack: true, Container: "container-1"}) || !strings.Contains(readFile(t, p.cfg.stateFile), `"rolledBack":true`) {
 		t.Errorf("live %+v, state %s", p.live, readFile(t, p.cfg.stateFile))
 	}
 
@@ -130,29 +130,44 @@ func TestTheGuardsLeaveARolledBackSiteAlone(t *testing.T) {
 	}
 }
 
-// A restart of the image that rolled the site back (or found it rolled back) keeps the rollback: only a publish or a deploy
-// of another image builds the current content again. A restart also finds a rollback that a person made on the server.
-func TestARestartKeepsARollbackUnlessTheImageChanged(t *testing.T) {
+// A restart of the container that rolled the site back (or found it rolled back) keeps the rollback; a deploy creates a new
+// container, which builds at start, so a release of the deployed commit goes live. A restart also finds a rollback that a
+// person made on the server. The publisher before the restart leaves its state in the state file, as a real one does.
+func TestARestartKeepsARollbackAndADeployEndsIt(t *testing.T) {
 	cases := map[string]struct {
-		live        liveRelease
-		rolledBack  bool // the site serves another release than live.Release
+		live        liveRelease // in the state file
+		container   string      // of the publisher that starts
+		rolledBack  bool        // the site serves another release than live.Release
 		builds      bool
 		wantExpect  string
 		stillRolled bool
 	}{
-		"rolled back by this image":         {live: liveRelease{Release: "r1", RolledBack: true, Commit: "abc1234"}, stillRolled: true},
-		"rolled back by another image":      {live: liveRelease{Release: "r1", RolledBack: true, Commit: "0000000"}, builds: true},
-		"rolled back on the server":         {live: liveRelease{Release: "r20261208101500-abc1234"}, rolledBack: true, wantExpect: "r20261208101500-abc1234", stillRolled: true},
-		"built by this image":               {live: liveRelease{Release: "r20261208101500-abc1234"}, builds: true, wantExpect: "r20261208101500-abc1234"},
-		"built by another image (a deploy)": {live: liveRelease{Release: "r20261208101500-0000000"}, rolledBack: true, builds: true},
+		"rolled back, a restart":                {live: liveRelease{Release: "r1", RolledBack: true, Container: "container-1"}, container: "container-1", stillRolled: true},
+		"rolled back, a deploy":                 {live: liveRelease{Release: "r1", RolledBack: true, Container: "container-1"}, container: "container-2", builds: true},
+		"rolled back on the server, a restart":  {live: liveRelease{Release: "r2", Container: "container-1"}, container: "container-1", rolledBack: true, wantExpect: "r2", stillRolled: true},
+		"rolled back on the server, a deploy":   {live: liveRelease{Release: "r2", Container: "container-1"}, container: "container-2", rolledBack: true, builds: true},
+		"built, a restart":                      {live: liveRelease{Release: "r2", Container: "container-1"}, container: "container-1", builds: true, wantExpect: "r2"},
+		"rolled back, a container with no name": {live: liveRelease{Release: "r1", RolledBack: true}, container: "", builds: true},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
-			p, cms := newTestPublisher(t, rollbackScript)
-			p.cfg.buildOnStart = true
-			p.live = c.live
+			before, cms := newTestPublisher(t, rollbackScript)
+			before.mu.Lock()
+			before.live = c.live
+			if err := before.save(); err != nil {
+				t.Fatal(err)
+			}
+			before.mu.Unlock()
 			if c.rolledBack {
-				writeFile(t, filepath.Join(p.cfg.workDir, "rolled-back"), "")
+				writeFile(t, filepath.Join(before.cfg.workDir, "rolled-back"), "")
+			}
+
+			cfg := before.cfg
+			cfg.container, cfg.buildOnStart = c.container, true
+			p := newPublisher(cfg, cfg.cms, before.log)
+			p.retryDelays = before.retryDelays
+			if err := p.restore(); err != nil {
+				t.Fatal(err)
 			}
 			start(t, p)
 			if c.builds {
@@ -161,7 +176,7 @@ func TestARestartKeepsARollbackUnlessTheImageChanged(t *testing.T) {
 				time.Sleep(300 * time.Millisecond)
 			}
 
-			got := strings.TrimSpace(readFileOrEmpty(filepath.Join(p.cfg.workDir, "runs.txt")))
+			got := strings.TrimSpace(readFileOrEmpty(filepath.Join(cfg.workDir, "runs.txt")))
 			reported := strings.Contains(strings.Join(cmsURIs(cms), " "), "/cms-api/v1/publishes")
 			ran := c.builds || c.wantExpect != ""
 			if c.builds != reported || (got != "") != ran || (ran && !strings.HasSuffix(got, " expect="+c.wantExpect)) {

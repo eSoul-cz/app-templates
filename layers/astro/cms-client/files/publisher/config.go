@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"os"
 	"path/filepath"
 	"regexp"
 	"time"
@@ -24,6 +25,7 @@ type config struct {
 	mediaRoot     string // CMS_PUBLIC_MEDIA, the CMS's public media, mounted read-only
 	timeout       time.Duration
 	buildOnStart  bool
+	container     string // the container's hostname, its id in Docker: a deploy creates a new one, a restart keeps it
 	// Incremental builds (PUBLISHER_INCREMENTAL=1) and their guards: a forced build every forceInterval, a comparison of the
 	// live release with a forced build every compareInterval.
 	incremental     bool
@@ -91,6 +93,7 @@ func loadConfig(getenv func(string) string, workDir string) (config, error) {
 		}
 		return value
 	}
+	cfg.container, _ = os.Hostname()
 	cfg.timeout = duration("PUBLISHER_BUILD_TIMEOUT", "10m")
 	cfg.forceInterval = duration("PUBLISHER_FORCE_INTERVAL", "24h")
 	cfg.compareInterval = duration("PUBLISHER_COMPARE_INTERVAL", "168h")

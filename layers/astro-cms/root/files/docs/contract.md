@@ -215,6 +215,9 @@ route except `/healthz`; a wrong or missing token answers `401`.
   live until the next publish, which builds the current content again, or the next deploy (a new publisher container builds at start).
   Until then the publisher runs no nightly build and no comparison (incremental builds), and a restart of its container builds nothing;
   it does the same when a person rolled the site back on the server. A rollback without `to` twice in a row returns to where it started.
+- The backend's admin rolls back with `to` set (an administrator's **Roll back to this release** on a build of the history), records
+  each attempt in its history and, after a successful one, pauses its automatic publishing of the site until an administrator resumes
+  it: an automatic publish would undo the rollback at once. A rollback by hand on the server is not known to the backend.
 
 **Publisher -> backend**, over FastCGI to `cms:9000` (`SCRIPT_FILENAME /var/www/public/index.php`), with no web server in between:
 

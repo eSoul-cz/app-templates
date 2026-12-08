@@ -26,6 +26,18 @@ Migration: what an existing project must do (or "none").
 
 ## Unreleased
 
+### 2026-12-08: Roll a site back from the CMS admin, and pause automatic publishing after it
+
+Affects: `laravel-cms` / `laravel/cms` (new: `app/Application/Contract/Cms/SiteRollback.php`, `app/Domain/Cms/{RollbackRefused,RollbackRefusal}.php`, `app/Domain/CQRS/Command/Cms/{RollBackSite,ResumeAutoPublish}Command{,Handler}.php`, `app/Infrastructure/Filament/RollbackNotice.php`, `resources/views/filament/cms/rollback-banner.blade.php`, `database/migrations/2026_12_08_000001_add_site_rollbacks.php`, `tests/Feature/Cms/RollbackTest.php`; changed: `PublisherClient`, `CurrentPublish`, `PublishTrigger`, `Publish`, `Site`, `QueueAutoPublish`, `AutoPublishSite`, `PublishWebsite`, `PrunePublicMedia`, the publish overview and changes queries, `CmsServiceProvider`, `README.md`, `tests/Feature/Cms/ScopedSiteModeTest.php`), `astro-cms` / `astro-cms/root` (`docs/contract.md`)
+
+ADR-0010 Decision 7, the admin's part. With the publisher (`CMS_BUILD_TRIGGER=publisher`), an administrator rolls a site back from the Publish page: **Roll back to this release** on a successful build of the history, after a confirmation, calls the publisher's `POST /rollbacks {to}` with the site's publisher token.
+- **History:** each attempt is a row of the history, with the trigger `rollback`, who, when, from → to (`previous_release` → `release`) and the result.
+- **Refusals:** a busy publisher (409: a build runs or a publish waits) and a release the site no longer has (422) are told to the administrator.
+- **Pause:** after a successful rollback, automatic publishing of the site is paused. Saves are recorded as unpublished changes but publish nothing. A banner above every admin page, and the site's section on the Publish page, names the release, until **Resume publishing** (administrators) ends the pause and publishes the current content. With `DEPLOY_SCHEME=manual` the banner warns that the next publish replaces the rollback. A successful build after the rollback ends it.
+- **What the site serves:** the Publish page's status, the unpublished changes and the media prune follow the release the site serves (`CurrentPublish::live()`), not the newest build.
+
+Migration: take the listed files from the template and run the migration (`publishes.previous_release`, `sites.auto_publish_paused`). A project that overrides `PublishWebsite`, `QueueAutoPublish`, `AutoPublishSite` or `CurrentPublish` carries the changes over. `CurrentPublish::lastSuccessful()` no longer counts rollback rows; code that means "what the site serves" calls `live()`.
+
 ### 2026-12-08: A deploy ends a rollback, a restart keeps it
 
 Affects: `astro-cms-frontend` / `astro/cms-client` (`publisher/publisher.go`, `publisher/config.go`, `publisher/rollback.go`, `publisher/rollback_test.go`, `publisher/helpers_test.go`, `README.md`), `astro-cms` / `astro-cms/root` (`docs/contract.md`)

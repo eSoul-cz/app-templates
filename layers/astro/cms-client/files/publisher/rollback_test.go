@@ -170,9 +170,18 @@ func TestARestartKeepsARollbackAndADeployEndsIt(t *testing.T) {
 				t.Fatal(err)
 			}
 			start(t, p)
-			if c.builds {
+			switch {
+			case c.builds:
 				cms.waitFor(t, "/cms-api/v1/publishes")
-			} else {
+			case c.wantExpect != "":
+				// The check at start finds the rollback.
+				eventually(t, "the rollback found at start", func() bool {
+					p.mu.Lock()
+					defer p.mu.Unlock()
+					return p.live.RolledBack
+				})
+			default:
+				// Nothing may run: a wrong build gets the time to start.
 				time.Sleep(300 * time.Millisecond)
 			}
 

@@ -26,6 +26,17 @@ Migration: what an existing project must do (or "none").
 
 ## Unreleased
 
+### 2026-12-09: Publisher tests wait for the comparison and the rollback check instead of a fixed time
+
+Affects: `astro-cms-frontend` / `astro/cms-client` (`publisher/incremental_test.go`, `publisher/rollback_test.go`)
+
+Two publisher tests read the publisher's state a fixed 150 ms or 300 ms after its build script started, so on a loaded CI agent the
+script had not ended yet and the Docker build of the site failed in `go test` ("next comparison in -1.08s"). They now wait for the
+outcome: the comparison judged the release or put the next one off, and the check at start found the rollback. The publisher itself
+did not change.
+
+Migration: copy `publisher/incremental_test.go` and `publisher/rollback_test.go` from the template.
+
 ### 2026-12-08: CMS: a repeated late publish result is announced once, and English copy fixes
 
 Affects: `laravel-cms` / `laravel/cms` (`app/Domain/Cms/Message.php`, `app/Domain/CQRS/Command/Cms/FinishPublishCommandHandler.php`, `tests/Feature/Cms/{PublishTest,FormsTest,FormsRecaptchaTest,FormsTestCase}.php`), addon part `addons/i18n/cms` (`lang/gettext/en_US/LC_MESSAGES/catalog.po`)

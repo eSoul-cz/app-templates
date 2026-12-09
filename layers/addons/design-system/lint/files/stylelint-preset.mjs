@@ -1,5 +1,7 @@
 import strictValue from 'stylelint-declaration-strict-value';
 
+import componentScope from './stylelint-plugin.mjs';
+
 // Colour properties take a token or a keyword that carries no colour of its own.
 const COLOUR_PROPERTIES = ['/color$/', 'fill', 'stroke'];
 // A colour function with no token in it, in any property (a shorthand such as `border` included).
@@ -9,12 +11,13 @@ const COLOUR_LITERAL = '/^(?!.*var\\(--).*\\b(rgba?|hsla?|hwb|lab|lch|oklab|oklc
 const ROOT_HAS = '/(^|[\\s>+~(,])(html|body|:root)(?![\\w-])[^\\s>+~,]*:has\\(/';
 
 /**
- * The stylelint preset of the design system: strict values, no hex, no `!important`, no ids, no unknown custom properties, described disables.
+ * The stylelint preset of the design system: strict values, no hex, no `!important`, no ids, no unknown custom properties, described disables, and the
+ * scope of a component's CSS file (`design-system/component-scope`).
  * The project's config names the files that declare custom properties in `referenceFiles` (the project's tokens.css).
  * @type {import('stylelint').Config}
  */
 export default {
-    plugins: [strictValue],
+    plugins: [strictValue, componentScope],
     reportDescriptionlessDisables: true,
     reportInvalidScopeDisables: true,
     reportNeedlessDisables: true,
@@ -48,6 +51,11 @@ export default {
         'no-unknown-custom-properties': true,
     },
     overrides: [
+        {
+            // The CSS of a component is `<Name>.css` in the component's folder, in `@layer components`, every selector rooted at its class `.app-<kebab-name>`.
+            files: ['**/ui/*/*.css'],
+            rules: { 'design-system/component-scope': true },
+        },
         {
             // Primitives and values are written here, so literals are allowed.
             files: ['**/tokens.css'],

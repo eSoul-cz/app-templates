@@ -20,14 +20,24 @@ describe('eslint rules of the design system in .astro files', () => {
         expect(result?.errorCount).toBe(0);
     });
 
-    it('bans a style attribute and the engine and warns about <style> in a page, and allows <style> in a component of the design system', async () => {
+    it('reports a <style> element in a component of the design system as an error', async () => {
+        const config: Linter.Config[] = [...astro.configs.recommended, ...designSystem];
+        const eslint = new ESLint({ overrideConfigFile: true, overrideConfig: config });
+        const [result] = await eslint.lintText('---\n---\n<p>x</p>\n<style>@layer components { p { margin: 0 } }</style>\n', {
+            filePath: 'src/components/ui/AppTeaser/AppTeaser.astro',
+        });
+        expect(result?.messages.map((message) => [message.ruleId, message.severity])).toEqual([['design-system/no-style-block', 2]]);
+        expect(result?.errorCount).toBe(1);
+    });
+
+    it('bans a style attribute and the engine and warns about <style> in a page, and allows a component of the design system without a <style>', async () => {
         const page = '---\nimport { DropdownMenuRoot } from \'reka-ui\';\n---\n<p style="color: red">x</p>\n<style>p { color: red }</style>\n';
         expect((await rules('src/pages/index.astro', page)).sort()).toEqual([
             'design-system/no-engine-imports',
             'design-system/no-inline-style',
             'design-system/no-style-block',
         ]);
-        const component = '---\n---\n<p>x</p>\n<style>@layer components { p { margin: 0 } }</style>\n';
+        const component = "---\nimport './AppTeaser.css';\n---\n<p>x</p>\n";
         expect(await rules('src/components/ui/AppTeaser/AppTeaser.astro', component)).toEqual([]);
     });
 

@@ -17,10 +17,20 @@ async function rules(config: Linter.Config[], filePath: string, code: string): P
 describe('eslint rules of the design system', () => {
     const lint = (filePath: string, code: string) => rules([vue, ...designSystem], filePath, code);
 
-    it('bans :style in a page and warns about <style>, and allows both in the design system', async () => {
+    it('bans :style in a page and warns about <style>, and in the design system allows :style and bans <style>', async () => {
         const sfc = '<template><div :style="{ color: c }" /></template>\n<style>a { color: red }</style>\n';
         expect(await lint('src/pages/Home.vue', sfc)).toEqual(['design-system/no-style-binding', 'design-system/no-style-block']);
-        expect(await lint('src/design-system/ui/AppTeaser/AppTeaser.vue', sfc)).toEqual([]);
+        expect(await lint('src/design-system/ui/AppTeaser/AppTeaser.vue', sfc)).toEqual(['design-system/no-style-block']);
+        expect(await lint('src/design-system/ui/AppTeaser/AppTeaser.vue', '<template><div :style="{ color: c }" /></template>\n')).toEqual([]);
+    });
+
+    it('reports a <style> block in a component of the design system as an error', async () => {
+        const eslint = new ESLint({ overrideConfigFile: true, overrideConfig: [vue, ...designSystem] });
+        for (const filePath of ['src/design-system/ui/AppTeaser/AppTeaser.vue', 'src/components/ui/AppTeaser/AppTeaser.vue']) {
+            const [result] = await eslint.lintText('<template><p>x</p></template>\n<style scoped>p { color: red }</style>\n', { filePath });
+            expect(result?.messages.map((message) => [message.ruleId, message.severity])).toEqual([['design-system/no-style-block', 2]]);
+            expect(result?.errorCount).toBe(1);
+        }
     });
 
     it('reports a <style> block outside the design system as a warning, not an error', async () => {
@@ -59,7 +69,7 @@ describe('eslint rules of the design system', () => {
         expect(await lint('src/lib/menu.ts', engine)).toEqual(Array(4).fill('design-system/no-engine-imports'));
         expect(await lint('src/pages/Home.vue', `<script setup>\n${engine}\n</script>\n`)).toEqual(Array(4).fill('design-system/no-engine-imports'));
         expect(await lint('src/design-system/ui/AppMenu/AppMenu.vue', `<script setup>\n${engine}\n</script>\n`)).toEqual([]);
-        expect(await lint('src/components/ui/vue/AppMenu/AppMenu.vue', `<script setup>\n${engine}\n</script>\n`)).toEqual([]);
+        expect(await lint('src/components/ui/AppMenu/AppMenu.vue', `<script setup>\n${engine}\n</script>\n`)).toEqual([]);
     });
 
     it('lets a page import the entry point only, not the file of a component', async () => {
@@ -67,7 +77,7 @@ describe('eslint rules of the design system', () => {
             "import AppButton from '@/design-system/ui/AppButton/AppButton.vue';",
             "import { AppButton as B } from '../design-system/ui/AppButton/AppButton.vue';",
             "import AppCard from '../components/ui/AppCard/AppCard.astro';",
-            "import { AppButton as C } from '../components/ui/vue/AppButton/AppButton.vue';",
+            "import { AppButton as C } from '../components/ui/AppButton/AppButton.vue';",
         ].join('\n');
         expect(await lint('src/pages/Home.vue', `<script setup>\n${deep}\n</script>\n`)).toEqual(Array(4).fill('design-system/no-deep-imports'));
 
@@ -90,7 +100,6 @@ describe('eslint rules of the design system', () => {
             "import { items } from '../AppMenu/items';",
             "import AppLink from '../AppLink/AppLink.vue';",
             "import AppCard from '../AppCard/AppCard.astro';",
-            "import AppButtonIsland from '../vue/AppButton/AppButton.vue';",
             "import AppCarouselSlide from './AppCarouselSlide.vue';",
             "import AppButtonAlias from '@/design-system/ui/AppButton/AppButton.vue';",
         ].join('\n');
@@ -98,7 +107,6 @@ describe('eslint rules of the design system', () => {
         expect(await lint('src/design-system/ui/AppScratch/AppScratch.vue', code)).toEqual([]);
         expect(await lint('src/design-system/ui/AppScratch/parts/AppScratchItem.vue', code)).toEqual([]);
         expect(await lint('src/components/ui/AppScratch/AppScratch.vue', code)).toEqual([]);
-        expect(await lint('src/components/ui/vue/AppScratch/AppScratch.vue', code)).toEqual([]);
     });
 
     it('stays in force when the project blocks other imports with its own no-restricted-imports', async () => {
@@ -168,5 +176,55 @@ describe('stylelint preset of the design system', () => {
 
     it('allows literals in tokens.css', async () => {
         expect(await lint('@layer tokens { :root { --brand: #0a5; --size: 10px; } }', 'src/styles/tokens.css')).toEqual([]);
+    });
+});
+
+describe('stylelint rule design-system/component-scope', () => {
+    const lint = async (code: string, codeFilename = 'src/components/ui/AppCard/AppCard.css') => {
+        const result = await stylelint.lint({ code, codeFilename, config: { extends: [], ...stylelintPreset } });
+        return result.results[0]?.warnings.filter((warning) => warning.rule === 'design-system/component-scope') ?? [];
+    };
+
+    it('accepts a selector rooted at the component class, its parts and its states, in a list and in a nested at-rule', async () => {
+        const css = `@layer components {
+            .app-card { margin: 0; }
+            .app-card[data-variant='raised'] { margin: 0; }
+            .app-card:is(:hover, :focus-visible), .app-card__title { margin: 0; }
+            .app-card > .app-card__body + p { margin: 0; }
+            @media (min-width: 48rem) { .app-card--wide { margin: 0; } }
+            .app-card { & .inner { margin: 0; } &:hover { margin: 0; } }
+        }`;
+        expect(await lint(css)).toEqual([]);
+    });
+
+    it('flags a selector without the component class, and names it', async () => {
+        for (const selector of ['p', '.card', '.app-card-grid', '.other .app-link', ':not(.app-card)', ':is(.app-card)', '.app-card, .app-link']) {
+            const warnings = await lint(`@layer components { ${selector} { margin: 0; } }`);
+            expect(warnings.length, selector).toBe(1);
+            expect(warnings[0]?.text, selector).toContain('.app-card');
+        }
+    });
+
+    it('flags :global() even beside the component class', async () => {
+        const warnings = await lint('.app-card :global(.x) { margin: 0; }');
+        expect(warnings.map((warning) => warning.text)).toEqual([expect.stringContaining(':global()')]);
+    });
+
+    it('ignores keyframes, font-face and property, and wants the keyframes named after the component', async () => {
+        const css = `@keyframes app-card-in { from { opacity: 0; } 50% { opacity: 0.5; } to { opacity: 1; } }
+        @font-face { font-family: 'Inter'; src: local('Inter'); }
+        @property --app-card-angle { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
+        .app-card { animation: app-card-in 1s; }`;
+        expect(await lint(css)).toEqual([]);
+        const warnings = await lint('@keyframes fade { from { opacity: 0; } to { opacity: 1; } }');
+        expect(warnings.map((warning) => warning.text)).toEqual([expect.stringContaining('"fade"')]);
+    });
+
+    it('takes the class from the file name, and leaves other files alone', async () => {
+        expect(await lint('.app-text-field { margin: 0; }', 'src/components/ui/AppTextField/AppTextField.css')).toEqual([]);
+        expect(await lint('.app-textfield { margin: 0; }', 'src/components/ui/AppTextField/AppTextField.css')).toHaveLength(1);
+        expect(await lint('p { margin: 0; }', 'resources/js/design-system/ui/AppCard/AppCard.css')).toHaveLength(1);
+        expect(await lint('p { margin: 0; }', 'src/styles/base.css')).toEqual([]);
+        expect(await lint('p { margin: 0; }', 'src/components/ui/AppCard/layout.css')).toEqual([]);
     });
 });

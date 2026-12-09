@@ -1,7 +1,7 @@
 import plugin from './eslint-plugin.mjs';
 
-// The design-system folder of a project (Laravel and LSR `design-system/`, Astro `components/ui/`): its components may have a <style> block and a :style
-// binding, and may use the engine they are built on.
+// The design-system folder of a project (Laravel and LSR `design-system/`, Astro `components/ui/`): its components may set custom properties in a style
+// attribute and may use the engine they are built on, but have no <style> block (their CSS is <Name>.css next to them).
 const DESIGN_SYSTEM = ['**/design-system/**', '**/components/ui/**'];
 
 /**
@@ -37,6 +37,8 @@ export default [
         plugins: { 'design-system': plugin },
         rules: {
             'design-system/no-inline-style': ['error', { allowCustomProperties: true }],
+            // A component's CSS is <Name>.css next to it: a <style> block is an error here, a warning outside.
+            'design-system/no-style-block': ['error', { inside: true }],
         },
     },
     {

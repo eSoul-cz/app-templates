@@ -174,15 +174,21 @@ const noStyleBinding = {
 };
 
 /**
- * A `<style>` block of a Vue single-file component, or a `<style>` element of an Astro component. Reported as a warning outside the design system:
- * a rule of its own in a page is a sign that it belongs in a component, a layout primitive or a utility.
+ * A `<style>` block of a Vue single-file component, or a `<style>` element of an Astro component. Outside the design system it is reported as a
+ * warning: a rule of its own in a page is a sign that it belongs in a component, a layout primitive or a utility. Inside it (`{ inside: true }`, an
+ * error) a component's CSS is `<Name>.css` next to it, imported by the component.
  */
 /** @type {import('eslint').Rule.RuleModule} */
 const noStyleBlock = {
-    meta: { type: 'problem', schema: [], docs: { description: 'A `<style>` block outside the design system is discouraged.' } },
+    meta: {
+        type: 'problem',
+        schema: [{ type: 'object', properties: { inside: { type: 'boolean' } }, additionalProperties: false }],
+        docs: { description: 'A `<style>` block is discouraged outside the design system and not allowed inside it.' },
+    },
     create(context) {
-        const message =
-            'A <style> block outside the design system is discouraged: a rule of its own belongs in a component, a layout primitive or a utility.';
+        const message = context.options[0]?.inside
+            ? 'A <style> block is not allowed in a design-system component: write its CSS in <Name>.css next to it, rooted at its class, and import it.'
+            : 'A <style> block outside the design system is discouraged: a rule of its own belongs in a component, a layout primitive or a utility.';
         const services = context.sourceCode.parserServices;
         if (services?.getDocumentFragment) {
             return {

@@ -8,6 +8,8 @@ const meta = {
     // Rendered by Vue also where the Storybook framework is @storybook-astro/framework (the Astro projects); other frameworks ignore it.
     parameters: { renderer: 'vue' },
     component: AppCard,
+    // A card in a grid of three columns, as on a site.
+    decorators: [(story) => ({ render: () => h('div', { class: 'app-grid', 'data-columns': '1 2 3' }, [h('div', [h(story())])]) })],
     args: { variant: 'outlined', as: 'article' },
     argTypes: { variant: { control: 'inline-radio', options: ['outlined', 'raised'] } },
 } satisfies Meta<typeof AppCard>;

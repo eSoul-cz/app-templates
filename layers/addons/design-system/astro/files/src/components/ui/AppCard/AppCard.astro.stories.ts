@@ -1,6 +1,9 @@
+import { inColumns } from '../storyLayouts';
 import AppCard from '../AppCard/AppCard.astro';
 
 export default {
+    // A card in a grid of three columns, as on a site.
+    decorators: [inColumns('1 2 3')],
     title: 'Astro/AppCard',
     component: AppCard,
     args: {

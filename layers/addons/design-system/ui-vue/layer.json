@@ -1,11 +1,11 @@
 {
-    "description": "The Vue components of the design system, written once and placed in each variant: the components with their CSS, stories and keyboard and axe specs and the Playwright harness. Laravel and LSR: <js-root>/design-system/ui/; Astro: src/components/ui/vue/ (the islands).",
+    "description": "The Vue components of the design system, written once and placed in each variant: the components with their CSS, stories and keyboard and axe specs, the scroll lock of a modal dialog (ui/scrollLock.ts, the attribute html[data-scroll-lock]) and the Playwright harness. Laravel and LSR: <js-root>/design-system/ui/; Astro: src/components/ui/, next to the Astro components of the same name (the islands).",
     "into": {
         "laravel-inertia": "resources/js/design-system/ui",
         "laravel-inertia-filament": "resources/js/design-system/ui",
         "laravel-lunar": "resources/js/design-system/ui",
         "lsr-inertia": "assets/js/design-system/ui",
-        "astro-static": "src/components/ui/vue",
-        "astro-cms-frontend": "src/components/ui/vue"
+        "astro-static": "src/components/ui",
+        "astro-cms-frontend": "src/components/ui"
     }
 }

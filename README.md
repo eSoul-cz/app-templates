@@ -272,7 +272,7 @@ first write. A file that is planned and then appended to keeps its executable bi
 The `layer.json` of an addon layer may carry `"into": {"<variant>": "<directory>", ...}`: the `files/` of the layer land below that directory instead of
 at the project root. It lets one set of sources serve variants whose roots differ: the Vue components of the `design-system` addon exist once in
 `layers/addons/design-system/ui-vue/files/` and land in `resources/js/design-system/ui/` (the Laravel variants), `assets/js/design-system/ui/` (LSR) and
-`src/components/ui/vue/` (the Astro variants).
+`src/components/ui/` (the Astro variants, next to the Astro components of the same name).
 
 - Every variant that lists the layer needs an entry, and an entry may name only a variant that lists the layer; a missing or extra one, a value that is not a
   relative directory inside the project (no `..`, no leading `/`) and an empty object are errors when the addon is loaded.

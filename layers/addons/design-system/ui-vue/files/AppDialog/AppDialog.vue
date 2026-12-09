@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, onUnmounted, ref, useId, watch } from 'vue';
-import { syncScrollLock } from '../../scrollLock';
 import AppButton from '../AppButton/AppButton.vue';
+import { syncScrollLock } from '../scrollLock';
 import './AppDialog.css';
 
 /**

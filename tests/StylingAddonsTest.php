@@ -77,8 +77,8 @@ final class StylingAddonsTest extends TestCase
             yield $variant => [$variant, 'resources/css', 'resources/js/design-system/ui'];
         }
         yield 'lsr-inertia' => ['lsr-inertia', 'assets/css', 'assets/js/design-system/ui'];
-        yield 'astro-static' => ['astro-static', 'src/styles', 'src/components/ui/vue'];
-        yield 'astro-cms-frontend' => ['astro-cms-frontend', 'src/styles', 'src/components/ui/vue'];
+        yield 'astro-static' => ['astro-static', 'src/styles', 'src/components/ui'];
+        yield 'astro-cms-frontend' => ['astro-cms-frontend', 'src/styles', 'src/components/ui'];
     }
 
     #[DataProvider('designSystemRoots')]
@@ -102,6 +102,14 @@ final class StylingAddonsTest extends TestCase
                 self::assertStringContainsString("import { designSystem } from './src/integrations/designSystem.mjs';", $config);
                 self::assertStringContainsString('designSystem(),', $config);
                 self::assertFileExists($built . '/src/integrations/designSystem.mjs');
+
+                // One folder per component: the Astro and the Vue form, their one CSS file and the stories of both forms.
+                self::assertFileExists($built . '/' . $components . '/AppButton/AppButton.astro');
+                self::assertFileExists($built . '/' . $components . '/AppButton/AppButton.vue');
+                self::assertFileExists($built . '/' . $components . '/AppButton/AppButton.css');
+                self::assertFileExists($built . '/' . $components . '/AppButton/AppButton.astro.stories.ts');
+                self::assertFileExists($built . '/' . $components . '/AppButton/AppButton.vue.stories.ts');
+                self::assertDirectoryDoesNotExist($built . '/' . $components . '/vue');
             }
 
             $package = (string) file_get_contents($built . '/package.json');

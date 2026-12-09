@@ -7,12 +7,18 @@ the guideline `package/design-system` (`frontend.md`, "Design to component map")
 
 Only components are listed: a component has behaviour, CSS of its own, or a structure that pages reuse for different content. The layout classes (`app-stack`, `app-cluster`, `app-grid`, `app-sidebar`, `app-center`) and the utilities of `utilities.css` are not components, and a structure used once stays in the page's HTML.
 
-A component's code is one folder, `ui/<Name>/`: `<Name>.vue` and/or `<Name>.astro`, `<Name>.css` (the component's CSS, scoped by its class `.app-<kebab-name>`, in `@layer components`, as `AppButton.css`; no `<style>` block), `<Name>.astro.stories.ts` and/or `<Name>.vue.stories.ts`, and the a11y spec of a widget.
+A component's code is one folder, `ui/<Name>/`: `<Name>.vue` and/or `<Name>.astro` and `<Name>.css` (the component's CSS, scoped by its class `.app-<kebab-name>`, in `@layer components`, as `AppButton.css`; no `<style>` block). The template's components also have `<Name>.astro.stories.ts` and/or `<Name>.vue.stories.ts`; for an own component the stories are optional (see below). An own interactive widget keeps its `<Name>.a11y.spec.ts`; the spec opens stories of the built Storybook, so such a widget has the stories its spec uses.
 
 `Status` is one of `template` (the copy as the addon shipped it), `edited` (the copy changed; the reason is in the Deviations table) or `own` (the project's own component).
 
 | Pencil component › variant | Component | Props / variant | Status |
 | -------------------------- | --------- | --------------- | ------ |
+
+## Stories of own components
+
+The agent asks the user once whether the project's own components get stories, and records the answer here. The template's components keep their stories either way.
+
+Stories of own components: _not decided yet_ (`yes` or `no`, the date and who decided).
 
 ## Deviations
 

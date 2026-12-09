@@ -26,6 +26,14 @@ Migration: what an existing project must do (or "none").
 
 ## Unreleased
 
+### 2026-12-09: Stories of a project's own components are optional
+
+Affects: addon `design-system` (variants `laravel-inertia`, `laravel-inertia-filament`, `laravel-lunar`, `lsr-inertia`, `astro-static`, `astro-cms-frontend`) / layer `addons/design-system/core` (`docs/design-system/README.md`, `components.md`)
+
+An own component is a folder with `<Name>.astro` and/or `<Name>.vue` and `<Name>.css`; its stories are optional, decided once with the user and recorded in `components.md` ("Stories of own components"). The template's components keep their stories. An own interactive widget keeps its `<Name>.a11y.spec.ts`, which opens stories of the built Storybook, so it has the stories the spec uses.
+
+Migration: add the section "Stories of own components" of the template's `components.md` to the project's, with the answer of the user (`yes` or `no`); nothing else changes, existing stories stay.
+
 ### 2026-12-09: One folder per component, and each component's CSS in its own file scoped by its class name
 
 Affects: addon `design-system` (variants `laravel-inertia`, `laravel-inertia-filament`, `laravel-lunar`, `lsr-inertia`, `astro-static`, `astro-cms-frontend`) / layers `addons/design-system/ui-vue` (`into` of `astro-static` and `astro-cms-frontend` is `src/components/ui`; the stories are `<Name>.vue.stories.ts`; `Layout/Layout.vue.stories.ts`; `AppTextField` (the class `app-field` is `app-text-field`); `scrollLock.ts` moved here from `polyfills`; `AppDialog` imports `../scrollLock`), `addons/design-system/astro` (`ui/<Name>/<Name>.astro.stories.ts`, `ui/Layout/Layout.astro.stories.ts`, `AppSkipLink.css`, `AppResponsiveNav.css`, `ui/vue.ts`, the imports of `AppAlert`, `AppButton`, `AppCard`, `AppLink`), `addons/design-system/vue` and `addons/design-system/lsr` (`AppSkipLink.css`, `AppSkipLink.vue.stories.ts`), `addons/design-system/polyfills` (`scrollLock.ts` moved out), `addons/design-system/lint` (`design-system/no-style-block` is an error inside the design system, the new stylelint rule `design-system/component-scope` in `stylelint-plugin.mjs`, `stylelint-preset.mjs`, `eslint-config.mjs`, `eslint-plugin.mjs`, their tests), `addons/design-system/core` (`postcss-selector-parser` in `package.json`, `docs/design-system/README.md`, `components.md`)

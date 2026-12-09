@@ -26,6 +26,14 @@ Migration: what an existing project must do (or "none").
 
 ## Unreleased
 
+### 2026-12-09: Czech plurals have their 2-4 form in Vue too (lsr-text-catalog 0.3)
+
+Affects: `laravel-inertia`, `laravel-inertia-filament` with the i18n addon / addon part `addons/i18n/vue` (`merge/package.json`: `lsr-text-catalog ^0.3.0`; `resources/text-catalog/welcome.neon`; `resources/js/i18n/copy.test.ts`)
+
+Completes the 2026-12-08 entry for the browser side. `lsr-text-catalog` 0.3 reads the `sourcePlurals` that `texts:cache:compile` exports, so `langTextPlural()` in Vue picks the Czech `few` form for 2-4 ("Zbývají 3 kroky nastavení") the same way Blade does. The starter `welcome.steps` gains its `few` leaf, which also silences its compile warning.
+
+Migration: bump `lsr-text-catalog` to `^0.3.0` (needs `lsr/text-catalog ^0.5` on the PHP side), add `few` to `welcome.steps` if the project kept it, and recompile the texts.
+
 ### 2026-12-09: Publisher tests wait for the comparison and the rollback check instead of a fixed time
 
 Affects: `astro-cms-frontend` / `astro/cms-client` (`publisher/incremental_test.go`, `publisher/rollback_test.go`)

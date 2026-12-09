@@ -1,0 +1,18 @@
+/* AppResponsiveNav: the desktop rendering from 48rem up, the mobile one below it. */
+@layer reset, tokens, base, layout, components, utilities;
+
+@layer components {
+    .app-responsive-nav__desktop {
+        display: none;
+    }
+
+    @media (min-width: 48rem) {
+        .app-responsive-nav__desktop {
+            display: block;
+        }
+
+        .app-responsive-nav__mobile {
+            display: none;
+        }
+    }
+}

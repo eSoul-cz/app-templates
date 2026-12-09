@@ -108,7 +108,7 @@ export function withLayerOrder(css, statement) {
  * The layers of the design system are ordered by one statement (`@layer reset, tokens, …;`, in `src/styles/design-system/layers.css`), and the
  * order of the first one the browser meets wins. Astro puts the CSS of a page in the page in any sequence, so every piece of CSS that opens a
  * layer must carry the statement, or a component's `@layer components { … }` met before the global CSS would rank below the reset and the base.
- * The CSS files of the components state it themselves; this plugin adds it to the `<style>` of the Astro components and to any other CSS that lacks it.
+ * The CSS files of the components state it themselves; this plugin adds it to any other CSS that lacks it (the `<style>` of a page, for one).
  */
 function layerOrderPlugin({ layers = 'src/styles/design-system/layers.css' } = {}) {
     let layersId;

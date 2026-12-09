@@ -64,7 +64,7 @@ test.describe('AppTextField', () => {
         await openStory(page, 'components-apptextfield--required');
         const input = page.getByRole('textbox', { name: 'Email address', exact: true });
         await expect(input).toHaveAttribute('required', '');
-        await expect(page.locator('.app-field__required')).toHaveAttribute('aria-hidden', 'true');
+        await expect(page.locator('.app-text-field__required')).toHaveAttribute('aria-hidden', 'true');
     });
 
     test('a disabled input is skipped by Tab and takes no typing', async ({ page }) => {

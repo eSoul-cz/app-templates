@@ -54,17 +54,17 @@ function inputAttributes() {
 </script>
 
 <template>
-    <div class="app-field" :class="attrs.class">
-        <label class="app-field__label" :for="inputId">
+    <div class="app-text-field" :class="attrs.class">
+        <label class="app-text-field__label" :for="inputId">
             {{ label }}
-            <span v-if="required" class="app-field__required" aria-hidden="true">*</span>
+            <span v-if="required" class="app-text-field__required" aria-hidden="true">*</span>
         </label>
-        <p v-if="hint" :id="hintId" class="app-field__hint">{{ hint }}</p>
+        <p v-if="hint" :id="hintId" class="app-text-field__hint">{{ hint }}</p>
         <input
             v-bind="inputAttributes()"
             :id="inputId"
             v-model="model"
-            class="app-field__control"
+            class="app-text-field__control"
             :type="type"
             :name="name"
             :autocomplete="autocomplete"
@@ -74,6 +74,6 @@ function inputAttributes() {
             :aria-invalid="error ? 'true' : undefined"
             :aria-describedby="describedBy"
         />
-        <p v-if="error" :id="errorId" class="app-field__error">{{ error }}</p>
+        <p v-if="error" :id="errorId" class="app-text-field__error">{{ error }}</p>
     </div>
 </template>

@@ -2,36 +2,36 @@
 @layer reset, tokens, base, layout, components, utilities;
 
 @layer components {
-    .app-field {
+    .app-text-field {
         display: flex;
         flex-direction: column;
         gap: var(--space-2xs);
     }
 
-    .app-field__label {
+    .app-text-field__label {
         font-weight: 600;
     }
 
-    .app-field__required {
+    .app-text-field__required {
         margin-inline-start: var(--space-3xs);
     }
 
-    .app-field__hint,
-    .app-field__error {
+    .app-text-field__hint,
+    .app-text-field__error {
         font-size: var(--step--1);
     }
 
-    .app-field__hint {
+    .app-text-field__hint {
         color: var(--text-muted);
     }
 
-    .app-field__error {
+    .app-text-field__error {
         color: var(--danger);
         font-weight: 600;
     }
 
     /* The border is --text-muted, not --border: a control's edge needs 3:1 against the surface (WCAG 1.4.11). */
-    .app-field__control {
+    .app-text-field__control {
         min-block-size: var(--control-min-block-size);
         padding-block: var(--space-xs);
         padding-inline: var(--field-padding-inline);
@@ -41,30 +41,30 @@
         color: var(--text);
     }
 
-    .app-field__control::placeholder {
+    .app-text-field__control::placeholder {
         color: var(--text-muted);
     }
 
-    .app-field__control:hover:not(:disabled) {
+    .app-text-field__control:hover:not(:disabled) {
         border-color: var(--text);
     }
 
-    .app-field__control[aria-invalid='true'] {
+    .app-text-field__control[aria-invalid='true'] {
         border-color: var(--danger);
         box-shadow: 0 0 0 thin var(--danger);
     }
 
-    .app-field__control:read-only:not(:disabled) {
+    .app-text-field__control:read-only:not(:disabled) {
         background: var(--surface-raised);
     }
 
-    .app-field__control:disabled {
+    .app-text-field__control:disabled {
         background: var(--surface-raised);
         opacity: 0.55;
         cursor: not-allowed;
     }
 
-    .app-field:has(:disabled) .app-field__label {
+    .app-text-field:has(:disabled) .app-text-field__label {
         opacity: 0.55;
     }
 }

@@ -10,6 +10,10 @@ export async function openStory(page: Page, id: string, args?: Record<string, st
         : '';
     await page.goto(`/iframe.html?id=${id}&viewMode=story${query}`);
     await page.locator('body.sb-show-main').waitFor();
+    // An Astro story renders on the server side and Storybook shows the canvas before that is done: the story is there when the canvas holds an element
+    // that is not the framework's "Rendering story..." indicator (a grey status line that axe would scan as part of the page). Other frameworks never have it.
+    await page.locator('#storybook-root > :not(script, style, [data-storybook-astro-loading])').first().waitFor({ state: 'attached' });
+    await page.locator('[data-storybook-astro-loading]').waitFor({ state: 'detached' });
     // The preview marks the root when the loader has finished: a browser that lacks a feature has its polyfill before the test touches it.
     await page.locator('html[data-polyfills="ready"]').waitFor({ state: 'attached' });
 }

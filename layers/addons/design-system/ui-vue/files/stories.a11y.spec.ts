@@ -1,23 +1,28 @@
+import { readFileSync } from 'node:fs';
+
 import { expect, test } from '@playwright/test';
 import { expectNoAxeViolations, openStory } from './a11y-harness';
 
 // Every story state of the catalogue (the template's and the project's) (closed, open, disabled, loading, every variant) gets an axe scan, in light and dark.
-test('every story passes axe in light and dark', async ({ page, request }) => {
-    // One scan per story and scheme: the catalogue is long, so the default 30 s is not enough.
-    test.setTimeout(240_000);
-    const index = (await (await request.get('/index.json')).json()) as {
-        entries: Record<string, { id: string; type: string }>;
-    };
-    const ids = Object.values(index.entries)
-        .filter((entry) => entry.type === 'story')
-        .map((entry) => entry.id);
-    expect(ids.length).toBeGreaterThan(20);
+// One test per story, read from the index of the built Storybook: a failure names the story, and the catalogue is spread over the workers instead of
+// being one long test that outgrows any timeout as the catalogue grows.
+const index = JSON.parse(readFileSync('storybook-static/index.json', 'utf8')) as {
+    entries: Record<string, { id: string; type: string }>;
+};
+const ids = Object.values(index.entries)
+    .filter((entry) => entry.type === 'story')
+    .map((entry) => entry.id);
 
-    for (const scheme of ['light', 'dark'] as const) {
-        await page.emulateMedia({ colorScheme: scheme });
-        for (const id of ids) {
+test('the catalogue has stories', () => {
+    expect(ids.length).toBeGreaterThan(20);
+});
+
+for (const id of ids) {
+    test(`${id} passes axe in light and dark`, async ({ page }) => {
+        for (const scheme of ['light', 'dark'] as const) {
+            await page.emulateMedia({ colorScheme: scheme });
             await openStory(page, id);
             await expectNoAxeViolations(page, `${id} (${scheme})`);
         }
-    }
-});
+    });
+}

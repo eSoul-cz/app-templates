@@ -6,6 +6,8 @@ export default defineConfig({
     testDir: 'src/components/ui',
     testMatch: '**/*.a11y.spec.ts',
     fullyParallel: true,
+    // The scan of a component with many states (AppCheckbox) takes 20 to 35 s in Firefox while nine workers share the machine: the default 30 s is too tight.
+    timeout: 90_000,
     reporter: 'list',
     use: { baseURL: 'http://localhost:6007', trace: 'retain-on-failure', reducedMotion: 'reduce' },
     webServer: {

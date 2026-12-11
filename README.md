@@ -51,7 +51,7 @@ bin/templates list                          # variants and their layers
 bin/templates addons [--json]               # the addons of this repository and the variants each declares (the CI reads --json)
 bin/templates build laravel-inertia         # → build/laravel-inertia/
 bin/templates build --all --out=build       # every variant, each with its default addons
-bin/templates build laravel-inertia --no-default-addons   # the styling-neutral base (no pages, layouts or CSS entry: not runnable alone)
+bin/templates build laravel-inertia --no-default-addons   # the styling-neutral base (no pages, layouts or CSS entry: not runnable alone; built, checked and, for Astro, verified by the CI)
 bin/templates build laravel-inertia --addon=tailwind-shadcn   # an addon that conflicts with a default replaces it
 bin/templates build laravel-inertia --commit=<sha>    # record another source commit in .esoul/template.json (default: HEAD of this repository)
 bin/templates publish laravel-inertia --dry-run        # build and compare with template-laravel-inertia; `--repo=<url>` targets another repository (see "Publishing flow")
@@ -452,11 +452,13 @@ There are no template version tags: **the `main` HEAD of a variant repository is
 2. A PR build runs the builder checks and `bin/templates build --all` (every variant must build); it runs no variant checks and
    publishes nothing.
 3. On `main` the `Jenkinsfile` has a second part after the builder checks (stages `Publish: checkout`, `Publish: prepare`, `Check <variant>`,
-   `E2E astro-cms publish`, `Addons: list`, `Check <variant> + <addon>`, `Publish variants`): for each variant that declares `ci` in its manifest (`bin/templates variants --json`,
+   `E2E astro-cms publish`, `Addons: list`, `Check <variant> + <addon>`, `Check <variant> without default addons`, `Publish variants`): for each variant that declares `ci` in its manifest (`bin/templates variants --json`,
    read in `Publish: prepare`, in the order of the variant names: every variant today) it
    builds the variant and runs the checks the variant's own CI runs (the check commands of the kind, and `pnpm run --if-present stylelint` and `pnpm run --if-present storybook:build` since `jenkins-libraries` c31a2c5, so every variant with the `design-system` addon has its Stylelint and its Storybook built there; `laravelPipeline`, `lsrPipeline` and `astroPipeline` run both in a project when its `package.json` has the scripts, and `test:a11y` stays local). Then, for each addon of `addons/*.json` (`bin/templates addons --json`) and each variant
    it declares that is in that list and does not carry it already (`carriedBy`), it builds the variant with the addon (`bin/templates build <variant> --addon=<addon>`) and runs the same checks of the
-   variant's `kind` (stage `Check <variant> + <addon>`, with the `extraPrepareCommands` of the carried addons first); each addon alone, never combinations. Only when **every** check passed it runs
+   variant's `kind` (stage `Check <variant> + <addon>`, with the `extraPrepareCommands` of the carried addons first); each addon alone, never combinations.
+   A variant that has default addons is also built without them (`--no-default-addons`) and gets the same checks (stage `Check <variant> without default addons`), so the base layers stay
+   buildable, and for the Astro variants verifiable (`pnpm verify`), without a styling addon. Only when **every** check passed it runs
    `bin/templates publish <variant>` for each variant; a failure of an addon stage blocks it like a failure of a variant. Besides the variant
    checks the `Jenkinsfile` runs one test of its own, `E2E astro-cms publish`: `e2e/astro-cms-publish/run.sh` tests the CMS publisher, publishing
    through the real publisher image of a built `astro-cms-frontend` (Docker on the node; the release script comes from the `deploy` library), with

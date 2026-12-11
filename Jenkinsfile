@@ -107,10 +107,20 @@ def publishVariants() {
                 // addons the variant carries itself. A variant that always carries the addon (`carriedBy`, the `addons` key of
                 // variants/<name>.json) is checked with it in `Check <variant>` and gets no stage here. An addon that is a default of
                 // a variant (`defaultFor`) is part of `Check <variant>` already, so it gets no stage of its own there, unless it has such commands.
+                // The styling-neutral base of a variant that has default addons (`defaultFor`, ADR-0009) is checked as well
+                // (`Check <variant> without default addons`: `build --no-default-addons`, the checks of its `kind`, for the Astro
+                // variants `pnpm verify` included), so the base layers stay buildable and verifiable without a styling addon.
+                List<String> neutralChecks = []
                 List<Map> addonChecks = []
                 stage('Addons: list') {
                     String listing = runCommandInTest(image: phpImage, command: 'php bin/templates addons --json', returnStdout: true)
                     for (def addon : readJSON(text: listing)) {
+                        for (def defaultFor : addon.defaultFor) {
+                            String defaultName = defaultFor.toString()
+                            if (publishable.containsKey(defaultName) && !neutralChecks.contains(defaultName)) {
+                                neutralChecks << defaultName
+                            }
+                        }
                         List carriedBy = addon.carriedBy == null ? [] : addon.carriedBy.collect { it.toString() }
                         for (def declared : addon.variants) {
                             String name = declared.toString()
@@ -133,6 +143,14 @@ def publishVariants() {
                     stage("Check ${name} + ${addon}") {
                         runCommandInTest(image: phpImage, command: "php bin/templates build ${name} --addon=${addon} --out=${checks} --commit=${sourceCommit}".toString())
                         templateVariantChecks(variant + checkImages + addonCheck.checks + [directory: "${checks}/${name}".toString()])
+                    }
+                }
+
+                for (String name : neutralChecks) {
+                    Map variant = publishable[name]
+                    stage("Check ${name} without default addons") {
+                        runCommandInTest(image: phpImage, command: "php bin/templates build ${name} --no-default-addons --out=${checks} --commit=${sourceCommit}".toString())
+                        templateVariantChecks(variant + checkImages + [directory: "${checks}/${name}".toString()])
                     }
                 }
 

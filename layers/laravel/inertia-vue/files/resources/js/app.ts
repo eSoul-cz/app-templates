@@ -1,5 +1,3 @@
-import '../css/app.css';
-
 import { createInertiaApp } from '@inertiajs/vue3';
 import { createApp, h } from 'vue';
 // @esoul-slot app-imports

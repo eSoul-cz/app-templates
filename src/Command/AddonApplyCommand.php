@@ -140,8 +140,10 @@ final class AddonApplyCommand extends Command
             if ($name === $addon->name) {
                 continue;
             }
-            $recorded = in_array($name, $known, true) ? $loader->inRepository($name)->conflicts : [];
-            if (in_array($name, $addon->conflicts, true) || in_array($addon->name, $recorded, true)) {
+            $conflicts = in_array($name, $known, true)
+                ? $addon->conflictsWith($loader->inRepository($name))
+                : in_array($name, $addon->conflicts, true);
+            if ($conflicts) {
                 throw new TemplateException(sprintf(
                     'The addon "%s" conflicts with "%s", which this project has recorded in %s: a project has one of them. Nothing was written. '
                     . 'Migrate the project from "%s" to "%s" first (the how-to of the addon "%s"), then record the change by hand in the file.',

@@ -8,7 +8,7 @@ What the target project gets: `GET /up` (route `health`, `App\Http\Controllers\H
 
 ## Draft assumptions
 
-- `lsr/*` versions are the current Packagist releases, equal to the `code-hunt-game` lock (`core` 0.7.0, `orm` 0.4.1, `routing` 0.5.1, `roadrunner` 0.1.19, `inertia` 0.1.9, `db` 0.3.17). `esoul-internal` (core 0.5.0) was not retested against them.
+- `lsr/*` versions are the LSR releases of 11 Dec 2026 (`core` 0.7.2, `orm` 0.4.3, `routing` 0.6.1, `roadrunner` 0.1.20, `request` 0.3.12, `db` 0.3.19, `caching` 0.3.7, `inertia` 0.1.9). With them the variant's checks pass on PHP 8.5 and 8.6 (the lock picks the Nette, Latte and Tracy patch releases that allow 8.6, e.g. `nette/http` 3.4.2).
 - Locks are not shipped (the builder renames the Composer package, which invalidates a `composer.lock` content hash; `pnpm-lock.yaml` would pin stale versions). The Dockerfile and `pnpm install --frozen-lockfile` need both locks, so run `composer install && pnpm install` and commit the locks right after creating a project.
 - Debug mode comes from `[General] DEBUG` in `private/config.ini` (as in the reference projects) or, new, from the `APP_DEBUG` environment variable. `PRODUCTION` is its negation. Docker dev sets `APP_DEBUG=true`.
 - The default `lsr.session` setup `init()` recurses into `App::getRequest()` while `App` is being built, so `config/di/extensions/lsr.neon` removes it (`setup!: []`). The file session then starts lazily, and the RoadRunner `HttpWorker` initializes it per request. Both reference projects replaced the session with a Redis one; no Redis is included here.

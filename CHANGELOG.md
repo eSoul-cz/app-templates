@@ -26,6 +26,14 @@ Migration: what an existing project must do (or "none").
 
 ## Unreleased
 
+### 2026-12-11: `lsr-inertia` takes the LSR releases of 11 Dec (routing 0.6, ORM 0.4.3, RoadRunner 0.1.20, PHP 8.6)
+
+Affects: `lsr-inertia` / layer `lsr/base` (`composer.json`, `README.md`)
+
+The `lsr/*` constraints move to the releases of 11 Dec 2026: `lsr/core` ^0.7.2 (accepts routing ^0.6), `lsr/routing` ^0.6.1 (lazy compiled routes, route modules, PHP 8.6 route cache), `lsr/orm` ^0.4.3 (lazy relation batching off by default, `ModelQuery::with()`, `preventLazyLoading()`), `lsr/roadrunner` ^0.1.20 (`ResettableInterface` and the `roadrunner.reset` service tag for per-request reset, memory guard 0.8), `lsr/db` ^0.3.19, `lsr/caching` ^0.3.7 and `lsr/request` ^0.3.12. The variant's checks pass on PHP 8.5 and 8.6.
+
+Migration: widen `lsr/routing` to `^0.6` (a `^0.5` constraint never receives 0.6) and raise the other `lsr/*` constraints as above, then `composer update 'lsr/*' -W` so the lock also takes the Nette, Latte and Tracy patch releases that allow PHP 8.6 (`nette/http` 3.4.2, `latte/latte` 3.1.11, `tracy/tracy` 2.12.3). Routing 0.6 builds compiled routes lazily: a missing middleware or validator service now fails the request that uses the route instead of the cache build (`cache.lazyRoutes: false` keeps the 0.5 behaviour). Services that keep request state in a RoadRunner worker can implement `ResettableInterface` (or carry the `roadrunner.reset` tag) to be reset after each request.
+
 ### 2026-12-11: The `design-system` addon: the design system as code the project owns
 
 Affects: addon `design-system` (variants `laravel-inertia`, `laravel-inertia-filament`, `laravel-lunar`, `lsr-inertia`, `astro-static`, `astro-cms-frontend`; `astro-ssr` is not declared: `storybook-astro` cannot build a project with Astro actions) / layers `addons/design-system/core`, `addons/design-system/css`, `addons/design-system/polyfills`, `addons/design-system/lint`, `addons/design-system/ui-vue`, `addons/design-system/vue`, `addons/design-system/vue-auth`, `addons/design-system/vue-welcome`, `addons/design-system/lsr`, `addons/design-system/astro`, `addons/design-system/astro-vue`, `addons/design-system/astro-static`, `addons/design-system/astro-cms`

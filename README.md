@@ -83,7 +83,7 @@ layers/<group>/<name>/   a layer, or layers/<name>/ for top-level ones (e.g. `co
   merge/**/*.json        deep-merged into the same relative path
   append/**              lines appended to the same relative path, skipping lines already present
   delete.txt             globs removed from the target before this layer's files are applied
-variants/<variant>.json  ordered layer list, `defaultAddons` (addons every build applies, see "Addons")
+variants/<variant>.json  ordered layer list, `addons` (addons the variant always carries, see "Addons a variant carries") and `defaultAddons` (addons every build applies unless asked otherwise, see "Addons")
 addons/<name>.json       manifest of an addon (its layers live under layers/addons/<name>/, see "Addons")
 e2e/astro-cms-publish/   end-to-end test of the CMS publisher (run on `main`, see "Publishing flow"; run.sh has its usage)
 build/                   output (gitignored)
@@ -177,8 +177,8 @@ about `composer.json`, `package.json`, `.gitignore`, `.env.example`, ... goes th
 
 ## Adding a variant
 
-1. Add `variants/<name>.json` (`name` must equal the file name, `package` is `esoul-cz/template-<name>`, `description`, `layers`, and `ci` to have it checked
-   and published: see "Layout").
+1. Add `variants/<name>.json` (`name` must equal the file name, `package` is `esoul-cz/template-<name>`, `description`, `layers`, optionally `addons`, and `ci` to have it checked
+   and published: see "Layout" and "Addons a variant carries").
 2. `bin/templates list` shows it; CI picks it up through `build --all` automatically.
 3. To publish it: create the empty target repo `eSoul-cz/template-<name>`, register it on Packagist and add the repository webhook (see
    "Publishing flow"), and give the variant a `ci` key with the `kind` of checks its own CI runs (`bin/templates variants` lists the variants that have one;
@@ -189,7 +189,20 @@ about `composer.json`, `package.json`, `.gitignore`, `.env.example`, ... goes th
 An **addon** is an optional capability a project takes on top of its variant, when it is created or later (Laravel Pulse, a connector,
 Socialite, ...). A variant is a fixed list of layers; an addon is a list of layers per variant that **only add** to the project, so applying
 it to a project that has changed the template's files keeps the project's changes. Design: [ADR-0005](https://github.com/eSoul-cz/esoul-infrastructure/blob/main/docs/adr/0005-template-addons.md).
-The addons of this repository: Laravel Pulse (`addons/pulse.json`), internationalisation (`addons/i18n.json`) and the two **styling addons**, of which a project has exactly one: `design-system` (`addons/design-system.json`, the design system as code the project owns, the default) and `tailwind-shadcn` (`addons/tailwind-shadcn.json`, Tailwind 4 and shadcn-vue, the earlier baseline). Both declare `laravel-inertia`, `laravel-inertia-filament`, `laravel-lunar`, `lsr-inertia`, `astro-static` and `astro-cms-frontend`; the base layers of those variants are styling-neutral (no Tailwind, no pages, layouts, CSS entry or `components.json`), and `astro-ssr` has plain CSS and no choice.
+The addons of this repository: Laravel Pulse (`addons/pulse.json`, layers `layers/addons/pulse/{core,filament,nginx}`), internationalisation (`addons/i18n.json`: the PHP part
+`layers/addons/i18n/core` for every Laravel variant (`laravel-cms`, which always carries it, `laravel-filament`, `laravel-inertia`, `laravel-inertia-filament`, `laravel-lunar`), and the Inertia and Vue part
+`layers/addons/i18n/vue` for the variants with Inertia) and the two **styling addons**, of which a project has exactly one: `design-system` (`addons/design-system.json`, the design system as code the project owns, the default) and `tailwind-shadcn` (`addons/tailwind-shadcn.json`, Tailwind 4 and shadcn-vue, the earlier baseline). Both declare `laravel-inertia`, `laravel-inertia-filament`, `laravel-lunar`, `lsr-inertia`, `astro-static` and `astro-cms-frontend`; the base layers of those variants are styling-neutral (no Tailwind, no pages, layouts, CSS entry or `components.json`), and `astro-ssr` has plain CSS and no choice.
+
+### Addons a variant carries
+
+`"addons": ["i18n"]` in `variants/<name>.json` names addons of this repository that **every** build of the variant applies, after its layers and the stamp, exactly as
+`build --addon` does (inserts, the strict `files/` rule, the formatting, the record): the variant's own layers may then rely on the addon (`laravel-cms` calls the
+text catalog). Each listed addon must declare the variant in its manifest; that entry is also what `addon:apply` uses to bring a project created before the variant
+carried the addon up to date. A build applies the carried addons before the ones given with `--addon`; giving a carried addon again is an error. `.esoul/template.json`
+lists the carried addons like any other (without a source commit nothing is recorded, as for a plain build). The CI checks the addon in `Check <variant>`:
+`bin/templates variants --json` gives the variant the `extraPrepareCommands` of the addons it carries, `bin/templates addons --json` names the variant under
+`carriedBy`, and the `Jenkinsfile` runs no separate `Check <variant> + <addon>` stage for it. Use it for a capability the variant's own code needs, not for an
+optional one.
 
 ### Manifest
 
@@ -442,8 +455,8 @@ There are no template version tags: **the `main` HEAD of a variant repository is
    `E2E astro-cms publish`, `Addons: list`, `Check <variant> + <addon>`, `Publish variants`): for each variant that declares `ci` in its manifest (`bin/templates variants --json`,
    read in `Publish: prepare`, in the order of the variant names: every variant today) it
    builds the variant and runs the checks the variant's own CI runs. Then, for each addon of `addons/*.json` (`bin/templates addons --json`) and each variant
-   it declares that is in that list, it builds the variant with the addon (`bin/templates build <variant> --addon=<addon>`) and runs the same checks of the
-   variant's `kind` (stage `Check <variant> + <addon>`); each addon alone, never combinations. Only when **every** check passed it runs
+   it declares that is in that list and does not carry it already (`carriedBy`), it builds the variant with the addon (`bin/templates build <variant> --addon=<addon>`) and runs the same checks of the
+   variant's `kind` (stage `Check <variant> + <addon>`, with the `extraPrepareCommands` of the carried addons first); each addon alone, never combinations. Only when **every** check passed it runs
    `bin/templates publish <variant>` for each variant; a failure of an addon stage blocks it like a failure of a variant. Besides the variant
    checks the `Jenkinsfile` runs one test of its own, `E2E astro-cms publish`: `e2e/astro-cms-publish/run.sh` tests the CMS publisher, publishing
    through the real publisher image of a built `astro-cms-frontend` (Docker on the node; the release script comes from the `deploy` library), with
@@ -557,14 +570,14 @@ project's; the skill resolves conflicts with them, it does not overwrite them.
   Pulse's own path so that `PULSE_PATH=admin/pulse` does not collide) and its test. `nginx` (`astro-cms` only) adds the `/pulse` location to the backend server. The provider
   line is a fully qualified `::class` reference that Pint turns into an import (see "Formatting inserted PHP"). In the CMS path layout (`CMS_ADMIN_PATH_MODE=true`, the cookie only
   reaches `/admin`) the backend sets `PULSE_PATH=admin/pulse`.
-- i18n addon (`addons/i18n.json`, ADR-0007): `core` requires `lsr/text-catalog ^0.4`, `lsr/translations ^0.2` and `symfony/html-sanitizer`, ships `lang/locales.json` (the one locale list, Czech
+- i18n addon (`addons/i18n.json`, ADR-0007): `core` requires `lsr/text-catalog ^0.5`, `lsr/translations ^0.2` and `symfony/html-sanitizer`, ships `lang/locales.json` (the one locale list, Czech
   for source and default) read by the published `config/text-catalog.php` and `config/lsr-translations.php` (driver `TRANSLATIONS_DRIVER`, the `laravel` gettext domain on) through the framework-free
-  `App\Domain\Localization\SupportedLocales`, the starter NEON copy, the Czech `laravel.po` (seeded from laravel-lang once, the package itself is not a dependency), the `Route::localized()` and
+  `App\Domain\Localization\SupportedLocales`, the `langText()` / `langHtmlText()` helpers (`autoload.files`), the starter `layout.neon` (the compiler refuses a catalog without NEON), the Czech `laravel.po` (seeded from laravel-lang once, the package itself is not a dependency), the `Route::localized()` and
   `URL::localizedRoute()` macros (`LocalizationServiceProvider`; the default locale unprefixed with the plain route names, every other locale under its segment with `<segment>.` names, the locale in the
   `locale` route action; prefixed locales are registered first), the `SetLocale` middleware (`web-middleware` slot: the locale of the route, else the session choice, else the default; the only redirect
-  is the localized `/`; `Content-Language` on the answer), `LocaleController` (`routes` slot), the shared `locale` prop with hreflang alternates (`inertia-shared-props` slot), the HTML sanitizer, `docs/i18n.md`,
+  is the localized `/`; `Content-Language` on the answer), `LocaleController` (`routes` slot), the HTML sanitizer, `docs/i18n.md`,
   the feature tests with a fixture catalog compiled into a temporary directory (the rendering tests run both drivers), and the `texts:cache:compile` / `translations:compile` steps in the image (`php-build`)
-  and in `extraPrepareCommands` (`pipeline-options`). `merge/pint.json` excludes `lang/gettext` (the generated PHP catalogs). `vue` adds the packages (`jsdom` for the DOMPurify test), `resources/js/i18n`,
+  and in `extraPrepareCommands` (`pipeline-options`). `core` needs no Inertia and no JS: `text-catalog.frontend_directory` is null when `resources/js/i18n` is missing, so `laravel-cms` and `laravel-filament` take `core` alone. `merge/pint.json` excludes `lang/gettext` (the generated PHP catalogs). `vue` adds the shared `locale` prop with hreflang alternates (`LocaleProps`, `inertia-shared-props` slot) and its test, `welcome.neon`, the packages (`jsdom` for the DOMPurify test), `resources/js/i18n`,
   `useLocale()`, the `textCatalog` Vite plugin (`vite-imports`, `vite-plugins`; runtime mode for `--mode development`, compiled otherwise, because the `vite.config.ts` callback only destructures `mode`) and the
   catalog bootstrap in `resources/js/app.ts` (`app-imports`, `app-bootstrap`, `vue-plugins`): the first page's locale is read from the `<script data-page="app">` Inertia embeds, and a wrapped HTTP client
   switches the catalog on a page visit whose answer says another locale, before Inertia renders it. The root view has no slot, so the hreflang links are set by the client (docs/i18n.md has the Blade snippet).

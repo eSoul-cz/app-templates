@@ -7,6 +7,8 @@ namespace Tests\Feature\Cms;
 use App\Domain\Cms\InvalidPageContent;
 use App\Domain\Cms\RevisionSource;
 use App\Domain\Cms\SiteMode;
+use App\Domain\CQRS\Cms\CurrentPublish;
+use App\Domain\CQRS\Command\Cms\RollBackSiteCommand;
 use App\Domain\CQRS\Command\Cms\SavePageCommand;
 use App\Infrastructure\Filament\Resources\SharedBlocks\SharedBlockResource;
 use App\Infrastructure\Models\FormSubmission;
@@ -14,6 +16,7 @@ use App\Infrastructure\Models\Page;
 use App\Infrastructure\Models\SharedBlock;
 use App\Infrastructure\Models\User;
 use Esoul\LaravelCqrs\Facades\CommandBus;
+use Illuminate\Support\Facades\Http;
 use PHPUnit\Framework\Attributes\Test;
 use Tests\Support\InSiteMode;
 use Tests\Support\PageFixtures;
@@ -77,7 +80,7 @@ final class ScopedSiteModeTest extends TestCase
         $beta = Sites::create('beta');
 
         $this->expectException(InvalidPageContent::class);
-        $this->expectExceptionMessage('A page belongs to exactly one site.');
+        $this->expectExceptionMessage('problems.page.singleSite');
 
         CommandBus::dispatch(new SavePageCommand(null, [
             'title' => 'Both',
@@ -141,6 +144,35 @@ final class ScopedSiteModeTest extends TestCase
         $this->get("/admin/{$alpha->key}/form-submissions/{$own->id}")->assertOk();
         $this->get("/admin/{$alpha->key}/form-submissions/{$foreign->id}")->assertNotFound();
         $this->get("/admin/{$beta->key}/form-submissions")->assertNotFound();
+
+        // The member of the other site, the other way round.
+        $betaMember = User::factory()->create();
+        $betaMember->sites()->attach([$beta->id]);
+        $this->actingAs($betaMember);
+        $this->get("/admin/{$beta->key}/form-submissions")->assertOk()->assertSee('Beta Sender')->assertDontSee('Alpha Sender');
+        $this->get("/admin/{$beta->key}/form-submissions/{$foreign->id}")->assertOk();
+        $this->get("/admin/{$beta->key}/form-submissions/{$own->id}")->assertNotFound();
+        $this->get("/admin/{$alpha->key}/form-submissions")->assertNotFound();
+    }
+
+    #[Test]
+    public function a_rollback_pauses_and_shows_only_on_its_own_site(): void
+    {
+        config(['cms.deploy_scheme' => 'auto']);
+        $alpha = Sites::create('alpha');
+        $beta = Sites::create('beta');
+        Sites::env('alpha', ['PUBLISHER_TOKEN' => 'publisher-secret']);
+        Http::fake(['http://publisher-alpha:8787/rollbacks' => Http::response(['previous' => 'r20261208T100000Z-bbbbbbb', 'current' => 'r20261208T090000Z-aaaaaaa'])]);
+        $admin = User::factory()->create(['is_admin' => true]);
+        $admin->sites()->attach([$alpha->id, $beta->id]);
+        $this->actingAs($admin);
+
+        CommandBus::dispatch(new RollBackSiteCommand($admin, $alpha->id, 'r20261208T090000Z-aaaaaaa'));
+
+        self::assertTrue(app(CurrentPublish::class)->autoPublishPaused($alpha->id));
+        self::assertFalse(app(CurrentPublish::class)->autoPublishPaused($beta->id));
+        $this->get("/admin/{$alpha->key}/pages")->assertOk()->assertSee('r20261208T090000Z-aaaaaaa');
+        $this->get("/admin/{$beta->key}/pages")->assertOk()->assertDontSee('r20261208T090000Z-aaaaaaa');
     }
 
     protected static function siteMode(): SiteMode

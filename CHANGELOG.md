@@ -138,133 +138,6 @@ The entry "The CMS frontend on contract v2: one site, its languages and fallback
 
 Migration: a project of `astro-cms-frontend` with either styling addon copies the changed files of its addon from the template (the list above); it must have taken the contract v2 entry first. A project of `astro-static` adds `lang={siteLocale}` (`siteLocale` of `src/lib/site-pages.ts`) to the `BaseLayout` of every page, takes the new `BaseLayout.astro` of its addon and, when it still has the static `404.astro`, takes that one too. A project that changed these files keeps its edits and carries over the props and the `lang` attributes.
 
-### 2026-12-08: CMS fixes from a project review: auto-publish races, form access, origins, migration rerun
-
-Affects: laravel-cms / laravel/cms
-
-Fixes found by a review of a project built from the template:
-- **Automatic publishing.** Each burst has an identity: a failure or an end of an older burst no longer counts on a newer one. Burst state is changed only under its lock. A finished burst leaves a marker, so a duplicate job neither starts the tries again nor notifies twice. The pause after a failed try holds for every copy of the job. The job's retry window grows with `CMS_AUTO_PUBLISH_MAX_WAIT`, so a long debounce no longer lets it expire before its first run.
-- **Form submissions.** In the `shared` mode a site member now reads only the form submissions of their own sites; before, they read those of every site.
-- **CMS tokens.** The token of site `0123` no longer runs under site `123` (exact key match).
-- **Form origins.** A site URL with the default port (`https://b.example:443`) now matches the origin the browser sends (`https://b.example`), so its posts reach its own recipients.
-- **Pages.** A page whose language or sites change without new blocks is checked against its stored shared blocks.
-- **Shared blocks.** Concurrent deletes of two variants can no longer remove the last one a page needs. Restoring a revision refreshes the open edit form, so a later Save no longer overwrites the restore.
-- **Site data migration.** `2026_12_07_000002_move_content_onto_sites` run again after a rollback of only that migration keeps a deleted site's submissions without a site and keeps the existing site's default language.
-
-Migration: take the layer's files from the template. A project that overrides any of these must carry the changes over:
-- `AutoPublishBurst`: `failedOnce()` takes a third argument `array $backoff` and returns `?AutoPublishBurst`, and the constructor has a new first argument `string $id`. A burst cached before the upgrade still reads.
-- `EditSharedBlock` / `SharedBlockRevisionsRelationManager`: the `REVISION_RESTORED` event and its listener.
-- `FormSubmissionResource`: the `CmsAdmin::scopeByMemberSites()` query.
-
-Site URLs or extra origins that differ only by a default port now collide and are refused, like any duplicate origin. A page save that changes only the language or the sites is now refused when a stored shared block has no variant for the new language or site.
-
-### 2026-12-08: Publisher gateway and export checks from a project review
-
-Affects: astro-cms-frontend, astro-cms / astro/cms-client, astro-cms/root
-
-Fixes found by the review of a project built from the template. The publisher's gateway forwards no header of one connection (RFC
-9110, 7.6.1: the fixed ones and those that `Connection` names) in either direction, and a CGI `Status` of white space only is an
-error instead of a crash. `publish-build.sh --compare` reads the export from `CMS_CACHE_DIR` like the build. The export check lets a
-home page take any slug (it is rendered at its language's root) and rejects a page slugged `index`, whose Markdown would be the home
-page's `index.md`; `docs/contract.md` lists the reserved slugs.
-
-Migration: copy `publisher/gateway.go`, `publisher/fastcgi.go`, `scripts/publish-build.sh` and `src/lib/cms/schema.ts` from the
-template (with `publisher/gateway_test.go`, `publisher/fastcgi_test.go` and `src/lib/cms/schema.test.ts`). A page slugged `index`
-other than a home page now fails the build: rename it in the CMS.
-
-### 2026-12-08: The i18n language switch passes PHPStan 2.4
-
-Affects: `laravel-inertia`, `laravel-inertia-filament`, `laravel-lunar` with the `i18n` addon / `addons/i18n/core` (`app/Infrastructure/Http/Controllers/LocaleController.php`)
-
-`LocaleController` returns early when there is no referer instead of testing a `Request` that cannot be null, which PHPStan 2.4 reports as `identical.alwaysFalse`. Behaviour is unchanged.
-
-Migration: a project with the `i18n` addon takes the file, or removes the `$page === null` test itself once it updates to PHPStan 2.4.
-
-### 2026-12-08: The CMS docs describe publishing through the publisher
-
-Affects: `astro-cms` / `astro-cms/root` (`README.md`, `docker/nginx.example`), `laravel-cms` / `laravel/cms` (`README.md`, `docs/forms.md`), `astro-cms-frontend` / `astro/cms-client` (`.env.example`, `README.md`)
-
-The monorepo README's "Publish flow" now describes the publisher (`DEPLOY_SCHEME` auto and manual, what the editor sees, failures, rollback, sites and their `CMS_SITE_<KEY>_*` tokens) instead of the Jenkins job; the Jenkins publish is the new subsection "Jenkins fallback", and the section "Publisher and project network" is folded into "Publish flow". The setup checklist names the site tokens and the manifest keys. `docker/nginx.example` refuses `/cms-api/` and serves `site/current`. The texts that put the build agent in `CMS_API_ALLOWED_IPS` or named `CMS_EXPORT_TOKEN` now say that the allowlist stays empty and name the site's export token.
-
-Migration: none for the code. A project that has moved to the publisher takes the README text and the `/cms-api/` refusal of `docker/nginx.example`; a project on the Jenkins fallback keeps routing `/cms-api/`.
-
-### 2026-12-07: Incremental publisher builds behind `PUBLISHER_INCREMENTAL`
-
-Affects: `astro-cms-frontend` / `astro/cms-client` (`astro.config.mjs`, `src/lib/cms/site.ts`, `src/pages/[...slug].astro`, `src/pages/[...slug].md.ts`, `scripts/publish-build.sh`, `publisher/`, `README.md`)
-
-With `PUBLISHER_INCREMENTAL=1` the publisher builds with Astro's `experimental.incrementalBuild` (ADR-0010, Decision 10): each page and Markdown version returns a cache key (the digest of its export entry and a hash of everything else it renders), so a publish renders only what changed. The build at start and one build every `PUBLISHER_FORCE_INTERVAL` (24 h) are forced, and when idle the publisher compares each new incremental release, at most every `PUBLISHER_COMPARE_INTERVAL` (7 days), with a forced build of the same content (`publish-build.sh --compare`); a difference is logged as an error and forces the next build. Off by default.
-
-Migration: none required (off by default). A project that took the publisher takes the files above; a site turns it on with `PUBLISHER_INCREMENTAL=1` in its manifest's `env`.
-### 2026-12-07: The CMS publishes every change with DEPLOY_SCHEME=auto
-
-Affects: `laravel-cms` / `laravel/cms` (new: `app/Infrastructure/Cms/{AutoPublishSite,AutoPublishBurst,QueueAutoPublish,PublishNotifications}.php`, `app/Application/Cms/{SitesChanged,PublishFinished}.php`, `app/Domain/Cms/{DeployScheme,PublishTrigger}.php`, `app/Domain/CQRS/Command/Cms/RecordStartPublishCommand*.php`, `app/Infrastructure/Http/{Controllers/PublisherStartController,Requests/PublisherStartRequest}.php`, the migration `2026_12_07_000005_add_publish_trigger_and_notifications.php`, `docker/production/supervisor-queue-worker.conf`, `tests/Feature/Cms/AutoPublishTest.php`; changed: `ContentChanges`, `CmsSettings`, `CmsServiceProvider`, `BuildTrigger` and its clients, the publish commands, `Publish`, `PublishWebsite`, the page, shared block and settings pages, `routes/cms-api.php`, `config/cms.php`, `.env.example`, `README.md`); `astro-cms` / `astro-cms/root` (`docs/contract.md` sections 2 and 3)
-
-`DEPLOY_SCHEME=auto`, the default of new projects, publishes every accepted content change of a site a few seconds after the last one (ADR-0010 Decision 9): debounce `CMS_AUTO_PUBLISH_DEBOUNCE` (3 s), longest wait `CMS_AUTO_PUBLISH_MAX_WAIT` (30 s), trigger `auto`, no publish when the site already has the content or a build in progress is taking it, one publish per burst across several workers (a lock per site), a new burst measured from the change that arrived during the previous publish, a `sync` queue that publishes at once without debounce or retries (the debounce needs a real queue), the change announced and its job queued only after the commit, the export hash deciding when the cache lost the pending change, the live release the newest by its name, "Saved. Publishing…" only when the save changed what a site shows, a repeated callback notifying once, database notifications for "live", "failed" and content that cannot be published, retries of an unreachable publisher. The Publish page shows each site's state and **Rebuild now**; publishes record their trigger (`auto`, `manual`, `start`), and `POST /cms-api/v1/publishes` records a publisher's start build. The queue worker polls every second. `auto` with `CMS_BUILD_TRIGGER=jenkins` stops the application.
-
-Migration: take the layer's files from the template and run `php artisan migrate` (it creates `notifications` when missing). A project that keeps the Publish button, or still uses Jenkins, sets `DEPLOY_SCHEME=manual`; with the publisher, `auto` needs the queue worker running. Code that implements `BuildTrigger` takes the `PublishTrigger` in `triggerBuild()`; `StartPublishCommand` takes an optional user and trigger.
-
-### 2026-12-07: The CMS frontend on contract v2: one site, its languages and fallback pages
-
-Affects: `astro-cms-frontend` / `astro/cms-client` (`src/lib/cms/schema.ts`, `routes.ts`, `site.ts`, `loader.ts`, `client.ts`, `env.ts`, `sitemap.ts`, `markdown.ts`, `integration.ts`, `src/content.config.ts`, `src/i18n/`, `src/pages/[...slug].astro`, `[...slug].md.ts`, `404.astro`, `[locale]/404.astro`, `llms.txt.ts`, `src/components/SiteFrame.astro`, `Header.astro`, `NotFound.astro`, `Blocks.astro`, `scripts/verify-extra.mjs`, `contract/`, `src/lib/cms/fixture.json`, `e2e/cms.spec.ts`, `astro.config.mjs`, `.env.example`, `README.md`); `astro-static` / `astro/static` (`src/layouts/BaseLayout.astro`, `src/lib/site-pages.ts`, `src/pages/index.astro`, `src/pages/404.astro`, `src/lib/seo/llms.ts`, `scripts/verify-dist.mjs`, `e2e/serve.mjs`); `astro-cms` / `astro-cms/root` (`docs/contract.md` v2, `README.md`)
-
-The frontend accepts only contract v2 (ADR-0011 and ADR-0012 of esoul-infrastructure): the export of one site (`site`, checked against `SITE_KEY` when set) with its languages (`locales[]`, settings per language) and pages per language (`translationKey`, `inMenu`, `fallback`). The default language is at the root and every other one under `/<code>/`; one routes module (`src/lib/cms/routes.ts`) gives the URLs, the menu (pages with `inMenu`), the language switcher, `hreflang` with `x-default`, canonical links, Markdown versions, sitemap alternates and `llms.txt` grouped by language. A page shown in place of a missing translation keeps its language's interface, marks its content with `lang`, shows a notice and names the original as canonical, and stays out of `hreflang`, the sitemap and `llms.txt`. Interface texts are typed dictionaries per language (`src/i18n/`); a language without one fails the build. Each language has its 404 page (`/<code>/404.html`). `astro/static`: `BaseLayout` takes `lang` (no more hard-coded `en`), `canonicalPath`, `alternates` and `skipLabel`, `llms.txt` can group pages by section, and `verify-dist` treats `<prefix>/404` as an error page and keeps pages whose canonical is another page out of the sitemap and `llms.txt`.
-
-Migration: an `astro-cms-frontend` project moves together with its backend, in the same template update (contract v2 needs the `laravel-cms` exporter v2): take the files listed above from the template, keep your own components and texts, add `src/i18n/<code>.ts` for each language of your site and run `pnpm contract:sync`. An `astro-static` project passes `lang` to `BaseLayout` (`siteLocale` of `src/lib/site-pages.ts`) on every page and takes `scripts/verify-dist.mjs`, `src/lib/seo/llms.ts` and `e2e/serve.mjs`.
-
-### 2026-12-07: The CMS frontend deploys its publisher (astroPipeline publisher mode)
-
-Affects: `astro-cms-frontend` / `astro/cms-client` (`Jenkinsfile`, `Dockerfile` comment, `README.md`), `variants/astro-cms-frontend.json` (description)
-
-The `Jenkinsfile` calls `astroPipeline` with `mode: 'publisher'` (jenkins-libraries `4bbe547`): every build checks the fixture without credentials, and a deploy branch builds `publisher/Dockerfile` with the commit as `GIT_COMMIT`, pushes it and deploys the `static-publisher` stack, whose hook waits for the release of that commit. A publish of the CMS no longer reaches Jenkins. `mode: 'image'` in the same file stays the Jenkins fallback (`CMS_BUILD_TRIGGER=jenkins`, `static-image` stack, the root `Dockerfile`).
-
-Migration: change `mode: 'image'` to `mode: 'publisher'` in the `Jenkinsfile` only together with the move of the site to the publisher (its manifest to `static-publisher` and the backend to `CMS_BUILD_TRIGGER=publisher`, ADR-0010 Migration); until then keep `mode: 'image'`. Take the README's "Delivery" text.
-
-### 2026-12-07: The CMS publisher: a Go listener that builds and installs the site on publish
-
-Affects: `astro-cms-frontend` / `astro/cms-client` (new `publisher/` with its `Dockerfile`, new `scripts/publish-build.sh`, `README.md`); `astro-cms` / `astro-cms/root` (`README.md`, `docs/contract.md` section 7 "Publisher API")
-
-The frontend ships the publisher of ADR-0010 (esoul-infrastructure): a static Go binary, process 1 of its own image (`publisher/Dockerfile`, built from the repository root), that idles at a few MB and, when the CMS posts `POST /publishes`, runs `scripts/publish-build.sh` (`astro build` from the export, read over FastCGI from the CMS container, `verify-dist`, `static-site-release.sh install`), then reports the release id and content hash back to the CMS. Publishes during a build are coalesced, the state survives restarts, a build over 10 minutes is killed, and the publisher builds the current content at start. The contract's new section 7 is the wire contract with the CMS. The `Jenkinsfile` and the root `Dockerfile` are unchanged until `astroPipeline` has its publisher mode, so nothing changes for a deployed site yet.
-
-Migration: none required now. A project that will move to the publisher copies `publisher/` and `scripts/publish-build.sh` from the template and the "Publisher" section of `README.md`; the move itself (stack shape `static-publisher`, the CMS's `CMS_BUILD_TRIGGER=publisher`, the publisher mode of the `Jenkinsfile`) comes with the later entries of this programme.
-### 2026-12-07: The CMS publishes through the site's publisher
-
-Affects: `laravel-cms` / `laravel/cms` (new: `app/Infrastructure/Cms/PublisherClient.php`, `app/Application/Contract/Cms/CoalescingBuildTrigger.php`, `app/Domain/Cms/BuildTriggerKind.php`, the migration `2026_12_07_000004_rename_publish_build_columns.php`, `tests/Feature/Cms/PublisherTriggerTest.php`; changed: `BuildTrigger`, `JenkinsClient`, `CmsSettings`, `CmsServiceProvider`, the publish commands and handlers, `CurrentPublish`, `PublishOutcome`, `PublishCallbackRequest`, `Publish`, `PublishWebsite`, `config/cms.php`, `.env.example`, `README.md`, the publish tests)
-
-The Publish button asks the site's publisher (ADR-0010 Decision 4): `CMS_BUILD_TRIGGER=publisher` is the default (`POST {CMS_PUBLISHER_URL}/publishes` with `CMS_SITE_<KEY>_PUBLISHER_TOKEN`), a publish may start while another one runs, the callback records the installed `release`, and the texts say "a few seconds". `CMS_BUILD_TRIGGER=jenkins` keeps the Jenkins job, one publish at a time. `publishes.jenkins_queue_url` and `jenkins_build_url` are renamed to `build_ref` and `build_url`, and `CMS_PUBLISH_TIMEOUT` defaults to 10 minutes.
-
-Migration: take the layer's files from the template and run `php artisan migrate`. A project that stays on Jenkins until its publisher runs sets `CMS_BUILD_TRIGGER=jenkins` (and `CMS_PUBLISH_TIMEOUT=30` if its builds take longer than 10 minutes); one that moves sets `CMS_SITE_<KEY>_PUBLISHER_TOKEN` (= `PUBLISHER_TOKEN` of the publisher) and, off the default address, `CMS_PUBLISHER_URL`. Code that read `PublishOutcome::$queueUrl` reads `$buildRef`; a `BuildTrigger` of the project implements `triggerBuild(string $siteKey, int $publishId)` and returns `release` and `message` from `buildStatus()`.
-
-### 2026-12-07: Translating in the CMS admin, forms in the page's language
-
-Affects: `laravel-cms` / `laravel/cms` (new: `app/Infrastructure/Filament/Translations/`, `app/Infrastructure/Http/Middleware/UseFormLocale.php`, `lang/en/forms.php`, `lang/cs/{forms,validation}.php`, `tests/Feature/Cms/TranslationAdminTest.php`; changed: `PageResource`, `EditPage`, `SharedBlockResource`, `EditSharedBlock`, `SiteSettingResource`, `EditSiteSetting`, `FormSubmissionResource`, `FormOutcome`, `FormResponder`, `SubmitContactFormRequest`, `SubmitFormCommand`, `FormMessage`, `LastResortFile`, `FormSubmission`, `CmsServiceProvider`, `README.md`, `docs/forms.md`, the form and admin tests)
-
-With more than one language the admin gets the translation UX of ADR-0012 Decision 5: a language switcher in the header of a page and a shared block (**Translate to …** creates the unpublished page; for a shared block it opens the create form filled with the default language's content, nothing is saved before the editor saves it), the default language's version beside a translation (only when it is on the site in view in the `scoped` mode), a **Languages** status column (languages per site: a page needs a translation only into a language that a site of it has next to its default), a **Needs translation in** filter, and site settings with a tab per language (the list shows one row per site). The form endpoint takes the page's language as `locale`, answers in it (messages in `lang/<language>/forms.php`, `cs` and `en` shipped) and records it on the submission. An unpublished translation shows as a draft (the site falls back there, so the filter keeps listing the page), a deleted page version is opened from the switcher, not translated again, and the contact e-mail offered in a failed answer is looked up in this order: the settings of the page's language (a language the site has), the settings of the site's default language, `CMS_FORMS_RECIPIENTS`.
-
-Migration: take the layer's files from the template. `FormOutcome::message()` is removed (the texts are in `lang/<language>/forms.php`): project code that calls it must read `__("forms.outcomes.<code>", ['alternative' => …])` instead, passing `__('forms.alternative', ['contact' => $email])` or `''` as `FormResponder` does (else the text keeps a literal `:alternative`), and a project that changed the wording there moves it to the lang files. A custom `FormRecipients` implementation must accept the new optional `?string $locale = null` of `contact()` (the page's language; fall back to the default language's address when it has none); a project with other languages adds `lang/<language>/forms.php` (and `validation.php`) for them. Its frontend posts the page's language as `locale`.
-
-### 2026-12-07: Shared blocks in the CMS
-
-Affects: `laravel-cms` / `laravel/cms` (new: `app/Infrastructure/Models/{SharedBlock,SharedBlockRevision}.php`, `app/Domain/CQRS/Command/Cms/{Save,Delete}SharedBlockCommand*.php`, `app/Domain/Cms/InvalidSharedBlock.php`, `app/Infrastructure/Filament/Resources/SharedBlocks/`, the migration `2026_12_07_000003_create_shared_blocks_tables.php`, `tests/Feature/Cms/SharedBlockTest.php`; changed: `BlockCatalogue`, `BlockField`, `BlockFieldType`, `PageContent`, `PageBlocks`, `ExportContentQueryHandler`, `README.md`, the golden export and its tests); `astro-cms-frontend` / `astro/cms-client` (`contract/content-export.golden.json`, `src/lib/cms/fixture.json`, `e2e/cms.spec.ts`)
-
-A shared block is a named list of blocks that pages of any site include with the new block type `shared` (ADR-0011 Decision 6), edited under **Shared blocks** with its own history. It has one variant per language linked by a translation key; the export inlines the variant in the page's language, else the default language's variant with `lang` on its blocks, so the content contract keeps its block types (an inlined block may carry the optional `lang`). A page includes a shared block only when one of these variants exists, a variant a page still needs is not deleted, and creating a deleted variant again brings it back. Saving a shared block changes every site that uses it, and in the `scoped` mode only a member of every site that uses it edits it.
-
-Migration: take the layer's files from the template and run `php artisan migrate`. A project that added block types of its own keeps them: `BlockCatalogue::standard()` now ends with `shared`. A frontend takes the golden export and runs `pnpm contract:sync` (its sample content changed); it already renders an optional `lang` on a block as the `lang` attribute of its element.
-
-### 2026-12-07: Installed agent skills are not linted or formatted
-
-Affects: every variant with ESLint or Prettier / `astro/ssr`, `astro/static`, `astro/cms-client`, `laravel/inertia-vue`, `lsr/base` (`eslint.config.js`, `.prettierignore`)
-
-`.agents/` and `.claude/` (where `npx skills add` installs a project's agent skills) and `.codex/` are excluded from ESLint and Prettier, and `skills-lock.json` from Prettier, so `eslint .` and `prettier --check .` no longer read the skills. The templates ship no stylelint.
-
-Migration: add `.agents/`, `.claude/` and `.codex/` to the ignores of `eslint.config.js` and add `.agents`, `.claude`, `.codex` and `skills-lock.json` to `.prettierignore` (and to the ignores of stylelint, if the project added it).
-
-### 2026-12-07: Sites and languages in the CMS, content contract v2
-
-Affects: `laravel-cms` / `laravel/cms` (new: `app/Infrastructure/Models/{Site,SiteLocale,User}.php`, `app/Infrastructure/Models/Concerns/ReadsPlacement.php`, `app/Application/Cms/{CmsSettings,SiteSecrets}.php`, `app/Domain/Cms/{SiteMode,SiteVariable,SiteKey,ContentLocale,InvalidSiteLocales}.php`, `app/Domain/CQRS/Cms/Placement.php`, `app/Domain/CQRS/Command/Cms/SaveSiteLocalesCommand*.php`, `app/Infrastructure/Console/Commands/{CreateSite,CheckSiteMode}.php`, `app/Infrastructure/Filament/CmsAdmin.php`, `app/Infrastructure/Filament/Resources/Sites/`, two migrations `2026_12_07_*`, `tests/Support/Sites.php`; changed: the models, the export, the publish, change-tracking, form and admin classes, `config/cms.php`, `.env.example`, `README.md`, `docs/forms.md`, the golden export and the tests); `astro-cms-frontend` / `astro/cms-client` (`contract/content-export.golden.json`, the copy of the golden only); the README's slot table (`laravel/cms` owns `user-traits` and `user-interfaces`)
-
-The CMS publishes one or more sites, each in one or more languages, with one site in one language as the N=1 case (ADR-0011 and ADR-0012 of esoul-infrastructure). `sites` (key, name, URL, other origins), `site_locales` (the languages of a site in order, the first the default, each with its home page; `pages.is_home` is gone), `page_site` (the sites of a page with its order and menu flag; `pages.sort` is gone), `site_user` (members), and `site_settings`, `publishes` and `form_submissions` per site. A page is in one language (`pages.locale`), its translations share its `translation_key`, `offer_in_other_locales` keeps it out of the other languages' fallback, and its slug is unique per site and language. `CMS_SITE_MODE=shared` (default: one admin, a page on one or more sites) or `scoped` (Filament tenancy per site at `/admin/<key>/…`, a page on exactly one site, `site_user` members edit their sites, administrators get **Publish all sites**). The secrets are per site in env, `CMS_SITE_<KEY>_EXPORT_TOKEN`, `_CALLBACK_TOKEN`, `_PUBLISHER_TOKEN` and `_JENKINS_JOB_URL`, and the token of the export or the callback chooses the site. The export is contract v2 per site: `site`, `locales` with their settings (empty fields fall back to the default language), and the pages of every language with `locale`, `translationKey`, `inMenu` and `fallback`, including a fallback entry for each published default-language page a language has not translated. Publishing, change tracking (the export hash against the last successful publish), the Publish page and the form endpoint (the site from the request's origin, recipients from the site's settings) are per site. New commands: `cms:site:create <key> --url= --locale=` and `cms:site-mode <mode>`; administrators manage sites, languages and members under **Sites**. `laravel/cms` now owns `app/Infrastructure/Models/User.php` (it implements Filament's `HasTenants`), and a member of a site may open the admin.
-
-Migration: take the layer's files from the template (a project that changed one of them merges its changes into the new version) and run `php artisan migrate`. The migration `2026_12_07_000002` creates site 1 with the key `CMS_SITE_KEY` (default: `APP_NAME`, slugged) and the language `CMS_CONTENT_LOCALE` (default: `APP_LOCALE`), moves the settings, pages, home page, order, publishes and submissions onto it and makes the administrators its members; check the site's URL under **Sites** (it is the first `CMS_FORMS_ALLOWED_ORIGINS` entry, else `APP_URL`). Rename the secrets in the stack and 1Password: `CMS_EXPORT_TOKEN` to `CMS_SITE_<KEY>_EXPORT_TOKEN`, `CMS_JENKINS_CALLBACK_TOKEN` to `CMS_SITE_<KEY>_CALLBACK_TOKEN`, `CMS_JENKINS_JOB_URL` to `CMS_SITE_<KEY>_JENKINS_JOB_URL` (same values; no alias is kept). `CMS_FORMS_ALLOWED_ORIGINS` is now only for extra origins, and the form recipients come from the site's settings first (**Form recipients**, else its contact e-mail) with `CMS_FORMS_RECIPIENTS` as the fallback: a project whose `CMS_FORMS_RECIPIENTS` differs from its contact e-mail enters them in the site's **Form recipients**. The frontend must move to contract v2 in the same update (the `astro-cms-frontend` entry of the v2 frontend); a project's own code that called the changed signatures (`ExportContentQuery`, `StartPublishCommand`, `GetPublishOverviewQuery`, `GetChangesSincePublishQuery`, `BuildTrigger`, `FormRecipients`, `ContentChanges`, `SiteSetting::current()`) passes the site.
 ### 2026-12-07: The design-system addon groups the component CSS and JS into two larger modules
 
 Affects: `laravel-inertia`, `laravel-inertia-filament`, `laravel-lunar`, `lsr-inertia` with the `design-system` addon / layers `addons/design-system/vue`, `addons/design-system/lsr`, `addons/design-system/core` (how-to).
@@ -443,6 +316,366 @@ Affects: `laravel-inertia`, `laravel-inertia-filament`, `laravel-lunar` / layer 
 `allowBuilds` in `pnpm-workspace.yaml` lists `esbuild: true` instead of staying empty: Storybook of the `design-system` addon bundles with esbuild, whose install script pnpm 12 otherwise refuses (`ERR_PNPM_IGNORED_BUILDS`), and an addon cannot change a value the template owns. Nothing else in the Laravel variants has a build script, and an entry of a package that is not installed does nothing.
 
 Migration: replace `allowBuilds: {}` in `pnpm-workspace.yaml` by `allowBuilds:` with `    esbuild: true` below it (only needed before taking the `design-system` addon).
+
+### 2026-12-09: Czech plurals have their 2-4 form in Vue too (lsr-text-catalog 0.3)
+
+Affects: `laravel-inertia`, `laravel-inertia-filament` with the i18n addon / addon part `addons/i18n/vue` (`merge/package.json`: `lsr-text-catalog ^0.3.0`; `resources/text-catalog/welcome.neon`; `resources/js/i18n/copy.test.ts`)
+
+Completes the 2026-12-08 entry for the browser side. `lsr-text-catalog` 0.3 reads the `sourcePlurals` that `texts:cache:compile` exports, so `langTextPlural()` in Vue picks the Czech `few` form for 2-4 ("Zbývají 3 kroky nastavení") the same way Blade does. The starter `welcome.steps` gains its `few` leaf, which also silences its compile warning.
+
+Migration: bump `lsr-text-catalog` to `^0.3.0` (needs `lsr/text-catalog ^0.5` on the PHP side), add `few` to `welcome.steps` if the project kept it, and recompile the texts.
+
+### 2026-12-09: Publisher tests wait for the comparison and the rollback check instead of a fixed time
+
+Affects: `astro-cms-frontend` / `astro/cms-client` (`publisher/incremental_test.go`, `publisher/rollback_test.go`)
+
+Two publisher tests read the publisher's state a fixed 150 ms or 300 ms after its build script started, so on a loaded CI agent the
+script had not ended yet and the Docker build of the site failed in `go test` ("next comparison in -1.08s"). They now wait for the
+outcome: the comparison judged the release or put the next one off, and the check at start found the rollback. The publisher itself
+did not change.
+
+Migration: copy `publisher/incremental_test.go` and `publisher/rollback_test.go` from the template.
+
+### 2026-12-08: CMS: a repeated late publish result is announced once, and English copy fixes
+
+Affects: `laravel-cms` / `laravel/cms` (`app/Domain/Cms/Message.php`, `app/Domain/CQRS/Command/Cms/FinishPublishCommandHandler.php`, `tests/Feature/Cms/{PublishTest,FormsTest,FormsRecaptchaTest,FormsTestCase}.php`), addon part `addons/i18n/cms` (`lang/gettext/en_US/LC_MESSAGES/catalog.po`)
+
+Fixes from a review of the catalog move:
+- **Repeated results:** a late or unstable publish result that the publisher sends again is no longer written again or announced twice. Stored notes are now compared by value (`Message::same()`), not as objects. This also removes a PHPStan 2.3 report on the handler.
+- **English copy:** the model labels inside Filament's phrases are lower case ("Create page"). Two page problems say "the social image" instead of the field name `og_image`. The mail status column of form submissions is "E-mail status".
+- **Form tests:** they assert the answer's code and the offered contact address, or compare with the catalog in the page's language, instead of fixed message text.
+
+Migration: take the listed files.
+### 2026-12-08: i18n review fixes: the language switch, links in HTML copy, named route groups, Accept-Language q=0, Czech framework messages
+
+Affects: addon `i18n` / layers `addons/i18n/core` (`app/Infrastructure/Http/Controllers/LocaleController.php`, `app/Infrastructure/Localization/{CatalogHtmlSanitizer,LocalizedRoutes}.php`, `app/Infrastructure/Http/Middleware/SetLocale.php`, `lang/gettext/cs_CZ/LC_MESSAGES/laravel.po`, `docs/i18n.md`, `tests/Feature/Addons/I18n/{CatalogHtmlSanitizerTest,LocaleRedirectTest,LocalizedPages,LocalizedRoutesTest,SwitchLocaleTest}.php`), `addons/i18n/vue` (`resources/js/i18n/sanitize.ts`, new `resources/js/i18n/sanitize.test.ts`)
+
+Fixes from a review of the addon in a project:
+- **Language switch:** a `Referer` that is not a URL (`http://:80`) answered `400`. The switch now returns the visitor to `/`, as it does for one from another host.
+- **Links in HTML copy:** the PHP sanitizer kept link targets that the compiler refuses in a literal `href`. These were paths relative to the page (`kontakt`, `../x`) and the protocol-relative `//host`. Through an interpolated value, a link could leave the site. Now only `/path`, `#`, `?`, `https:`, `mailto:` and `tel:` stay, as in `sanitize.ts`. Both sanitizers also refuse `/\host`, which browsers read as `//host`.
+- **Named route groups:** for `Route::localized()` inside a named group (`Route::name('account.')`), Laravel names the variants `account.contact` and `account.en.contact`. `URL::localizedRoute()`, the language switch and the hreflang alternates looked for `en.account.contact`, so they fell back to the default locale. They now keep the group's prefix in front.
+- **Accept-Language:** a language the visitor refuses with `q=0` (`fr, en;q=0`) no longer redirects `/` to it.
+- **Czech framework messages (`laravel.po`):** `any_of` and `in_array_keys` now start with a capital letter. `doesnt_start_with` and `doesnt_end_with` now say "nesmí" ("must not"), and `doesnt_start_with` loses a stray "Číslo". `lte.file` now says "menší nebo rovna" (it said "menší než"); `gte.file` and `lte.numeric` get the same wording fix. `alpha_dash` loses the claim that Czech letters are not supported: the rule accepts them unless it is given `ascii`.
+- **docs/i18n.md:** the PHP helper `langText()` returns unescaped text, so print it with `{{ }}`. Only `catalog.po` is checked strictly at build: `translations:compile` drops fuzzy entries of `laravel.po` and accepts an incomplete one. The example of adding a locale uses `de_DE`, because `texts:locale:add` refuses a PO file that already exists.
+
+Migration: take the listed files. A project test that asserts one of the changed Czech messages must expect the new wording.
+
+### 2026-12-08: Czech plurals have their 2-4 form (lsr/text-catalog 0.5)
+
+Affects: `laravel-cms`, `laravel-filament`, `laravel-inertia`, `laravel-inertia-filament`, `laravel-lunar` with the i18n addon / addon parts `addons/i18n/core` (`merge/composer.json`: `lsr/text-catalog ^0.5`; `docs/i18n.md`; `tests/Feature/Addons/I18n/{FixtureCatalog,CatalogRenderingTest}.php`), `addons/i18n/cms` (`resources/text-catalog/admin/{publish,sharedBlocks}.neon`, `lang/gettext/{cs_CZ,en_US}/LC_MESSAGES/catalog.po`)
+
+A plural in the NEON copy takes the CLDR forms the source language needs next to `one` and `plural`. Czech adds `few` for 2-4, so Blade and PHP render "2 stránky" instead of "2 stránek": `lsr/text-catalog` 0.5 fills the Czech PO per form and warns at `texts:cache:compile` about a plural without one. This lifts the known limit of the CMS admin entry below: `admin.publish.change.revisions` and `admin.sharedBlocks.table.pages` drop their count-neutral wording ("revizí: 3", "Stránek: 3") for counted forms. The Vue side (`lsr-text-catalog` 0.3) follows in its own entry once pnpm's one-day release age admits it.
+
+Migration: require `lsr/text-catalog ^0.5`, then add a `few` leaf to each Czech plural that `texts:cache:compile` names and recompile; the CMS takes the two NEON files and both `catalog.po` files. A plural copy reworded to avoid counts 2-4 can return to counted forms.
+
+### 2026-12-08: The CMS admin speaks Czech and English from the text catalog
+
+Affects: `laravel-cms` / addon part `addons/i18n/cms` (new, laravel-cms only: `resources/text-catalog/admin/*.neon`, `problems.neon`, `forms.neon`, `lang/gettext/{cs_CZ,en_US}/LC_MESSAGES/catalog.po`, `lang/gettext/en_US/LC_MESSAGES/laravel.po`, `lang/locales.json` gains `en_US`; `addons/i18n.json`), `laravel/cms` (`app/Domain/Cms/Message.php`, `app/Infrastructure/Localization/MessageText.php`, the domain exceptions, enums and handlers that carried English text, every file under `app/Infrastructure/Filament/`, `app/Infrastructure/Cms/{AutoPublishSite,PublishNotifications}.php`, `app/Infrastructure/Http/{FormResponder,Controllers/ExportController,Requests/SubmitContactFormRequest,Requests/PublishCallbackRequest}.php`, `app/Infrastructure/Mail/ContactFormMail.php`, `app/Infrastructure/Models/{Publish,PageRevision}.php`, `database/migrations/2026_12_08_000002_add_publish_message_key.php`, `resources/views/`, `docs/forms.md`, `README.md`, the tests; removed: `lang/{cs,en}/forms.php`)
+
+Step 4 of the admin localisation (`docs/plan/cms-admin-localisation.md` in esoul-infrastructure). Every text of the admin, the domain problems it shows and the form answers to visitors is now catalog copy, written in Czech and translated into English. The admin runs in the language its user picks (step 0). How it works:
+- **Domain text:** `App\Domain` holds no copy. Problems, refusals and the notes of a publish are `Message`s (a catalog key and its values), rendered at the edge. A problem with a place is rendered whole through `problems.located`. Domain enums give `textKey()` instead of `label()`.
+- **Publish notes:** a publish stores its note as `message_key` and `message_values`, so it reads in each reader's language. `message` keeps the publisher's own output.
+- **Export:** `problems` in the export answer stay strings, in the language of the request.
+- **Forms:** a form answer to a visitor in a language the catalog does not list now comes in the catalog's default language (Czech), no longer in `APP_FALLBACK_LOCALE`.
+
+Migration:
+- Take the files and run the migration.
+- Code that read `->problems` as strings, `getMessage()` of `PageRevisionNotRestorable`, or `label()` of `RevisionStatus`, `RevisionSource`, `PublishStatus` or `FormMailStatus` renders them through `MessageText::lines()`, `MessageText::render($e->problem)` or `langText($x->textKey())`.
+- `lang/<language>/forms.php` of a project's own languages move into a catalog locale of that language. That locale is the whole catalog, so a site language other than `cs` and `en` costs a full translation (`docs/forms.md`).
+- A project's own block types may set `labelKey` and `hintKey` on `BlockType` and `BlockField`; without them the admin shows the headline of the name.
+- Known limit of `lsr/text-catalog` 0.4: a plural in the Czech source has only `one` and `plural`, so the copy avoids a count that needs the 2-4 form.
+
+### 2026-12-08: laravel-cms always carries the i18n addon
+
+Affects: `laravel-cms` (`variants/laravel-cms.json`: `"addons": ["i18n"]`, so every build applies the layers of `addons/i18n/core`) / `laravel/cms` (removed: `lang/cs/validation.php`; `docs/forms.md`, `tests/Feature/Cms/FormsTest.php`)
+
+Step 3 of the admin localisation (option (c) of `docs/plan/cms-admin-localisation.md` in esoul-infrastructure). The CMS gets the text catalog in every build: `lsr/text-catalog`, `lsr/translations`, `lang/locales.json`, the `laravel` gettext domain, `langText()` and `langHtmlText()`, and the compiles in the image, in the Jenkinsfile and in CI. Its `.esoul/template.json` lists `i18n` among the `addons`. Nothing in `laravel/cms` uses the catalog yet: moving the admin copy into NEON is the next step, and it will rely on this one.
+
+The form endpoint's Czech validation errors now come from the addon's `laravel.po`, which serves Laravel's validation messages for every locale in `lang/locales.json`. The partial `lang/cs/validation.php` no longer had any effect, so it was removed. The Czech errors now read, for example, `E-mail není platný formát.` and `Jméno musí být vyplněno.`.
+
+Migration: from an `app-templates` checkout at this commit or later, run `bin/templates addon:apply i18n <project>`. It adds the catalog to the project and lists the addon in `.esoul/template.json`, then runs `composer update` for the new packages and `esoul-guidelines sync` (it adds `package/i18n`). Run `php artisan translations:compile` and `php artisan texts:cache:compile` once and commit the PO files they write under `lang/gettext`. The release image needs the `php-fpm-laravel` base with `ext-gettext` for the default `native` driver; `TRANSLATIONS_DRIVER=php` works without it. Delete `lang/cs/validation.php`, or move its wording into `lang/gettext/cs_CZ/LC_MESSAGES/laravel.po`. Take `docs/forms.md`, and in your tests expect the PO's wording for the validation errors. A project that already took the addon: only the `laravel/cms` files.
+
+### 2026-12-08: The i18n addon's PHP part works without Inertia
+
+Affects: addon `i18n` / layers `addons/i18n/core` (`app/Infrastructure/Localization/helpers.php`, `composer.json` `autoload.files`, `config/text-catalog.php`, `app/Infrastructure/Http/Middleware/SetLocale.php`, `docs/i18n.md`, `tests/Feature/Addons/I18n/{CatalogRenderingTest,LocalizedPages}.php`), `addons/i18n/vue` (`app/Infrastructure/Localization/LocaleProps.php`, `resources/text-catalog/welcome.neon`, `tests/Feature/Addons/I18n/SetLocaleMiddlewareTest.php`, the `inertia-shared-props` insert, all moved from `core`)
+
+`addons/i18n/core` no longer needs Inertia or a JS build, so `addons/i18n.json` declares `laravel-cms` and `laravel-filament` with `core` alone. The Inertia pieces moved to `vue`, which every variant with Inertia applies together with `core`: the shared `locale` prop, its insert and test, and the starter `welcome.neon`. A project with the addon gets the same files there as before, apart from these changes:
+- `langText()` and `langHtmlText()` are global PHP helpers, loaded through Composer's `autoload.files`, for code outside Blade. They call `TextTranslator`, and `langHtmlText()` returns an `HtmlString`.
+- `text-catalog.frontend_directory` is null when the project has no `resources/js/i18n`, so a project without the Vue part compiles no TypeScript modules.
+- `LocalizedPages` no longer registers the Inertia test route; `SetLocaleMiddlewareTest` registers it itself.
+
+Migration: take `app/Infrastructure/Localization/helpers.php`, add it to `autoload.files` in `composer.json` and run `composer dump-autoload`. Take the `frontend_directory` line of `config/text-catalog.php`, `docs/i18n.md` and the two test files. Nothing else changes in a project that has the addon.
+
+### 2026-12-08: A variant can carry addons
+
+Affects: the builder (`bin/templates build`, `publish`, `list`, `variants --json`, `addons --json`; the optional `addons` key of `variants/*.json`) and the `Jenkinsfile`; no layer.
+
+`"addons": ["<name>"]` in a variant's manifest names addons of this repository that every build of the variant applies after its layers, exactly as `--addon` does, and records in `.esoul/template.json`. Each one must declare the variant. `build --addon` refuses an addon the variant already carries and applies the carried ones first. `variants --json` gives the variant the `extraPrepareCommands` of the addons it carries, and `addons --json` lists those variants under `carriedBy`. The `Jenkinsfile` checks a carried addon in `Check <variant>` and gives it no separate `Check <variant> + <addon>` stage. An addon stage on such a variant runs the carried addons' compiles first. README, "Addons a variant carries".
+
+Migration: none.
+
+### 2026-12-08: The Filament panel runs in the language each user picks
+
+Affects: `laravel-filament`, `laravel-inertia-filament`, `laravel-cms` / `laravel/filament` (`app/Domain/Providers/Filament/AdminPanelProvider.php`, `app/Infrastructure/Filament/PanelLanguage.php`, `app/Infrastructure/Http/Middleware/SetPanelLanguage.php`, `app/Infrastructure/Models/User.php`, `config/admin.php`, `database/migrations/0001_01_01_000005_add_locale_to_users_table.php`, `.env.example`, `README.md`, `tests/Feature/AdminPanelLanguageTest.php`), `laravel/cms` (`app/Infrastructure/Models/User.php`, the `@property` only); addon `i18n` / `addons/i18n/core` (`docs/i18n.md`)
+
+Step 0 of the admin localisation (option (c) of `docs/plan/cms-admin-localisation.md` in esoul-infrastructure). The user menu of the panel lists the languages of the new `ADMIN_LOCALES` (`config/admin.php`, `.env.example` `en,cs`) by their own names. A pick is stored in the new nullable `users.locale`. The panel middleware `SetPanelLanguage`, also persistent for Livewire's requests, runs the panel in it. Without a choice, or with one the list no longer holds, the panel stays in `APP_LOCALE`. Filament's own interface follows from Filament's translation files. The project's own panel text stays as it is; moving it into the text catalog is a later step.
+
+Migration: take the listed files and run the migration. In `AdminPanelProvider`, add `SetPanelLanguage` to `->middleware()` after `SubstituteBindings`, `->persistentMiddleware([SetPanelLanguage::class])` and `->userMenuItems(PanelLanguage::menuItems())`. Set `ADMIN_LOCALES` in every environment (a Czech client's project: `APP_LOCALE=cs`, `ADMIN_LOCALES=cs,en`); without it the panel stays in `APP_LOCALE` and the menu offers no languages.
+
+### 2026-12-08: CMS rollback: an unknown outcome pauses, the release decides what ends a rollback
+
+Affects: `laravel-cms` / `laravel/cms` (`app/Domain/Cms/{PublishStatus,RollbackRefusal}.php`, `app/Domain/CQRS/Cms/CurrentPublish.php`, `app/Domain/CQRS/Command/Cms/RollBackSiteCommandHandler.php`, `app/Infrastructure/Filament/{RollbackNotice,Pages/PublishWebsite}.php`, `app/Infrastructure/Console/Commands/PrunePublicMedia.php`, `README.md`, `tests/Feature/Cms/{RollbackTest,PrunePublicMediaTest}.php`)
+
+Fixes from a second review of the admin rollback:
+- **Unknown outcome:** a rollback whose answer was lost, and whose release the publisher cannot name, is recorded with the new status `unknown`. It pauses automatic publishing like a rollback, and the banner asks the administrator to check the site.
+- **Pause always written:** the pause is written by a query, so a resume during the switch can no longer leave a fresh rollback unpaused.
+- **What ends a rollback:** a build ends a rollback only when it installs a newer release than the one the rollback left. A late or repeated start report of an older build no longer ends it, and a publish started while the rollback was being recorded ends it once installed.
+- **Media prune:** nothing is pruned from a site that may serve a release whose build the history does not hold.
+- **Banner test:** a test shows that the banner escapes the site name.
+
+Migration: take the listed files from the template. Code that matches on `PublishStatus` handles `unknown`, and `isFinished()` is true for it.
+
+### 2026-12-08: The CMS asks the publisher which release a site serves
+
+Affects: `laravel-cms` / `laravel/cms` (`app/Application/Contract/Cms/SiteRollback.php`, `app/Infrastructure/Cms/PublisherClient.php`, `app/Domain/CQRS/Command/Cms/RollBackSiteCommandHandler.php`, `README.md`, `tests/Feature/Cms/RollbackTest.php`), `astro-cms` / `astro-cms/root` (`docs/contract.md`)
+
+After a rollback whose answer was lost, the CMS asks the site's publisher `GET /release`, on the project network with the site's publisher token. Before, it read the site's public `/.well-known/release`. A staging site behind basic auth answered that with `401`, so its rollback was always recorded as failed and automatic publishing did not pause.
+
+Migration: take the listed files from the template, with a publisher that has `GET /release` (the entry "The publisher names the live release"). In a custom `SiteRollback`, `servedRelease()` takes the site key instead of the site URL.
+
+### 2026-12-08: The publisher names the live release
+
+Affects: `astro-cms-frontend` / `astro/cms-client` (`publisher/rollback.go`, `publisher/api.go`, `publisher/config.go`, `publisher/rollback_test.go`, `publisher/helpers_test.go`, `README.md`), `astro-cms` / `astro-cms/root` (`docs/contract.md`)
+
+`GET /release` of the publisher (bearer `PUBLISHER_TOKEN`, project network only) answers `{"current": "r…"}`, the release the site
+serves, or `null` before the first one. The CMS asks it after a rollback whose answer was lost: on a staging site behind basic auth,
+`/.well-known/release` of the site answers `401`. `PUBLISHER_SITE_ROOT` (default `/site`) is the release layout, as for the build.
+
+Migration: copy `publisher/` from the template and redeploy the publisher image.
+
+### 2026-12-08: CMS rollback: lost answers, one lock with automatic publishing, the media of kept releases
+
+Affects: `laravel-cms` / `laravel/cms` (new: `app/Application/Cms/SitePublishLock.php`, `database/factories/PublishFactory.php`; changed: `RollBackSiteCommandHandler`, `SiteRollback`, `PublisherClient`, `AutoPublishSite`, `PrunePublicMedia`, `PublishWebsite`, `Publish`, `README.md`, `tests/Feature/Cms/{RollbackTest,PrunePublicMediaTest}.php`), `astro-cms` / `astro-cms/root` (`docs/contract.md`)
+
+Fixes from a project review of the admin rollback:
+- **Lost answer:** when the publisher's answer to a rollback is lost, the site's `/.well-known/release` decides. If the site serves the release, the rollback is recorded and automatic publishing pauses; otherwise the failure says whether the release could be read.
+- **One transaction:** the rollback row and the pause are written in one transaction.
+- **One lock:** a rollback and an automatic publish of the same site share a lock (`SitePublishLock`), so an automatic publish no longer starts between the switch and the pause. A rollback that cannot get the lock within 15 s is refused as busy.
+- **Resume publishing:** the dialog always lists the sites it resumes, and only the confirmed sites that are still paused are resumed.
+- **Status:** a failed build before a rollback no longer shows the site as failed.
+- **Media prune:** the prune keeps the files of every release the publisher keeps (the newest three, the active and the previous one), so a rollback never lands on missing images.
+- **Tests:** they build publishes with the new `PublishFactory`.
+
+Migration: take the listed files from the template. A custom `SiteRollback` implements `servedRelease()`.
+
+### 2026-12-08: Roll a site back from the CMS admin, and pause automatic publishing after it
+
+Affects: `laravel-cms` / `laravel/cms` (new: `app/Application/Contract/Cms/SiteRollback.php`, `app/Domain/Cms/{RollbackRefused,RollbackRefusal}.php`, `app/Domain/CQRS/Command/Cms/{RollBackSite,ResumeAutoPublish}Command{,Handler}.php`, `app/Infrastructure/Filament/RollbackNotice.php`, `resources/views/filament/cms/rollback-banner.blade.php`, `database/migrations/2026_12_08_000001_add_site_rollbacks.php`, `tests/Feature/Cms/RollbackTest.php`; changed: `PublisherClient`, `CurrentPublish`, `PublishTrigger`, `Publish`, `Site`, `QueueAutoPublish`, `AutoPublishSite`, `PublishWebsite`, `PrunePublicMedia`, the publish overview and changes queries, `CmsServiceProvider`, `README.md`, `tests/Feature/Cms/ScopedSiteModeTest.php`), `astro-cms` / `astro-cms/root` (`docs/contract.md`)
+
+ADR-0010 Decision 7, the admin's part. With the publisher (`CMS_BUILD_TRIGGER=publisher`), an administrator rolls a site back from the Publish page: **Roll back to this release** on a successful build of the history, after a confirmation, calls the publisher's `POST /rollbacks {to}` with the site's publisher token.
+- **History:** each attempt is a row of the history, with the trigger `rollback`, who, when, from → to (`previous_release` → `release`) and the result.
+- **Refusals:** a busy publisher (409: a build runs or a publish waits) and a release the site no longer has (422) are told to the administrator.
+- **Pause:** after a successful rollback, automatic publishing of the site is paused. Saves are recorded as unpublished changes but publish nothing. A banner above every admin page, and the site's section on the Publish page, names the release, until **Resume publishing** (administrators) ends the pause and publishes the current content. With `DEPLOY_SCHEME=manual` the banner warns that the next publish replaces the rollback. A successful build after the rollback ends it.
+- **What the site serves:** the Publish page's status, the unpublished changes and the media prune follow the release the site serves (`CurrentPublish::live()`), not the newest build.
+
+Migration: take the listed files from the template and run the migration (`publishes.previous_release`, `sites.auto_publish_paused`). A project that overrides `PublishWebsite`, `QueueAutoPublish`, `AutoPublishSite` or `CurrentPublish` carries the changes over. `CurrentPublish::lastSuccessful()` no longer counts rollback rows; code that means "what the site serves" calls `live()`.
+
+### 2026-12-08: A deploy ends a rollback, a restart keeps it
+
+Affects: `astro-cms-frontend` / `astro/cms-client` (`publisher/publisher.go`, `publisher/config.go`, `publisher/rollback.go`, `publisher/rollback_test.go`, `publisher/helpers_test.go`, `README.md`), `astro-cms` / `astro-cms/root` (`docs/contract.md`)
+
+A redeploy of the same image on a rolled back site built nothing at start, so the stack's post-deploy hook, which waits for a release
+of the deployed commit, failed the deploy. The publisher now tells a restart from a deploy by its container (the hostname, the
+container's id in Docker): a restart of the same container (a crash, a host reboot) keeps the rollback, and every deploy creates a new
+container, which builds at start and so ends it. The test of the restart cases goes through the state file.
+
+Migration: copy `publisher/` from the template and redeploy the publisher image. A stack that sets `hostname:` on the publisher
+would make every deploy look like a restart: leave it unset.
+
+### 2026-12-08: A restart of the publisher keeps a rollback
+
+Affects: `astro-cms-frontend` / `astro/cms-client` (`publisher/publisher.go`, `publisher/rollback.go`, `publisher/rollback_test.go`, `README.md`), `astro-cms` / `astro-cms/root` (`docs/contract.md`, `README.md`)
+
+The build at start undid a rollback when the same publisher image restarted (a crash, a host reboot). The publisher now records which
+image rolled the site back, or found it rolled back, and a restart of that image builds nothing; a deploy of another image still
+builds at start. The build at start of the image that installed the live release also checks that the site still serves it, so a
+rollback a person made on the server survives a restart too. The docs name the default target of `POST /rollbacks` exactly (the
+release that was live before the current one), and both READMEs name `POST /rollbacks` instead of `rollbackStaticSite` for the files.
+
+Migration: copy `publisher/` from the template and redeploy the publisher image.
+
+### 2026-12-08: CMS tests from a third project review
+
+Affects: `laravel-cms` / `laravel/cms` (`tests/Feature/Cms/FormsAdminTest.php`, `tests/Feature/Cms/SharedBlockTest.php`)
+
+The form submission scope test now checks the second member's list against a submission of the other site that still exists. The test that compared the generated SQL of a shared-block delete is removed: the testing guideline proves concurrency by design and review, and the delete's locking order is documented in `DeleteSharedBlockCommandHandler`.
+
+Migration: take the two test files from the template.
+### 2026-12-08: The publisher rolls a site back, and its guards leave a rolled back site alone
+
+Affects: `astro-cms-frontend` / `astro/cms-client` (`publisher/rollback.go`, `publisher/publisher.go`, `publisher/api.go`, `publisher/rollback_test.go`, `scripts/publish-build.sh`, `README.md`), `astro-cms` / `astro-cms/root` (`docs/contract.md`)
+
+`/site` belongs to the publisher's user, so Jenkins' `rollbackStaticSite` cannot switch it (ADR-0010, Decision 7). The publisher now
+answers `POST /rollbacks` (`{"to": "<release>"}`, default the release before the live one): `200 {previous, current}`, `409` while a
+build runs or a publish waits, `422` for a release the site does not have. With `PUBLISHER_INCREMENTAL=1` the nightly forced build and
+the comparison run only while the site serves the release the publisher installed: after a rollback, through the API or by a person
+on the server, they wait for the next publish instead of undoing it or logging a false difference.
+
+Migration: copy `publisher/` and `scripts/publish-build.sh` from the template and redeploy the publisher image. The CMS can offer the
+rollback in its admin through `POST /rollbacks`; until then a person rolls back on the server as the publisher's user (the
+static-publisher README of esoul-infrastructure).
+
+### 2026-12-08: CMS fixes from a second project review: shared-block delete, last failed publish try, migration rerun
+
+Affects: `laravel-cms` / `laravel/cms` (`app/Domain/CQRS/Command/Cms/DeleteSharedBlockCommandHandler.php`, `app/Infrastructure/Cms/AutoPublishSite.php`, `database/migrations/2026_12_07_000002_move_content_onto_sites.php`, `.env.example`, `README.md`, tests)
+
+- **Deleting a shared block** reads the block's translation key before its transaction. The first read inside the transaction is now the lock of every variant. Under REPEATABLE READ (MySQL, MariaDB) the earlier plain read fixed the snapshot, so a page saved while the delete waited for the lock was not seen as using the block, and the variant it needed was deleted.
+- **Automatic publishing:** a change saved while the publisher refused the last try is no longer ended with the burst that gave up. It starts a burst of its own, which its job publishes.
+- **Site data migration:** run again after a rollback of only that migration, it places the pages that the single-site CMS wrote during the rollback (pages without a language) on the site again.
+- `CMS_AUTO_PUBLISH_DEBOUNCE` and `CMS_AUTO_PUBLISH_MAX_WAIT` are documented as positive integers, which is what is accepted.
+- The tests check access to form submissions with two members, and no longer compare the text of error messages.
+
+Migration: take the listed files from the template. Call `DeleteSharedBlockCommand` outside of any other database transaction, as the admin does.
+
+### 2026-12-08: Publisher builds keep CMS images in Astro's image cache
+
+Affects: `astro-cms-frontend` / `astro/cms-client` (`publisher/gateway.go`, `publisher/gateway_test.go`), `astro-cms` / `astro-cms/root` (`docs/contract.md`)
+
+The publisher's gateway serves `/_cms/<name>` with `Cache-Control: public, max-age=31536000, immutable` and `ETag: "<name>"` (the name is
+the content's hash) instead of `Last-Modified` from the file's mtime. The CMS touches every media file it exports, so a site that
+optimizes CMS images with `astro:assets` revalidated them on each publish, got them again and encoded every AVIF/WebP variant anew. Warm
+publishes now reuse the cache.
+
+Migration: copy `publisher/gateway.go` and `publisher/gateway_test.go` from the template and redeploy the publisher image. The first
+publish after it fetches each image once more (the cache entries of the old gateway carry no ETag); later publishes reuse them.
+
+### 2026-12-08: CMS fixes from a project review: auto-publish races, form access, origins, migration rerun
+
+Affects: `laravel-cms` / `laravel/cms`
+
+Fixes found by a review of a project built from the template:
+- **Automatic publishing.** Each burst has an identity: a failure or an end of an older burst no longer counts on a newer one. Burst state is changed only under its lock. A finished burst leaves a marker, so a duplicate job neither starts the tries again nor notifies twice. The pause after a failed try holds for every copy of the job. The job's retry window grows with `CMS_AUTO_PUBLISH_MAX_WAIT`, so a long debounce no longer lets it expire before its first run.
+- **Form submissions.** In the `shared` mode a site member now reads only the form submissions of their own sites; before, they read those of every site.
+- **CMS tokens.** The token of site `0123` no longer runs under site `123` (exact key match).
+- **Form origins.** A site URL with the default port (`https://b.example:443`) now matches the origin the browser sends (`https://b.example`), so its posts reach its own recipients.
+- **Pages.** A page whose language or sites change without new blocks is checked against its stored shared blocks.
+- **Shared blocks.** Concurrent deletes of two variants can no longer remove the last one a page needs. Restoring a revision refreshes the open edit form, so a later Save no longer overwrites the restore.
+- **Site data migration.** `2026_12_07_000002_move_content_onto_sites` run again after a rollback of only that migration keeps a deleted site's submissions without a site and keeps the existing site's default language.
+
+Migration: take the layer's files from the template. A project that overrides any of these must carry the changes over:
+- `AutoPublishBurst`: `failedOnce()` takes a third argument `array $backoff` and returns `?AutoPublishBurst`, and the constructor has a new first argument `string $id`. A burst cached before the upgrade still reads.
+- `EditSharedBlock` / `SharedBlockRevisionsRelationManager`: the `REVISION_RESTORED` event and its listener.
+- `FormSubmissionResource`: the `CmsAdmin::scopeByMemberSites()` query.
+
+Site URLs or extra origins that differ only by a default port now collide and are refused, like any duplicate origin. A page save that changes only the language or the sites is now refused when a stored shared block has no variant for the new language or site.
+
+### 2026-12-08: Publisher gateway and export checks from a project review
+
+Affects: `astro-cms-frontend` / `astro/cms-client` (`publisher/gateway.go`, `publisher/fastcgi.go`, `scripts/publish-build.sh`, `src/lib/cms/schema.ts`), `astro-cms` / `astro-cms/root` (`docs/contract.md`)
+
+Fixes found by the review of a project built from the template. The publisher's gateway forwards no header of one connection (RFC
+9110, 7.6.1: the fixed ones and those that `Connection` names) in either direction, and a CGI `Status` of white space only is an
+error instead of a crash. `publish-build.sh --compare` reads the export from `CMS_CACHE_DIR` like the build. The export check lets a
+home page take any slug (it is rendered at its language's root) and rejects a page slugged `index`, whose Markdown would be the home
+page's `index.md`; `docs/contract.md` lists the reserved slugs.
+
+Migration: copy `publisher/gateway.go`, `publisher/fastcgi.go`, `scripts/publish-build.sh` and `src/lib/cms/schema.ts` from the
+template (with `publisher/gateway_test.go`, `publisher/fastcgi_test.go` and `src/lib/cms/schema.test.ts`). A page slugged `index`
+other than a home page now fails the build: rename it in the CMS.
+
+### 2026-12-08: The i18n language switch passes PHPStan 2.4
+
+Affects: `laravel-inertia`, `laravel-inertia-filament`, `laravel-lunar` with the `i18n` addon / `addons/i18n/core` (`app/Infrastructure/Http/Controllers/LocaleController.php`)
+
+`LocaleController` returns early when there is no referer instead of testing a `Request` that cannot be null, which PHPStan 2.4 reports as `identical.alwaysFalse`. Behaviour is unchanged.
+
+Migration: a project with the `i18n` addon takes the file, or removes the `$page === null` test itself once it updates to PHPStan 2.4.
+
+### 2026-12-08: The CMS docs describe publishing through the publisher
+
+Affects: `astro-cms` / `astro-cms/root` (`README.md`, `docker/nginx.example`), `laravel-cms` / `laravel/cms` (`README.md`, `docs/forms.md`), `astro-cms-frontend` / `astro/cms-client` (`.env.example`, `README.md`)
+
+The monorepo README's "Publish flow" now describes the publisher (`DEPLOY_SCHEME` auto and manual, what the editor sees, failures, rollback, sites and their `CMS_SITE_<KEY>_*` tokens) instead of the Jenkins job; the Jenkins publish is the new subsection "Jenkins fallback", and the section "Publisher and project network" is folded into "Publish flow". The setup checklist names the site tokens and the manifest keys. `docker/nginx.example` refuses `/cms-api/` and serves `site/current`. The texts that put the build agent in `CMS_API_ALLOWED_IPS` or named `CMS_EXPORT_TOKEN` now say that the allowlist stays empty and name the site's export token.
+
+Migration: none for the code. A project that has moved to the publisher takes the README text and the `/cms-api/` refusal of `docker/nginx.example`; a project on the Jenkins fallback keeps routing `/cms-api/`.
+
+### 2026-12-07: Incremental publisher builds behind `PUBLISHER_INCREMENTAL`
+
+Affects: `astro-cms-frontend` / `astro/cms-client` (`astro.config.mjs`, `src/lib/cms/site.ts`, `src/pages/[...slug].astro`, `src/pages/[...slug].md.ts`, `scripts/publish-build.sh`, `publisher/`, `README.md`)
+
+With `PUBLISHER_INCREMENTAL=1` the publisher builds with Astro's `experimental.incrementalBuild` (ADR-0010, Decision 10): each page and Markdown version returns a cache key (the digest of its export entry and a hash of everything else it renders), so a publish renders only what changed. The build at start and one build every `PUBLISHER_FORCE_INTERVAL` (24 h) are forced, and when idle the publisher compares each new incremental release, at most every `PUBLISHER_COMPARE_INTERVAL` (7 days), with a forced build of the same content (`publish-build.sh --compare`); a difference is logged as an error and forces the next build. Off by default.
+
+Migration: none required (off by default). A project that took the publisher takes the files above; a site turns it on with `PUBLISHER_INCREMENTAL=1` in its manifest's `env`.
+### 2026-12-07: The CMS publishes every change with DEPLOY_SCHEME=auto
+
+Affects: `laravel-cms` / `laravel/cms` (new: `app/Infrastructure/Cms/{AutoPublishSite,AutoPublishBurst,QueueAutoPublish,PublishNotifications}.php`, `app/Application/Cms/{SitesChanged,PublishFinished}.php`, `app/Domain/Cms/{DeployScheme,PublishTrigger}.php`, `app/Domain/CQRS/Command/Cms/RecordStartPublishCommand*.php`, `app/Infrastructure/Http/{Controllers/PublisherStartController,Requests/PublisherStartRequest}.php`, the migration `2026_12_07_000005_add_publish_trigger_and_notifications.php`, `docker/production/supervisor-queue-worker.conf`, `tests/Feature/Cms/AutoPublishTest.php`; changed: `ContentChanges`, `CmsSettings`, `CmsServiceProvider`, `BuildTrigger` and its clients, the publish commands, `Publish`, `PublishWebsite`, the page, shared block and settings pages, `routes/cms-api.php`, `config/cms.php`, `.env.example`, `README.md`); `astro-cms` / `astro-cms/root` (`docs/contract.md` sections 2 and 3)
+
+`DEPLOY_SCHEME=auto`, the default of new projects, publishes every accepted content change of a site a few seconds after the last one (ADR-0010 Decision 9): debounce `CMS_AUTO_PUBLISH_DEBOUNCE` (3 s), longest wait `CMS_AUTO_PUBLISH_MAX_WAIT` (30 s), trigger `auto`, no publish when the site already has the content or a build in progress is taking it, one publish per burst across several workers (a lock per site), a new burst measured from the change that arrived during the previous publish, a `sync` queue that publishes at once without debounce or retries (the debounce needs a real queue), the change announced and its job queued only after the commit, the export hash deciding when the cache lost the pending change, the live release the newest by its name, "Saved. Publishing…" only when the save changed what a site shows, a repeated callback notifying once, database notifications for "live", "failed" and content that cannot be published, retries of an unreachable publisher. The Publish page shows each site's state and **Rebuild now**; publishes record their trigger (`auto`, `manual`, `start`), and `POST /cms-api/v1/publishes` records a publisher's start build. The queue worker polls every second. `auto` with `CMS_BUILD_TRIGGER=jenkins` stops the application.
+
+Migration: take the layer's files from the template and run `php artisan migrate` (it creates `notifications` when missing). A project that keeps the Publish button, or still uses Jenkins, sets `DEPLOY_SCHEME=manual`; with the publisher, `auto` needs the queue worker running. Code that implements `BuildTrigger` takes the `PublishTrigger` in `triggerBuild()`; `StartPublishCommand` takes an optional user and trigger.
+
+### 2026-12-07: The CMS frontend on contract v2: one site, its languages and fallback pages
+
+Affects: `astro-cms-frontend` / `astro/cms-client` (`src/lib/cms/schema.ts`, `routes.ts`, `site.ts`, `loader.ts`, `client.ts`, `env.ts`, `sitemap.ts`, `markdown.ts`, `integration.ts`, `src/content.config.ts`, `src/i18n/`, `src/pages/[...slug].astro`, `[...slug].md.ts`, `404.astro`, `[locale]/404.astro`, `llms.txt.ts`, `src/components/SiteFrame.astro`, `Header.astro`, `NotFound.astro`, `Blocks.astro`, `scripts/verify-extra.mjs`, `contract/`, `src/lib/cms/fixture.json`, `e2e/cms.spec.ts`, `astro.config.mjs`, `.env.example`, `README.md`); `astro-static` / `astro/static` (`src/layouts/BaseLayout.astro`, `src/lib/site-pages.ts`, `src/pages/index.astro`, `src/pages/404.astro`, `src/lib/seo/llms.ts`, `scripts/verify-dist.mjs`, `e2e/serve.mjs`); `astro-cms` / `astro-cms/root` (`docs/contract.md` v2, `README.md`)
+
+The frontend accepts only contract v2 (ADR-0011 and ADR-0012 of esoul-infrastructure): the export of one site (`site`, checked against `SITE_KEY` when set) with its languages (`locales[]`, settings per language) and pages per language (`translationKey`, `inMenu`, `fallback`). The default language is at the root and every other one under `/<code>/`; one routes module (`src/lib/cms/routes.ts`) gives the URLs, the menu (pages with `inMenu`), the language switcher, `hreflang` with `x-default`, canonical links, Markdown versions, sitemap alternates and `llms.txt` grouped by language. A page shown in place of a missing translation keeps its language's interface, marks its content with `lang`, shows a notice and names the original as canonical, and stays out of `hreflang`, the sitemap and `llms.txt`. Interface texts are typed dictionaries per language (`src/i18n/`); a language without one fails the build. Each language has its 404 page (`/<code>/404.html`). `astro/static`: `BaseLayout` takes `lang` (no more hard-coded `en`), `canonicalPath`, `alternates` and `skipLabel`, `llms.txt` can group pages by section, and `verify-dist` treats `<prefix>/404` as an error page and keeps pages whose canonical is another page out of the sitemap and `llms.txt`.
+
+Migration: an `astro-cms-frontend` project moves together with its backend, in the same template update (contract v2 needs the `laravel-cms` exporter v2): take the files listed above from the template, keep your own components and texts, add `src/i18n/<code>.ts` for each language of your site and run `pnpm contract:sync`. An `astro-static` project passes `lang` to `BaseLayout` (`siteLocale` of `src/lib/site-pages.ts`) on every page and takes `scripts/verify-dist.mjs`, `src/lib/seo/llms.ts` and `e2e/serve.mjs`.
+
+### 2026-12-07: The CMS frontend deploys its publisher (astroPipeline publisher mode)
+
+Affects: `astro-cms-frontend` / `astro/cms-client` (`Jenkinsfile`, `Dockerfile` comment, `README.md`), `variants/astro-cms-frontend.json` (description)
+
+The `Jenkinsfile` calls `astroPipeline` with `mode: 'publisher'` (jenkins-libraries `4bbe547`): every build checks the fixture without credentials, and a deploy branch builds `publisher/Dockerfile` with the commit as `GIT_COMMIT`, pushes it and deploys the `static-publisher` stack, whose hook waits for the release of that commit. A publish of the CMS no longer reaches Jenkins. `mode: 'image'` in the same file stays the Jenkins fallback (`CMS_BUILD_TRIGGER=jenkins`, `static-image` stack, the root `Dockerfile`).
+
+Migration: change `mode: 'image'` to `mode: 'publisher'` in the `Jenkinsfile` only together with the move of the site to the publisher (its manifest to `static-publisher` and the backend to `CMS_BUILD_TRIGGER=publisher`, ADR-0010 Migration); until then keep `mode: 'image'`. Take the README's "Delivery" text.
+
+### 2026-12-07: The CMS publisher: a Go listener that builds and installs the site on publish
+
+Affects: `astro-cms-frontend` / `astro/cms-client` (new `publisher/` with its `Dockerfile`, new `scripts/publish-build.sh`, `README.md`); `astro-cms` / `astro-cms/root` (`README.md`, `docs/contract.md` section 7 "Publisher API")
+
+The frontend ships the publisher of ADR-0010 (esoul-infrastructure): a static Go binary, process 1 of its own image (`publisher/Dockerfile`, built from the repository root), that idles at a few MB and, when the CMS posts `POST /publishes`, runs `scripts/publish-build.sh` (`astro build` from the export, read over FastCGI from the CMS container, `verify-dist`, `static-site-release.sh install`), then reports the release id and content hash back to the CMS. Publishes during a build are coalesced, the state survives restarts, a build over 10 minutes is killed, and the publisher builds the current content at start. The contract's new section 7 is the wire contract with the CMS. The `Jenkinsfile` and the root `Dockerfile` are unchanged until `astroPipeline` has its publisher mode, so nothing changes for a deployed site yet.
+
+Migration: none required now. A project that will move to the publisher copies `publisher/` and `scripts/publish-build.sh` from the template and the "Publisher" section of `README.md`; the move itself (stack shape `static-publisher`, the CMS's `CMS_BUILD_TRIGGER=publisher`, the publisher mode of the `Jenkinsfile`) comes with the later entries of this programme.
+### 2026-12-07: The CMS publishes through the site's publisher
+
+Affects: `laravel-cms` / `laravel/cms` (new: `app/Infrastructure/Cms/PublisherClient.php`, `app/Application/Contract/Cms/CoalescingBuildTrigger.php`, `app/Domain/Cms/BuildTriggerKind.php`, the migration `2026_12_07_000004_rename_publish_build_columns.php`, `tests/Feature/Cms/PublisherTriggerTest.php`; changed: `BuildTrigger`, `JenkinsClient`, `CmsSettings`, `CmsServiceProvider`, the publish commands and handlers, `CurrentPublish`, `PublishOutcome`, `PublishCallbackRequest`, `Publish`, `PublishWebsite`, `config/cms.php`, `.env.example`, `README.md`, the publish tests)
+
+The Publish button asks the site's publisher (ADR-0010 Decision 4): `CMS_BUILD_TRIGGER=publisher` is the default (`POST {CMS_PUBLISHER_URL}/publishes` with `CMS_SITE_<KEY>_PUBLISHER_TOKEN`), a publish may start while another one runs, the callback records the installed `release`, and the texts say "a few seconds". `CMS_BUILD_TRIGGER=jenkins` keeps the Jenkins job, one publish at a time. `publishes.jenkins_queue_url` and `jenkins_build_url` are renamed to `build_ref` and `build_url`, and `CMS_PUBLISH_TIMEOUT` defaults to 10 minutes.
+
+Migration: take the layer's files from the template and run `php artisan migrate`. A project that stays on Jenkins until its publisher runs sets `CMS_BUILD_TRIGGER=jenkins` (and `CMS_PUBLISH_TIMEOUT=30` if its builds take longer than 10 minutes); one that moves sets `CMS_SITE_<KEY>_PUBLISHER_TOKEN` (= `PUBLISHER_TOKEN` of the publisher) and, off the default address, `CMS_PUBLISHER_URL`. Code that read `PublishOutcome::$queueUrl` reads `$buildRef`; a `BuildTrigger` of the project implements `triggerBuild(string $siteKey, int $publishId)` and returns `release` and `message` from `buildStatus()`.
+
+### 2026-12-07: Translating in the CMS admin, forms in the page's language
+
+Affects: `laravel-cms` / `laravel/cms` (new: `app/Infrastructure/Filament/Translations/`, `app/Infrastructure/Http/Middleware/UseFormLocale.php`, `lang/en/forms.php`, `lang/cs/{forms,validation}.php`, `tests/Feature/Cms/TranslationAdminTest.php`; changed: `PageResource`, `EditPage`, `SharedBlockResource`, `EditSharedBlock`, `SiteSettingResource`, `EditSiteSetting`, `FormSubmissionResource`, `FormOutcome`, `FormResponder`, `SubmitContactFormRequest`, `SubmitFormCommand`, `FormMessage`, `LastResortFile`, `FormSubmission`, `CmsServiceProvider`, `README.md`, `docs/forms.md`, the form and admin tests)
+
+With more than one language the admin gets the translation UX of ADR-0012 Decision 5: a language switcher in the header of a page and a shared block (**Translate to …** creates the unpublished page; for a shared block it opens the create form filled with the default language's content, nothing is saved before the editor saves it), the default language's version beside a translation (only when it is on the site in view in the `scoped` mode), a **Languages** status column (languages per site: a page needs a translation only into a language that a site of it has next to its default), a **Needs translation in** filter, and site settings with a tab per language (the list shows one row per site). The form endpoint takes the page's language as `locale`, answers in it (messages in `lang/<language>/forms.php`, `cs` and `en` shipped) and records it on the submission. An unpublished translation shows as a draft (the site falls back there, so the filter keeps listing the page), a deleted page version is opened from the switcher, not translated again, and the contact e-mail offered in a failed answer is looked up in this order: the settings of the page's language (a language the site has), the settings of the site's default language, `CMS_FORMS_RECIPIENTS`.
+
+Migration: take the layer's files from the template. `FormOutcome::message()` is removed (the texts are in `lang/<language>/forms.php`): project code that calls it must read `__("forms.outcomes.<code>", ['alternative' => …])` instead, passing `__('forms.alternative', ['contact' => $email])` or `''` as `FormResponder` does (else the text keeps a literal `:alternative`), and a project that changed the wording there moves it to the lang files. A custom `FormRecipients` implementation must accept the new optional `?string $locale = null` of `contact()` (the page's language; fall back to the default language's address when it has none); a project with other languages adds `lang/<language>/forms.php` (and `validation.php`) for them. Its frontend posts the page's language as `locale`.
+
+### 2026-12-07: Shared blocks in the CMS
+
+Affects: `laravel-cms` / `laravel/cms` (new: `app/Infrastructure/Models/{SharedBlock,SharedBlockRevision}.php`, `app/Domain/CQRS/Command/Cms/{Save,Delete}SharedBlockCommand*.php`, `app/Domain/Cms/InvalidSharedBlock.php`, `app/Infrastructure/Filament/Resources/SharedBlocks/`, the migration `2026_12_07_000003_create_shared_blocks_tables.php`, `tests/Feature/Cms/SharedBlockTest.php`; changed: `BlockCatalogue`, `BlockField`, `BlockFieldType`, `PageContent`, `PageBlocks`, `ExportContentQueryHandler`, `README.md`, the golden export and its tests); `astro-cms-frontend` / `astro/cms-client` (`contract/content-export.golden.json`, `src/lib/cms/fixture.json`, `e2e/cms.spec.ts`)
+
+A shared block is a named list of blocks that pages of any site include with the new block type `shared` (ADR-0011 Decision 6), edited under **Shared blocks** with its own history. It has one variant per language linked by a translation key; the export inlines the variant in the page's language, else the default language's variant with `lang` on its blocks, so the content contract keeps its block types (an inlined block may carry the optional `lang`). A page includes a shared block only when one of these variants exists, a variant a page still needs is not deleted, and creating a deleted variant again brings it back. Saving a shared block changes every site that uses it, and in the `scoped` mode only a member of every site that uses it edits it.
+
+Migration: take the layer's files from the template and run `php artisan migrate`. A project that added block types of its own keeps them: `BlockCatalogue::standard()` now ends with `shared`. A frontend takes the golden export and runs `pnpm contract:sync` (its sample content changed); it already renders an optional `lang` on a block as the `lang` attribute of its element.
+
+### 2026-12-07: Installed agent skills are not linted or formatted
+
+Affects: every variant with ESLint or Prettier / `astro/ssr`, `astro/static`, `astro/cms-client`, `laravel/inertia-vue`, `lsr/base` (`eslint.config.js`, `.prettierignore`)
+
+`.agents/` and `.claude/` (where `npx skills add` installs a project's agent skills) and `.codex/` are excluded from ESLint and Prettier, and `skills-lock.json` from Prettier, so `eslint .` and `prettier --check .` no longer read the skills. The templates ship no stylelint.
+
+Migration: add `.agents/`, `.claude/` and `.codex/` to the ignores of `eslint.config.js` and add `.agents`, `.claude`, `.codex` and `skills-lock.json` to `.prettierignore` (and to the ignores of stylelint, if the project added it).
+
+### 2026-12-07: Sites and languages in the CMS, content contract v2
+
+Affects: `laravel-cms` / `laravel/cms` (new: `app/Infrastructure/Models/{Site,SiteLocale,User}.php`, `app/Infrastructure/Models/Concerns/ReadsPlacement.php`, `app/Application/Cms/{CmsSettings,SiteSecrets}.php`, `app/Domain/Cms/{SiteMode,SiteVariable,SiteKey,ContentLocale,InvalidSiteLocales}.php`, `app/Domain/CQRS/Cms/Placement.php`, `app/Domain/CQRS/Command/Cms/SaveSiteLocalesCommand*.php`, `app/Infrastructure/Console/Commands/{CreateSite,CheckSiteMode}.php`, `app/Infrastructure/Filament/CmsAdmin.php`, `app/Infrastructure/Filament/Resources/Sites/`, two migrations `2026_12_07_*`, `tests/Support/Sites.php`; changed: the models, the export, the publish, change-tracking, form and admin classes, `config/cms.php`, `.env.example`, `README.md`, `docs/forms.md`, the golden export and the tests); `astro-cms-frontend` / `astro/cms-client` (`contract/content-export.golden.json`, the copy of the golden only); the README's slot table (`laravel/cms` owns `user-traits` and `user-interfaces`)
+
+The CMS publishes one or more sites, each in one or more languages, with one site in one language as the N=1 case (ADR-0011 and ADR-0012 of esoul-infrastructure). `sites` (key, name, URL, other origins), `site_locales` (the languages of a site in order, the first the default, each with its home page; `pages.is_home` is gone), `page_site` (the sites of a page with its order and menu flag; `pages.sort` is gone), `site_user` (members), and `site_settings`, `publishes` and `form_submissions` per site. A page is in one language (`pages.locale`), its translations share its `translation_key`, `offer_in_other_locales` keeps it out of the other languages' fallback, and its slug is unique per site and language. `CMS_SITE_MODE=shared` (default: one admin, a page on one or more sites) or `scoped` (Filament tenancy per site at `/admin/<key>/…`, a page on exactly one site, `site_user` members edit their sites, administrators get **Publish all sites**). The secrets are per site in env, `CMS_SITE_<KEY>_EXPORT_TOKEN`, `_CALLBACK_TOKEN`, `_PUBLISHER_TOKEN` and `_JENKINS_JOB_URL`, and the token of the export or the callback chooses the site. The export is contract v2 per site: `site`, `locales` with their settings (empty fields fall back to the default language), and the pages of every language with `locale`, `translationKey`, `inMenu` and `fallback`, including a fallback entry for each published default-language page a language has not translated. Publishing, change tracking (the export hash against the last successful publish), the Publish page and the form endpoint (the site from the request's origin, recipients from the site's settings) are per site. New commands: `cms:site:create <key> --url= --locale=` and `cms:site-mode <mode>`; administrators manage sites, languages and members under **Sites**. `laravel/cms` now owns `app/Infrastructure/Models/User.php` (it implements Filament's `HasTenants`), and a member of a site may open the admin.
+
+Migration: take the layer's files from the template (a project that changed one of them merges its changes into the new version) and run `php artisan migrate`. The migration `2026_12_07_000002` creates site 1 with the key `CMS_SITE_KEY` (default: `APP_NAME`, slugged) and the language `CMS_CONTENT_LOCALE` (default: `APP_LOCALE`), moves the settings, pages, home page, order, publishes and submissions onto it and makes the administrators its members; check the site's URL under **Sites** (it is the first `CMS_FORMS_ALLOWED_ORIGINS` entry, else `APP_URL`). Rename the secrets in the stack and 1Password: `CMS_EXPORT_TOKEN` to `CMS_SITE_<KEY>_EXPORT_TOKEN`, `CMS_JENKINS_CALLBACK_TOKEN` to `CMS_SITE_<KEY>_CALLBACK_TOKEN`, `CMS_JENKINS_JOB_URL` to `CMS_SITE_<KEY>_JENKINS_JOB_URL` (same values; no alias is kept). `CMS_FORMS_ALLOWED_ORIGINS` is now only for extra origins, and the form recipients come from the site's settings first (**Form recipients**, else its contact e-mail) with `CMS_FORMS_RECIPIENTS` as the fallback: a project whose `CMS_FORMS_RECIPIENTS` differs from its contact e-mail enters them in the site's **Form recipients**. The frontend must move to contract v2 in the same update (the `astro-cms-frontend` entry of the v2 frontend); a project's own code that called the changed signatures (`ExportContentQuery`, `StartPublishCommand`, `GetPublishOverviewQuery`, `GetChangesSincePublishQuery`, `BuildTrigger`, `FormRecipients`, `ContentChanges`, `SiteSetting::current()`) passes the site.
 
 ### 2026-12-07: Instance slots survive Symfony Process and log a missing slot
 

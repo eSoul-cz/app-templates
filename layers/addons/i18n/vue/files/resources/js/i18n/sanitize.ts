@@ -23,8 +23,9 @@ const config: Config = {
     ALLOWED_ATTR: ['href', 'rel', 'target', 'title'],
     ALLOW_DATA_ATTR: false,
     ALLOW_ARIA_ATTR: false,
-    // Relative links (`/`, `#`, `?`) and https, mailto and tel; nothing else, protocol-relative `//host` included.
-    ALLOWED_URI_REGEXP: /^(?:https:|mailto:|tel:|\/(?!\/)|#|\?)/i,
+    // Links relative to the site (`/`, `#`, `?`) and https, mailto and tel; nothing else: no path relative to the page, and no
+    // protocol-relative `//host` or `/\host` (browsers read a backslash as a slash). CatalogHtmlSanitizer::LINK_TARGET is the same rule.
+    ALLOWED_URI_REGEXP: /^(?:https:|mailto:|tel:|\/(?![/\\])|#|\?)/i,
 };
 
 let purifier: DOMPurify | undefined;

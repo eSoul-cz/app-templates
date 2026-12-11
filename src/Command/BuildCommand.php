@@ -101,7 +101,7 @@ final class BuildCommand extends Command
         $loader = new AddonLoader($catalog);
 
         try {
-            // Load every addon, and check it supports every variant, before anything is built.
+            // Load every addon, and check it supports every variant (with the addons the variant carries itself), before anything is built.
             $addons = [];
             foreach ((array) $input->getOption('addon') as $reference) {
                 if (is_string($reference)) {

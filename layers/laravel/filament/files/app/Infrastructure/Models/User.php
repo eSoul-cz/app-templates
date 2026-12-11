@@ -18,6 +18,7 @@ use Illuminate\Notifications\Notifiable;
 
 /**
  * @property bool $is_admin
+ * @property ?string $locale the language of the admin panel the user chose (App\Infrastructure\Filament\PanelLanguage)
  */
 #[Fillable(['name', 'email', 'password'])]
 #[Hidden(['password', 'remember_token'])]

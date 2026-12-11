@@ -3,7 +3,8 @@
 # `astro-cms-frontend`, a CMS behind real PHP-FPM that speaks the publisher contract (cms/index.php), the release script of
 # the server, a project network and NGINX serving the release root. It publishes through the publisher API and checks what
 # NGINX serves after each step: the build at start, a publish, publishes coalesced during a build, a failed build that
-# leaves the site as it was, and a publisher stopped mid-build that builds the publish again after its restart. The golden
+# leaves the site as it was, a publisher stopped mid-build that builds the publish again after its restart, and a rollback
+# through the publisher that stays live until the next publish. The golden
 # export has two languages, so the site is checked in both, with a page that falls back and a 404 page per language.
 #
 # Usage: e2e/astro-cms-publish/run.sh <built astro-cms-frontend directory>
@@ -197,6 +198,26 @@ if docker exec -u node "$run-publisher" cat /proc/1/environ 2>/dev/null | tr '\0
     fail "a process of the build's user reads PUBLISHER_TOKEN in /proc/1/environ"
 fi
 
+log "2c. Astro's cache of a CMS image outlives the CMS touching the file"
+# The CMS touches every media file it exports. Astro's cache of remote images (astro:assets) must keep the file anyway:
+# a year of freshness, and a revalidation through the gateway that answers 304, or every image variant is encoded again.
+astro_cache='
+const { loadRemoteImage, revalidateRemoteImage } = await import("/app/node_modules/astro/dist/assets/build/remote.js");
+const url = "http://127.0.0.1:8788/_cms/43afcbd55d743fb5511a.png";
+const config = { domains: ["127.0.0.1"], remotePatterns: [] };
+const [, step, etag, lastModified] = process.argv;
+const result = step === "load" ? await loadRemoteImage(url, fetch, config) : await revalidateRemoteImage(url, { etag, lastModified }, fetch, config);
+const days = Math.round((result.expires - Date.now()) / 86_400_000);
+console.log([result.data === null ? "cached" : "fetched", days, result.etag ?? "", result.lastModified ?? ""].join("|"));
+'
+cached_image() { docker exec -u node "$run-publisher" node --input-type=module -e "$astro_cache" "$@"; }
+IFS='|' read -r fetched days etag last_modified <<<"$(cached_image load)"
+[ "$fetched" = fetched ] && [ "$days" -ge 365 ] || fail "Astro caches a CMS image for $days days, not a year"
+sleep 1
+touch "$media/43afcbd55d743fb5511a.png"
+IFS='|' read -r fetched days _ _ <<<"$(cached_image revalidate "$etag" "$last_modified")"
+[ "$fetched" = cached ] || fail "after the CMS touched it, Astro fetches the CMS image again (and would encode its variants again)"
+
 # --- 3. a publish ---------------------------------------------------------------------------------------------------------
 
 log "3. A publish of changed content is live when the CMS gets its result"
@@ -287,6 +308,34 @@ if [ "${E2E_INCREMENTAL:-}" = 1 ]; then
     page /cs/o-nas/ | grep -Eq 'lang="en"><p[^>]*>Write to us at hello@example.com.' || fail "/cs/o-nas/ does not show the shared block in English"
     settle "$(report_of /cms-api/v1/publishes/9/status | field release)"
 fi
+
+log "8. A rollback through the publisher serves the previous release until the next publish"
+before=$(live_release)
+api POST /rollbacks
+[ "$status" = 200 ] || fail "POST /rollbacks: $status $body"
+rolled_back=$(sed -n 's/.*"current":"\([^"]*\)".*/\1/p' <<<"$body")
+[[ $body == *"\"previous\":\"$before\""* ]] && [ -n "$rolled_back" ] && [ "$rolled_back" != "$before" ] ||
+    fail "the rollback from $before: $body"
+[ "$(live_release)" = "$rolled_back" ] || fail "NGINX serves $(live_release), not the rolled back $rolled_back"
+api GET /release
+[ "$status" = 200 ] && [[ $body == *"\"current\":\"$rolled_back\""* ]] || fail "GET /release after the rollback: $status $body"
+api POST /rollbacks '{"to":"r20000101000000-0000000"}'
+[ "$status" = 422 ] || fail "a rollback to an unknown release: $status $body"
+# A rollback by a person on the server: the comparison (and the nightly build) find that the site serves another release
+# than the publisher installed, and change nothing.
+docker exec -e PUBLISHER_EXPECT_CURRENT="$before" -e PUBLISHER_COMPARE_HASH=sha256:x "$run-publisher" \
+    sh scripts/publish-build.sh --compare >/dev/null && code=0 || code=$?
+[ "$code" = 12 ] || fail "the comparison did not find the site rolled back (exit $code)"
+# A restart of the same container (a crash, a reboot) keeps the rollback; a deploy (a new container) would end it.
+docker restart -t 20 "$run-publisher" >/dev/null
+wait_until 60 "the publisher to keep the rollback after its restart" logged 'a restart of the same container keeps it'
+[ "$(live_release)" = "$rolled_back" ] || fail "a restart of the same image undid the rollback"
+echo "About version ten" >"$state/title-about"
+publish 10
+wait_until 120 "publish 10" reported /cms-api/v1/publishes/10/status SUCCESS
+[ "$(live_release)" = "$(report_of /cms-api/v1/publishes/10/status | field release)" ] || fail "NGINX does not serve the release of publish 10"
+about_says "About version ten" || fail "/about/ after the publish that follows the rollback"
+settle "$(report_of /cms-api/v1/publishes/10/status | field release)"
 
 log "Idle publisher"
 sleep 2

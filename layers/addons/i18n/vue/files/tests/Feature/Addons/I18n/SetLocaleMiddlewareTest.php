@@ -7,6 +7,7 @@ namespace Tests\Feature\Addons\I18n;
 use App\Infrastructure\Http\Middleware\HandleInertiaRequests;
 use App\Infrastructure\Http\Middleware\SetLocale;
 use Illuminate\Contracts\Http\Kernel;
+use Illuminate\Support\Facades\Route;
 use Inertia\Testing\AssertableInertia;
 use Tests\TestCase;
 
@@ -19,6 +20,16 @@ final class SetLocaleMiddlewareTest extends TestCase
         parent::setUp();
 
         $this->localizedPages();
+
+        // The pages of the project vary by variant; the tests only need Inertia's response, not a component file.
+        config(['inertia.testing.ensure_pages_exist' => false]);
+
+        Route::middleware('web')->group(static function (): void {
+            Route::localized(static function (): void {
+                Route::inertia('fixture/inertia', 'Welcome')->name('fixture.inertia');
+            });
+        });
+        $this->app['router']->getRoutes()->refreshNameLookups();
     }
 
     public function test_the_middleware_runs_before_the_inertia_middleware(): void

@@ -27,6 +27,12 @@ asks the publisher of a site to build it, and each site's build reads its conten
   have a **Languages** column with the state per language (translated, outdated: the default language's version was saved later, falls back, not
   offered, missing) and the page list a **Needs translation in** filter (pages that fall back or are outdated there). **Site settings** edit one site
   with a tab per language, the default's values as placeholders (`App\Infrastructure\Filament\Translations`).
+- **The admin's language:** the admin runs in Czech or English, as each user picks it in the user menu (`ADMIN_LOCALES`, `users.locale`, else
+  `APP_LOCALE`). Its text is catalog copy (the `i18n` addon, `docs/i18n.md`): `resources/text-catalog/admin/*.neon`, written in Czech and translated
+  in `lang/gettext/en_US/LC_MESSAGES/catalog.po`. The domain names its problems and notes by key: `App\Domain\Cms\Message` (a catalog key with its
+  values, a problem with its place through `at()`), rendered in the reader's language by `App\Infrastructure\Localization\MessageText`. The
+  problems are in `problems.neon`, and a publish stores its note as `message_key` and `message_values`. The visitor form answers are `forms.neon`
+  (`docs/forms.md`). The content languages of the sites are a separate thing: they need no catalog locale, except for the form answers.
 - **The site mode (`CMS_SITE_MODE`):** `shared` (default) is one admin for every site: a page appears on one or more sites (the **Sites** section of
   its form), the lists have a site column and filter, and the Publish page publishes one, several or all sites. `scoped` makes each site a tenant of
   the admin (`/admin/<site key>/…` with a site switcher): a page belongs to exactly the current site, members of a site (`site_user`) edit only it,
@@ -46,7 +52,7 @@ asks the publisher of a site to build it, and each site's build reads its conten
 - **Automatic publishing (ADR-0010 Decision 9):** `DEPLOY_SCHEME=auto` (the default of new projects) publishes every accepted change: a saved,
   created, deleted or restored page, an approved or restored revision, a change of a page's sites, order or menu flag, site settings and shared
   blocks, from the admin and the AI connector alike (`ContentChanges::touch()` announces `SitesChanged`). `AutoPublishSite`, one queued job per
-  site, waits until no change came for `CMS_AUTO_PUBLISH_DEBOUNCE` seconds (3) but at most `CMS_AUTO_PUBLISH_MAX_WAIT` (30) after the first (a debounce longer than that is cut to it; both take any positive number of seconds, the job's retry window grows with the longest wait),
+  site, waits until no change came for `CMS_AUTO_PUBLISH_DEBOUNCE` seconds (3) but at most `CMS_AUTO_PUBLISH_MAX_WAIT` (30) after the first (a debounce longer than that is cut to it; both take a positive integer of seconds, the job's retry window grows with the longest wait),
   then publishes with the trigger `auto` and the last editor as the user, unless the site already has that content or a build in progress is taking it (export hash). Debouncing needs a real queue (`database`, `redis`): the `sync` connection ignores delays, so there every change publishes at once and an unreachable publisher is reported at once, without retries. Drafts and
   pending proposals change nothing the export shows. Content with export problems is not published and the editor gets a notification; an
   unreachable publisher is tried again after 10 s, 60 s and 5 min, then the editor and the administrators are told. The editor sees
@@ -54,6 +60,21 @@ asks the publisher of a site to build it, and each site's build reads its conten
   publishing or failed, the history shows the trigger (`auto`, `manual`, `start`: the build at a publisher's start, `POST /cms-api/v1/publishes`),
   and administrators get **Rebuild now**. `DEPLOY_SCHEME=manual` keeps the Publish button. `auto` needs the publisher: with
   `CMS_BUILD_TRIGGER=jenkins` the application refuses to start. The queue worker polls every second. The pending changes live in the cache: when it loses them, the job compares the export with what the site has and publishes the difference. "Saved. Publishing…" shows only when the save changed what a site shows.
+- **Rollback (ADR-0010 Decision 7):** with the publisher, an administrator rolls a site back from the Publish page: **Roll back to this
+  release** on a successful build of the history (with a confirmation) asks the site's publisher (`POST /rollbacks {to}`, `SiteRollback`,
+  `PublisherClient`) to serve that release again; the publisher keeps the last three. Each attempt is a row of the history (trigger
+  `rollback`, who, when, `previous_release` → `release`, the result). A publisher busy with a build or a waiting publish (409) and a release
+  the site no longer has (422) are told to the administrator and change nothing. After a rollback, **automatic publishing of that site is
+  paused**: saves are recorded as unpublished changes but publish nothing, and a banner above the admin (in its site's section on the
+  Publish page) names the release. **Resume publishing** (administrators) ends the pause and publishes the current content. With
+  `DEPLOY_SCHEME=manual` the banner warns that the next publish replaces the rollback. A successful build that installs a newer release
+  than the one the rollback left (a publish, Rebuild now, the build of a new publisher container at a deploy) ends it; a repeated report of
+  an older build does not. Rollbacks are per site, in either `CMS_SITE_MODE`. A lost answer
+  of the publisher is checked against its `GET /release` (a staging site's basic auth does not stand in the way): a switch that happened is
+  recorded as a rollback and pauses; when the publisher cannot say either, the attempt is recorded as `unknown`, pauses too and the banner
+  asks to check the site. A rollback and an automatic publish of the same site take one lock (`SitePublishLock`), so none starts between
+  the switch and the pause. The media prune keeps the files of every release the publisher keeps (the newest three, the active and the
+  previous one), and prunes nothing of a site that may serve a release whose build the history does not hold.
 - **Contract v2:** the export of a site holds `site`, its `locales` with their settings, and its published pages of every language. A language
   without a translation of a published default-language page gets a fallback entry with the default page's content (`fallback: {contentLocale,
   originalPath}`), unless the page is not offered in other languages.

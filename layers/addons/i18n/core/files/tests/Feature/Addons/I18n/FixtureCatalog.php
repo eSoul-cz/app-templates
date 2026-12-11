@@ -33,6 +33,7 @@ final class FixtureCatalog
             hello: 'Ahoj %{name}'
             items:
                 one: '%{count} položka'
+                few: '%{count} položky'
                 plural: '%{count} položek'
             rich:
                 html: 'Ahoj <strong>%{name}</strong>'

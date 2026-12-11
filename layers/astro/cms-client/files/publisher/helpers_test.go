@@ -114,6 +114,8 @@ func newTestPublisher(t *testing.T, script string) (*publisher, *fakeCMS) {
 		callbackToken: "callback-token",
 		siteKey:       "test",
 		commit:        "abc1234",
+		container:     "container-1",
+		siteRoot:      filepath.Join(dir, "site"),
 		buildScript:   "build.sh",
 		workDir:       dir,
 		stateFile:     filepath.Join(dir, "state", "state.json"),

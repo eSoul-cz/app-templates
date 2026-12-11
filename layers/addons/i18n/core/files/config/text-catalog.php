@@ -31,8 +31,9 @@ return [
     'locales' => $locales->codes(),
     'source_locale' => $locales->source->code,
 
-    // Generated TypeScript modules for the frontend (lsr-text-catalog): build output.
-    'frontend_directory' => resource_path('js/i18n/generated'),
+    // Generated TypeScript modules for the frontend (lsr-text-catalog): build output. Only the Vue side of the addon reads them (resources/js/i18n);
+    // a project without it (laravel-cms, laravel-filament) generates none.
+    'frontend_directory' => is_dir(resource_path('js/i18n')) ? resource_path('js/i18n/generated') : null,
 
     // POT file path; null puts it in `<language_directory>/<domain>.pot`.
     'pot_file' => null,

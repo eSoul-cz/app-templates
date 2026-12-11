@@ -29,7 +29,7 @@ final class ListCommand extends Command
                 static fn ($entry): string => $entry->layer . ($entry->into !== '' ? ' → ' . $entry->into : ''),
                 $variant->layers,
             );
-            $rows[] = [$variant->name, $variant->package, implode(', ', $layers), implode(', ', $variant->defaultAddons)];
+            $rows[] = [$variant->name, $variant->package, implode(', ', $layers) . ($variant->addons === [] ? '' : ' + addons: ' . implode(', ', $variant->addons)), implode(', ', $variant->defaultAddons)];
         }
 
         $io->table(['Variant', 'Package', 'Layers', 'Default addons'], $rows);

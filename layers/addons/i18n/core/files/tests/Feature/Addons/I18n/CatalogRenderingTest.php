@@ -55,6 +55,7 @@ final class CatalogRenderingTest extends TestCase
 
         App::setLocale('cs');
         self::assertSame('1 položka', Blade::render($directive, ['count' => 1]));
+        self::assertSame('3 položky', Blade::render($directive, ['count' => 3]));
         self::assertSame('5 položek', Blade::render($directive, ['count' => 5]));
     }
 
@@ -91,5 +92,19 @@ final class CatalogRenderingTest extends TestCase
 
         self::assertSame('<a href="https://example.com/docs">Documentation</a>', Blade::render($directive, ['url' => 'https://example.com/docs']));
         self::assertStringNotContainsString('javascript:', Blade::render($directive, ['url' => 'javascript:alert(1)']));
+    }
+
+    #[DataProvider('drivers')]
+    public function test_the_php_helpers_render_like_the_directives(string $driver): void
+    {
+        FixtureCatalog::install($this->app, $driver);
+
+        App::setLocale('cs');
+        self::assertSame('5 položek', langText('fixture.items.one', 'fixture.items.plural', 5, ['count' => 5]));
+
+        App::setLocale('en');
+        self::assertSame('Hello Ada', langText('fixture.hello', format: ['name' => 'Ada']));
+        // HTML copy is Htmlable, so `{{ }}` does not escape the sanitized markup again.
+        self::assertSame('Hello <strong>Ada</strong>', Blade::render("{{ langHtmlText('fixture.rich', ['name' => 'Ada']) }}"));
     }
 }

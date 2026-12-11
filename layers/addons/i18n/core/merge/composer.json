@@ -1,7 +1,10 @@
 {
     "require": {
-        "lsr/text-catalog": "^0.4",
+        "lsr/text-catalog": "^0.5",
         "lsr/translations": "^0.2",
         "symfony/html-sanitizer": "^7.4 || ^8.0"
+    },
+    "autoload": {
+        "files": ["app/Infrastructure/Localization/helpers.php"]
     }
 }

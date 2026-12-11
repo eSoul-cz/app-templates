@@ -35,6 +35,7 @@ describe('copy facade', () => {
         const { langTextPlural, text } = await facade();
 
         expect(langTextPlural('welcome.steps.one', 'welcome.steps.plural', 1, { count: 1 })).toBe(text('welcome.steps.one').replace('%{count}', '1'));
+        expect(langTextPlural('welcome.steps.one', 'welcome.steps.plural', 3, { count: 3 })).toBe(text('welcome.steps.few').replace('%{count}', '3'));
         expect(langTextPlural('welcome.steps.one', 'welcome.steps.plural', 5, { count: 5 })).toBe(
             text('welcome.steps.plural').replace('%{count}', '5'),
         );

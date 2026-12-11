@@ -37,7 +37,8 @@ final class VariantGuidelinesTest extends TestCase
         yield 'laravel-inertia-filament' => ['laravel-inertia-filament', [...$laravel, 'package/inertia-vue', 'package/laravel-inertia', 'package/filament', $kit]];
         // Lunar owns a Filament panel, which package/filament covers; package/lunar adds the Lunar rules.
         yield 'laravel-lunar' => ['laravel-lunar', [...$laravel, 'package/inertia-vue', 'package/laravel-inertia', 'package/filament', 'package/lunar', $kit]];
-        yield 'laravel-cms' => ['laravel-cms', [...$laravel, 'package/filament']];
+        // The CMS always carries the i18n addon (`addons` of variants/laravel-cms.json), which adds package/i18n.
+        yield 'laravel-cms' => ['laravel-cms', [...$laravel, 'package/filament', 'package/i18n']];
         yield 'lsr-inertia' => ['lsr-inertia', ['general', 'framework/lsr', 'package/inertia-vue', 'package/mutation-testing', $kit]];
 
         foreach (['astro-static', 'astro-cms-frontend'] as $astro) {

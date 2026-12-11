@@ -1,14 +1,16 @@
 {
     "name": "i18n",
-    "description": "Full-stack internationalisation on the LSR text catalog: NEON source copy with typed keys, gettext PO translations, the same strings in Blade, PHP and Vue, localized routes with a locale middleware and a language switch, and a build that fails on an incomplete translation.",
+    "description": "Full-stack internationalisation on the LSR text catalog: NEON source copy with typed keys, gettext PO translations, the same strings in Blade, PHP and (on the Inertia variants) Vue, localized routes with a locale middleware and a language switch, and a build that fails on an incomplete translation.",
     "variants": {
+        "laravel-cms": ["addons/i18n/core", "addons/i18n/cms"],
+        "laravel-filament": ["addons/i18n/core"],
         "laravel-inertia": ["addons/i18n/core", "addons/i18n/vue"],
         "laravel-inertia-filament": ["addons/i18n/core", "addons/i18n/vue"],
         "laravel-lunar": ["addons/i18n/core", "addons/i18n/vue"]
     },
     "steps": [
         "Set the source language, the default and the locales in lang/locales.json (Czech by default); prepare a new locale with php artisan texts:locale:add <locale> and php artisan translations:laravel:extract <locale>, translate its PO files and only then list it (docs/i18n.md)",
-        "Run php artisan translations:compile and php artisan texts:cache:compile once, commit the PO files they write under lang/gettext, then pnpm run dev; both commands also run in the image build and in CI",
+        "Run php artisan translations:compile and php artisan texts:cache:compile once and commit the PO files they write under lang/gettext (on the variants with Inertia, then pnpm run dev); both commands also run in the image build and in CI",
         "Wrap the routes you want in a language version in Route::localized(function () { ... }) and name every one of them; routes outside it stay in one language, the visitor's stored choice (docs/i18n.md)",
         "Set TRANSLATIONS_DRIVER in the stack's environment only to switch to the php driver (threaded runtime, no ext-gettext); the default is native",
         "Rebuild the release image: the native driver needs the php-fpm-laravel base with ext-gettext",

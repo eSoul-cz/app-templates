@@ -63,6 +63,7 @@ final readonly class Catalog
             $entries,
             property_exists($data, 'ci') ? $this->checks($data->ci, $file) : null,
             $this->defaultAddons($data->defaultAddons ?? [], $file),
+            $this->addons($data->addons ?? [], $file),
         );
     }
 
@@ -79,6 +80,28 @@ final readonly class Catalog
             }
             if (in_array($name, $names, true)) {
                 throw new TemplateException(sprintf('%s: "defaultAddons" lists "%s" twice.', $file, $name));
+            }
+            $names[] = $name;
+        }
+
+        return $names;
+    }
+
+    /**
+     * The `addons` key of a variant: addons of this repository (by name) that every build of the variant applies, so the variant always carries
+     * them. Whether each exists and declares the variant is checked when the variant is built ({@see Builder::addonsFor()}).
+     *
+     * @return list<string>
+     */
+    private function addons(mixed $raw, string $file): array {
+        if ( ! is_array($raw) || ! array_is_list($raw)) {
+            throw new TemplateException(sprintf('%s: "addons" must be a list of addon names.', $file));
+        }
+
+        $names = [];
+        foreach ($raw as $index => $name) {
+            if ( ! is_string($name) || preg_match('/^[a-z0-9][a-z0-9-]*$/D', $name) !== 1 || in_array($name, $names, true)) {
+                throw new TemplateException(sprintf('%s: addons[%d] must be the name of an addon of this repository, listed once.', $file, $index));
             }
             $names[] = $name;
         }

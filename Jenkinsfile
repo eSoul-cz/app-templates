@@ -45,11 +45,12 @@ def publishVariants() {
     // Variant name -> its checks, filled in `Publish: prepare` (a variant without a `ci` key is neither checked nor published).
     Map<String, Map> publishable = [:]
 
-    // On the Quick node or a general one, like the checks above, so that a publish does not wait behind the long test
-    // runs. On trial since 2026-11-23: Quick has one executor and is meant for builds of up to 15 minutes, and this step
-    // keeps its own 90 minute limit while its real duration is measured. If it turns out to hold the node for long, it
-    // goes back to a plain `node`.
-    node('quick || general') {
+    // On a general node only, never on Quick. The publish runs 18 full variant checks and takes 25 to 30 minutes, past
+    // the 15 minutes Quick is meant for. A general node sets CI_RESOURCE_LOCK_LABEL, so the test containers take the
+    // linux-ci-slot lock and do not run alongside the long test runs of other repositories. Quick takes no lock: main
+    // #83 and #84 ran there next to such builds and failed on process timeouts while the host waited on memory 68-88%
+    // of the time (ledger T-261208-s4tz). The builder checks above stay on `quick || general`.
+    node('general') {
         try {
             timeout(time: 90, unit: 'MINUTES') {
                 String sourceCommit
@@ -102,20 +103,25 @@ def publishVariants() {
                 // (ADR-0005, Decision 8): the variant is built with the addon (`build --addon`) and gets the checks of its `kind`. A failure
                 // here blocks `Publish variants` exactly like a failing variant does. `bin/templates addons --json` lists the addons and
                 // their variants, so a new addon needs no change to this file. The `ci` of an addon (`extraPrepareCommands`: the
-                // compiles it adds to the project's Jenkinsfile) goes to the checks of each of its variants. An addon that is a default of
+                // compiles it adds to the project's Jenkinsfile) goes to the checks of each of its variants, after the compiles of the
+                // addons the variant carries itself. A variant that always carries the addon (`carriedBy`, the `addons` key of
+                // variants/<name>.json) is checked with it in `Check <variant>` and gets no stage here. An addon that is a default of
                 // a variant (`defaultFor`) is part of `Check <variant>` already, so it gets no stage of its own there, unless it has such commands.
                 List<Map> addonChecks = []
                 stage('Addons: list') {
                     String listing = runCommandInTest(image: phpImage, command: 'php bin/templates addons --json', returnStdout: true)
                     for (def addon : readJSON(text: listing)) {
+                        List carriedBy = addon.carriedBy == null ? [] : addon.carriedBy.collect { it.toString() }
                         for (def declared : addon.variants) {
-                            if (publishable.containsKey(declared.toString())) {
-                                List prepare = addon.ci == null ? [] : addon.ci.extraPrepareCommands.collect { it.toString() }
-                                boolean builtByDefault = addon.defaultFor.collect { it.toString() }.contains(declared.toString())
-                                if (builtByDefault && !prepare) {
+                            String name = declared.toString()
+                            if (publishable.containsKey(name) && !carriedBy.contains(name)) {
+                                List carried = publishable[name].extraPrepareCommands == null ? [] : publishable[name].extraPrepareCommands.collect { it.toString() }
+                                List prepare = (carried + (addon.ci == null ? [] : addon.ci.extraPrepareCommands.collect { it.toString() })).unique()
+                                boolean builtByDefault = addon.defaultFor.collect { it.toString() }.contains(name)
+                                if (builtByDefault && !(addon.ci != null && addon.ci.extraPrepareCommands)) {
                                     continue
                                 }
-                                addonChecks << [addon: addon.name.toString(), variant: declared.toString(), checks: prepare ? [extraPrepareCommands: prepare] : [:]]
+                                addonChecks << [addon: addon.name.toString(), variant: name, checks: prepare ? [extraPrepareCommands: prepare] : [:]]
                             }
                         }
                     }

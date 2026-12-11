@@ -1,0 +1,3 @@
+{
+    "description": "The text catalog of the CMS (laravel-cms only): the admin's copy (resources/text-catalog/admin/*.neon), the domain problems the admin and the export render (problems.neon) and the visitor form answers (forms.neon), written in Czech; lang/locales.json gains en_US, with its catalog.po and laravel.po. The admin runs in the language its user picks (laravel/filament, ADMIN_LOCALES)."
+}

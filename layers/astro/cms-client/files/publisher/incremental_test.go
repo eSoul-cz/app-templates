@@ -72,10 +72,11 @@ func TestAnIncrementalReleaseIsComparedWithAForcedBuild(t *testing.T) {
 	cases := map[string]struct {
 		exit      string
 		nextForce bool // the comparison asks for a forced build at once
+		judged    bool // the release is not compared again
 	}{
-		"identical":       {"0", false},
-		"different":       {"10", true},
-		"content changed": {"11", false},
+		"identical":       {exit: "0", judged: true},
+		"different":       {exit: "10", nextForce: true},
+		"content changed": {exit: "11"},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -96,12 +97,18 @@ func TestAnIncrementalReleaseIsComparedWithAForcedBuild(t *testing.T) {
 				}
 				return
 			}
-			time.Sleep(150 * time.Millisecond)
-			p.mu.Lock()
-			wait := p.nextCompare.Sub(p.now())
-			p.mu.Unlock()
-			if (c.exit == "11") != (wait > 30*time.Minute) {
-				t.Errorf("next comparison in %s", wait)
+			// The comparison has ended when it judged the release or put the next one off by an hour. Its script takes any
+			// time on a loaded machine, so the test waits for that end instead of a fixed time.
+			var judged bool
+			var wait time.Duration
+			eventually(t, "the end of the comparison", func() bool {
+				p.mu.Lock()
+				defer p.mu.Unlock()
+				judged, wait = p.compared == p.live.Release, p.nextCompare.Sub(p.now())
+				return judged || wait > 30*time.Minute
+			})
+			if judged != c.judged || (wait > 30*time.Minute) == c.judged {
+				t.Errorf("judged %v, next comparison in %s", judged, wait)
 			}
 		})
 	}

@@ -6,7 +6,8 @@ export default {
     component: AppResponsiveNav,
     args: {
         slots: {
-            desktop: '<nav aria-label="Main"><ul class="app-cluster"><li><a href="#one">One</a></li><li><a href="#two">Two</a></li><li><a href="#three">Three</a></li></ul></nav>',
+            desktop:
+                '<nav aria-label="Main"><ul class="app-cluster"><li><a href="#one">One</a></li><li><a href="#two">Two</a></li><li><a href="#three">Three</a></li></ul></nav>',
             mobile: '<nav aria-label="Main (mobile)"><ul class="app-stack"><li><a href="#one">One</a></li><li><a href="#two">Two</a></li><li><a href="#three">Three</a></li></ul></nav>',
         },
     },

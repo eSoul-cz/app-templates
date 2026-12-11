@@ -56,52 +56,39 @@ final readonly class Catalog
             $entries[] = $this->entry($raw, sprintf('%s: layers[%d]', $file, $index));
         }
 
+        $defaultAddons = $this->addonNames($data->defaultAddons ?? [], 'defaultAddons', $file);
+        $carried = $this->addonNames($data->addons ?? [], 'addons', $file);
+        $both = array_values(array_intersect($carried, $defaultAddons));
+        if ($both !== []) {
+            throw new TemplateException(sprintf('%s: "%s" is in "addons" and in "defaultAddons": a variant that always carries an addon does not list it as a default.', $file, $both[0]));
+        }
+
         return new Variant(
             $variantName,
             $package,
             $description,
             $entries,
             property_exists($data, 'ci') ? $this->checks($data->ci, $file) : null,
-            $this->defaultAddons($data->defaultAddons ?? [], $file),
-            $this->addons($data->addons ?? [], $file),
+            $defaultAddons,
+            $carried,
         );
     }
 
-    /** @return list<string> */
-    private function defaultAddons(mixed $raw, string $file): array {
-        if ( ! is_array($raw) || ! array_is_list($raw)) {
-            throw new TemplateException(sprintf('%s: "defaultAddons" must be a list of addon names.', $file));
-        }
-
-        $names = [];
-        foreach ($raw as $name) {
-            if ( ! is_string($name) || preg_match('/^[a-z0-9][a-z0-9-]*$/D', $name) !== 1) {
-                throw new TemplateException(sprintf('%s: "defaultAddons" holds addon names (lowercase letters, digits and "-").', $file));
-            }
-            if (in_array($name, $names, true)) {
-                throw new TemplateException(sprintf('%s: "defaultAddons" lists "%s" twice.', $file, $name));
-            }
-            $names[] = $name;
-        }
-
-        return $names;
-    }
-
     /**
-     * The `addons` key of a variant: addons of this repository (by name) that every build of the variant applies, so the variant always carries
-     * them. Whether each exists and declares the variant is checked when the variant is built ({@see Builder::addonsFor()}).
+     * The addon names of the `defaultAddons` or the `addons` key of a variant: a list of names of addons of this repository, each listed once.
+     * Whether each exists and declares the variant is checked when the variant is built ({@see AddonSelection::resolve()}).
      *
      * @return list<string>
      */
-    private function addons(mixed $raw, string $file): array {
+    private function addonNames(mixed $raw, string $key, string $file): array {
         if ( ! is_array($raw) || ! array_is_list($raw)) {
-            throw new TemplateException(sprintf('%s: "addons" must be a list of addon names.', $file));
+            throw new TemplateException(sprintf('%s: "%s" must be a list of addon names.', $file, $key));
         }
 
         $names = [];
         foreach ($raw as $index => $name) {
             if ( ! is_string($name) || preg_match('/^[a-z0-9][a-z0-9-]*$/D', $name) !== 1 || in_array($name, $names, true)) {
-                throw new TemplateException(sprintf('%s: addons[%d] must be the name of an addon of this repository, listed once.', $file, $index));
+                throw new TemplateException(sprintf('%s: %s[%d] must be the name of an addon of this repository, listed once.', $file, $key, $index));
             }
             $names[] = $name;
         }

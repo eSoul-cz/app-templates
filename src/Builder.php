@@ -51,30 +51,15 @@ final readonly class Builder
     }
 
     /**
-     * The addons a build of the variant applies, in order: the variant's own (`addons` of `variants/<name>.json`, addons of this repository it always
-     * carries, whatever else is asked), then its default addons (unless `$defaultAddons` is false), minus the ones an asked-for addon conflicts with,
-     * then the asked-for ones (see {@see AddonSelection}). Each must declare the variant, and an asked-for addon must not be one the variant already carries.
+     * The addons a build of the variant applies, in order: the variant's own (`addons` of `variants/<name>.json`), its default addons (unless
+     * `$defaultAddons` is false), minus the ones an asked-for addon conflicts with, then the asked-for ones (see {@see AddonSelection}).
      *
      * @param list<Addon> $addons addons asked for
      *
      * @return list<Addon>
      */
     public function addonsFor(string $variantName, array $addons = [], bool $defaultAddons = true): array {
-        $variant = $this->catalog->variant($variantName);
-        $loader = new AddonLoader($this->catalog);
-        $carried = [];
-        foreach ($variant->addons as $name) {
-            $addon = $loader->inRepository($name);
-            $addon->layersFor($variant->name);
-            $carried[] = $addon;
-        }
-        foreach ($addons as $addon) {
-            if (in_array($addon->name, $variant->addons, true)) {
-                throw new TemplateException(sprintf('Variant "%s" always carries the addon "%s" (the "addons" key of variants/%s.json), so it is not applied again.', $variant->name, $addon->name, $variant->name));
-            }
-        }
-
-        return [...$carried, ...$this->selection->resolve($variant, $addons, $defaultAddons)];
+        return $this->selection->resolve($this->catalog->variant($variantName), $addons, $defaultAddons);
     }
 
     /**

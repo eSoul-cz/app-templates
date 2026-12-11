@@ -128,6 +128,41 @@ final class AddonDefaultsTest extends AddonTestCase
         $this->buildWith();
     }
 
+    public function test_an_asked_for_addon_that_conflicts_with_a_carried_one_is_an_error_and_does_not_replace_it(): void {
+        $this->fixtures();
+        $this->variant([['layer' => 'base']], extra: ['addons' => ['kit']]);
+
+        $this->expectException(TemplateException::class);
+        $this->expectExceptionMessageContaining('"utility" conflicts with "kit", which variant "demo" always carries');
+        $this->buildWith(['utility']);
+    }
+
+    public function test_a_default_addon_that_conflicts_with_a_carried_one_is_an_error(): void {
+        $this->fixtures();
+        $this->variant([['layer' => 'base']], extra: ['addons' => ['utility'], 'defaultAddons' => ['kit']]);
+
+        $this->expectException(TemplateException::class);
+        $this->expectExceptionMessageContaining('default addon "kit" conflicts with "utility", which variant "demo" always carries');
+        $this->buildWith();
+    }
+
+    public function test_a_variant_that_carries_an_addon_does_not_list_it_as_a_default(): void {
+        $this->fixtures();
+        $this->variant([['layer' => 'base']], extra: ['addons' => ['kit'], 'defaultAddons' => ['kit']]);
+
+        $this->expectException(TemplateException::class);
+        $this->expectExceptionMessageContaining('"kit" is in "addons" and in "defaultAddons"');
+        $this->buildWith();
+    }
+
+    public function test_a_carried_addon_is_applied_before_the_defaults_and_also_without_them(): void {
+        $this->fixtures();
+        $this->variant([['layer' => 'base']], extra: ['addons' => ['pulse'], 'defaultAddons' => ['kit']]);
+
+        self::assertSame(['pulse', 'kit'], $this->recorded($this->buildWith()));
+        self::assertSame(['pulse'], $this->recorded($this->buildWith(defaults: false)));
+    }
+
     public function test_a_default_addon_that_does_not_support_the_variant_is_an_error(): void {
         $this->fixtures();
         $this->variant([['layer' => 'base']], 'other');

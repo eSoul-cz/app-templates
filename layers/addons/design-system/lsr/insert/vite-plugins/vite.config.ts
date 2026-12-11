@@ -4,7 +4,7 @@
             name: 'design-system:side-effects',
             config: () => ({
                 build: {
-                    rollupOptions: {
+                    rolldownOptions: {
                         treeshake: {
                             moduleSideEffects: (id: string) => !id.includes('/design-system/ui/') || /\.css(\?|$)/.test(id),
                         },

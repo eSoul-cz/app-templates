@@ -1,0 +1,3 @@
+{
+    "description": "Design system, every variant: the dependencies the components are built on (reka-ui, floating-ui, the polyfill packages), the lint and test tools (stylelint-declaration-strict-value, Playwright and axe for pnpm run test:a11y), storybook-static in .gitignore, the guideline layer package/design-system and docs/design-system/ (the how-to with the migration steps, the token inventory and the component map as skeletons the esoul-design-system skill fills)."
+}

@@ -1,0 +1,12 @@
+---
+// A link that is visible only while it has the focus: the first stop of a page, to the element with the id `main`.
+import './AppSkipLink.css';
+
+interface Props {
+    href?: string;
+}
+
+const { href = '#main' } = Astro.props;
+---
+
+<a class="app-skip-link" href={href}><slot /></a>

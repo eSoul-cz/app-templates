@@ -6,7 +6,7 @@ publicHoistPattern:
 # (`ERR_PNPM_IGNORED_BUILDS`) until it is listed here (`pnpm approve-builds`).
 allowBuilds:
     '@parcel/watcher': true
-    '@tailwindcss/oxide': true
+    # @esoul-slot pnpm-allow-builds
     esbuild: true
     vue-demi: true
 # Supply chain: pnpm only takes package versions that are at least one day old (value in minutes).
@@ -20,8 +20,4 @@ auditConfig:
         # css -> source-map-resolve): the build never decodes untrusted input, nothing reaches the production image. Review 2026-12-23.
         - GHSA-vcc3-ghjq-m6fr
         - GHSA-qr28-fpjm-wq7f
-        # zod, glob and minimatch inside the shadcn-vue CLI (dev only, run by hand when a component is added; no fix without a
-        # shadcn-vue release that updates them). Review 2026-12-23.
-        - GHSA-mrhx-c7xc-m3w5
-        - GHSA-3g3m-2fjr-6pw4
-        - GHSA-g3hv-75wg-m249
+        # @esoul-slot pnpm-audit-ignores

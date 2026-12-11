@@ -1,0 +1,45 @@
+---
+// The Astro counterpart of AppButton (Vue): a native <button>, or an <a> when `href` is set; the same CSS and data-* variants.
+// Other attributes (`command`, `commandfor`, `popovertarget`, `aria-*`) go to the element.
+import './AppButton.css';
+
+interface Props {
+    variant?: 'primary' | 'secondary' | 'ghost' | 'danger';
+    size?: 's' | 'm' | 'l';
+    href?: string;
+    type?: 'button' | 'submit' | 'reset';
+    disabled?: boolean;
+    loading?: boolean;
+    class?: string;
+    [attribute: string]: unknown;
+}
+
+const { variant = 'primary', size = 'm', href, type = 'button', disabled = false, loading = false, class: className, ...attributes } = Astro.props;
+
+const inert = disabled || loading;
+const shared = {
+    'data-variant': variant,
+    'data-size': size,
+    'data-state': loading ? 'loading' : undefined,
+    'aria-busy': loading ? ('true' as const) : undefined,
+    ...attributes,
+};
+---
+
+{
+    href !== undefined ? (
+        <a
+            class:list={['app-button', className]}
+            href={inert ? undefined : href}
+            role={inert ? 'link' : undefined}
+            aria-disabled={inert ? 'true' : undefined}
+            {...shared}
+        >
+            <slot />
+        </a>
+    ) : (
+        <button class:list={['app-button', className]} type={type} disabled={disabled} aria-disabled={loading ? 'true' : undefined} {...shared}>
+            <slot />
+        </button>
+    )
+}

@@ -50,7 +50,9 @@ composer install
 bin/templates list                          # variants and their layers
 bin/templates addons [--json]               # the addons of this repository and the variants each declares (the CI reads --json)
 bin/templates build laravel-inertia         # → build/laravel-inertia/
-bin/templates build --all --out=build       # every variant
+bin/templates build --all --out=build       # every variant, each with its default addons
+bin/templates build laravel-inertia --no-default-addons   # the styling-neutral base (no pages, layouts or CSS entry: not runnable alone)
+bin/templates build laravel-inertia --addon=tailwind-shadcn   # an addon that conflicts with a default replaces it
 bin/templates build laravel-inertia --commit=<sha>    # record another source commit in .esoul/template.json (default: HEAD of this repository)
 bin/templates publish laravel-inertia --dry-run        # build and compare with template-laravel-inertia; `--repo=<url>` targets another repository (see "Publishing flow")
 bin/templates build laravel-inertia --addon=<name|path|url>   # build the variant and apply an addon on top (see "Addons")
@@ -81,7 +83,7 @@ layers/<group>/<name>/   a layer, or layers/<name>/ for top-level ones (e.g. `co
   merge/**/*.json        deep-merged into the same relative path
   append/**              lines appended to the same relative path, skipping lines already present
   delete.txt             globs removed from the target before this layer's files are applied
-variants/<variant>.json  ordered layer list, and the addons the variant always carries (`addons`, see "Addons a variant carries")
+variants/<variant>.json  ordered layer list, `addons` (addons the variant always carries, see "Addons a variant carries") and `defaultAddons` (addons every build applies unless asked otherwise, see "Addons")
 addons/<name>.json       manifest of an addon (its layers live under layers/addons/<name>/, see "Addons")
 e2e/astro-cms-publish/   end-to-end test of the CMS publisher (run on `main`, see "Publishing flow"; run.sh has its usage)
 build/                   output (gitignored)
@@ -132,7 +134,7 @@ Finally it **renders the project guidelines**: it runs `esoul-guidelines sync --
 a dependency of this repository: `vendor/bin/esoul-guidelines`, override with `--guidelines-bin`) in the variant root. Every variant therefore ships
 `docs/project_guidelines/`, the guidelines block in `AGENTS.md` and `esoul-guidelines.lock` ready-made; a project created from it
 updates them later with `composer update esoul-cz/guidelines` + `vendor/bin/esoul-guidelines sync` (below 1.0 only within the constraint's minor: a new minor needs it raised,
-`composer require --dev esoul-cz/guidelines:^0.9 -W`). The Astro frontends and the SSR application
+`composer require --dev esoul-cz/guidelines:^0.10 -W`). The Astro frontends and the SSR application
 have no Composer dependency: their README ("Guidelines") documents `composer global`, the PHAR and the Docker image, and `astroPipeline` runs
 `esoul-guidelines check` itself, with the version recorded in `esoul-guidelines.lock` (stage `Guidelines check`; no `Jenkinsfile` configuration). A missing installer, an unknown
 guideline layer or a failing `sync` fails the build.
@@ -150,9 +152,9 @@ rules). Each stack layer adds its guideline layers through its own `merge/esoul-
 Only existing guideline layers may be listed (`laravel-lunar` lists `package/filament` and `package/lunar`).
 
 Every layer that ships a framework `composer.json` (the Laravel layers, `lsr/base`, the Astro CMS root) requires `esoul-cz/guidelines`
-`^0.9` and adds `"esoul-guidelines sync"` to `scripts.post-update-cmd`, after Laravel Boost's `boost:update` where there is one, so
-`composer update` re-renders `docs/project_guidelines/` (the installer README, "Sync on `composer update`"). Under 0.x `^0.9` stops before
-0.10.0: the builder's own constraint and the layers' are raised together with each minor.
+`^0.10` and adds `"esoul-guidelines sync"` to `scripts.post-update-cmd`, after Laravel Boost's `boost:update` where there is one, so
+`composer update` re-renders `docs/project_guidelines/` (the installer README, "Sync on `composer update`"). Under 0.x `^0.10` stops before
+0.11.0: the builder's own constraint and the layers' are raised together with each minor.
 
 ### The `laravel/skeleton` layer
 
@@ -187,9 +189,9 @@ about `composer.json`, `package.json`, `.gitignore`, `.env.example`, ... goes th
 An **addon** is an optional capability a project takes on top of its variant, when it is created or later (Laravel Pulse, a connector,
 Socialite, ...). A variant is a fixed list of layers; an addon is a list of layers per variant that **only add** to the project, so applying
 it to a project that has changed the template's files keeps the project's changes. Design: [ADR-0005](https://github.com/eSoul-cz/esoul-infrastructure/blob/main/docs/adr/0005-template-addons.md).
-The addons of this repository: Laravel Pulse (`addons/pulse.json`, layers `layers/addons/pulse/{core,filament,nginx}`) and internationalisation (`addons/i18n.json`: the PHP part
+The addons of this repository: Laravel Pulse (`addons/pulse.json`, layers `layers/addons/pulse/{core,filament,nginx}`), internationalisation (`addons/i18n.json`: the PHP part
 `layers/addons/i18n/core` for every Laravel variant (`laravel-cms`, which always carries it, `laravel-filament`, `laravel-inertia`, `laravel-inertia-filament`, `laravel-lunar`), and the Inertia and Vue part
-`layers/addons/i18n/vue` for the variants with Inertia).
+`layers/addons/i18n/vue` for the variants with Inertia) and the two **styling addons**, of which a project has exactly one: `design-system` (`addons/design-system.json`, the design system as code the project owns, the default) and `tailwind-shadcn` (`addons/tailwind-shadcn.json`, Tailwind 4 and shadcn-vue, the earlier baseline). Both declare `laravel-inertia`, `laravel-inertia-filament`, `laravel-lunar`, `lsr-inertia`, `astro-static` and `astro-cms-frontend`; the base layers of those variants are styling-neutral (no Tailwind, no pages, layouts, CSS entry or `components.json`), and `astro-ssr` has plain CSS and no choice.
 
 ### Addons a variant carries
 
@@ -225,7 +227,10 @@ optional one.
   in a variant built with the addon after its prepare commands and before the PHP checks (`laravel` and `lsr` variants): what the addon adds to the
   project's `extraPrepareCommands` in the Jenkinsfile, such as a compile whose output the tests and the JS build read. No double quote, dollar sign or
   backtick.
-- `description` is a string; any other key is an error. Addons do not declare relations to other addons.
+- `whenAddon` is not a key of the manifest but of a layer's own `layer.json` (see "Conditional layers" below).
+- `conflicts` (optional): names of addons a project cannot have together with this one (the relation holds in both directions). `description` is a string; any other key is an error. Addons declare no other relations.
+
+**Default addons and conflicts.** A variant file may list `defaultAddons` (addons of this repository, each declaring the variant). `build` and `publish` apply them, in that order, before the addons asked for with `--addon`, and record them in `.esoul/template.json` like any other. An addon asked for that conflicts with a default **replaces** it (`--addon=tailwind-shadcn` builds without `design-system`); two asked-for addons that conflict, or two defaults that conflict, are an error; `--no-default-addons` builds the neutral base. `addon:apply` refuses an addon that conflicts with one the project has recorded, before writing anything. The variants that had a styling system default to `design-system`; the published `template-*` repositories are the default build (the Jenkins publisher calls `build <variant>` and `publish <variant>` and needs no change). `merge/.prettierrc` is accepted like a `.json` file.
 
 An **external addon** (private or third-party) is a directory or git repository with `addon.json` (the same schema) and `layers/` at its root. Its
 variant map may name only its own layers (resolved under `<root>/layers/`); the variants must still exist in this repository. A git URL is
@@ -244,7 +249,9 @@ list order: `files/`, `merge/`, `append/`, then `insert/`.
   error naming the file.
 - **`merge/**/*.json`**: **fill only**. Missing keys are added recursively, lists of scalars are unioned (first-seen order, new values appended). An
   existing scalar or list of objects is never overwritten: a different value is kept and reported as "kept, differs" with its JSON path
-  (`require.laravel/pulse`). `null` anywhere in the overlay is an error. The file keeps its own indentation unit (the first indented line: N spaces
+  (`require.laravel/pulse`). `null` anywhere in the overlay is an error. A package the overlay lists under `dependencies` that the project has
+  under `devDependencies` (or the reverse) counts as present: it is not added to the other section, and a different range is reported as kept
+  (`devDependencies.<package>`). The file keeps its own indentation unit (the first indented line: N spaces
   or a tab; a new file gets 4 spaces), unescaped slashes, trailing newline. `merge/esoul-guidelines.json` targets the project root. In an external
   addon the string value `"@addon"` is replaced with the URL or path the addon was applied from, so the addon can point a guideline source at its
   own repository; in an addon of this repository it is an error.
@@ -254,9 +261,38 @@ list order: `files/`, `merge/`, `append/`, then `insert/`.
   project has to be updated first, and names the changelog entry whose text mentions ``slot `<slot>` `` when there is one. An addon inserts one block per slot
   and file: two layers of one variant with the same `insert/<slot>/<path>` are an error when the addon is loaded (put the text in one layer).
 
+### Conditional layers
+
+A layer of an addon whose `layer.json` has `"whenAddon": "<addon name>"` (lowercase letters, digits and `-`; any other value is an error when the addon is loaded) is applied
+only to a project that **has that addon**. This is how an addon follows the choice between the two styling addons: it lists one layer per styling addon for a variant, each with
+its own `whenAddon` (`design-system`, `tailwind-shadcn`), and the project gets the one that matches (the other keys of `layer.json` are descriptions and are not read).
+
+- **A project has an addon** when it is in the build's selection (the variant's default addons and the ones asked for with `--addon`, whichever is applied first) or, for `addon:apply`, when
+  `.esoul/template.json` records it or it is the addon being applied. The condition is checked for every addon of every build, also an external addon by path or URL.
+- **A layer that waits for an addon the project does not have is skipped, not an error.** `addon:apply` lists it under "Skipped" (`layer <name> (needs the addon "...", which the project does not have)`),
+  `build` prints a `skipped layer` line, and the unconditional layers of the addon (and the layers whose condition holds) still apply, also when none of the conditional ones does. The addon is recorded
+  either way. A skipped layer is not applied later by itself: apply the addon again after the project has taken the addon it waited for.
+- **Inserts.** The rule "one `insert/<slot>/<path>` per addon and variant" holds for layers that can apply together: layers with different `whenAddon` values may have the same insert file (they
+  are checked again against the addons the project really has, and two that both apply are an error before the first write), but two layers with the same condition, or one unconditional layer and a
+  conditional one, may not.
+
 Every path an addon produces must stay inside the project: a path with a `..` segment (also one written with a backslash), an absolute path, a symlink of
 the project that leads out of it, and a file where the project or the addon needs a directory (or the other way round) are errors during planning, before the
 first write. A file that is planned and then appended to keeps its executable bit.
+
+### Files per variant (`into`)
+
+The `layer.json` of an addon layer may carry `"into": {"<variant>": "<directory>", ...}`: the `files/` of the layer land below that directory instead of
+at the project root. It lets one set of sources serve variants whose roots differ: the Vue components of the `design-system` addon exist once in
+`layers/addons/design-system/ui-vue/files/` and land in `resources/js/design-system/ui/` (the Laravel variants), `assets/js/design-system/ui/` (LSR) and
+`src/components/ui/` (the Astro variants, next to the Astro components of the same name).
+
+- Every variant that lists the layer needs an entry, and an entry may name only a variant that lists the layer; a missing or extra one, a value that is not a
+  relative directory inside the project (no `..`, no leading `/`) and an empty object are errors when the addon is loaded.
+- Only `files/` is placed this way. `merge/`, `append/` and `insert/` name project files and stay relative to the project root.
+- Everything else behaves as for a layer without `into`: a build refuses a file that already exists at the placed path, `addon:apply` keeps an existing
+  file that differs and reports it, a second apply changes nothing. Relative imports between the files of one layer keep working because the layer moves as a whole.
+- The key combines with `whenAddon`.
 
 ### Slots and markers
 
@@ -271,7 +307,7 @@ Slots are never placed in `laravel/skeleton` files, which `skeleton:sync` replac
 | `routes` | `routes/web.php` (end of the file) | `// @esoul-slot routes` | `laravel/base` (takes the file over from the skeleton), `laravel/inertia-vue`, `laravel/auth-inertia` |
 | `user-traits` | `app/Infrastructure/Models/User.php` (after `use HasFactory, ...;`) | `// @esoul-slot user-traits` | `laravel/base`, `laravel/auth-inertia`, `laravel/filament`, `laravel/cms`, `laravel/lunar` |
 | `user-interfaces` | `app/Infrastructure/Models/User.php` (first line of the multi-line `implements` list; its last entry is always present) | `// @esoul-slot user-interfaces` | `laravel/base`, `laravel/auth-inertia`, `laravel/filament`, `laravel/cms`, `laravel/lunar` |
-| `user-menu` | `resources/js/components/sign-in/UserMenu.vue` (inside the account menu, before the sign-out button; an inserted line is a menu entry) | `<!-- @esoul-slot user-menu -->` | `laravel/auth-inertia` |
+| `user-menu` | `resources/js/components/sign-in/UserMenu.vue` (before the sign-out entry; the file comes with the styling addon: `tailwind-shadcn` has `<!-- @esoul-slot user-menu -->` and an entry is a `<Link>`, `design-system` has `// @esoul-slot user-menu` in the `entries` list of the script, an entry is `{ id, label, run }` and the Inertia page is `page` (`usePage()`), so an entry can depend on a shared prop) | see the file | the addon parts `vue-auth` of `tailwind-shadcn` and `design-system` (not `laravel/auth-inertia` any more) |
 | `pipeline-options` | `Jenkinsfile` (last line inside the pipeline call's argument list) | `// @esoul-slot pipeline-options` | `laravel/base`, `laravel/inertia-vue`, `lsr/base`, `astro/static`, `astro/ssr`, `astro/cms-client` |
 | `supervisor-programs` | `docker/production/Dockerfile` (after the Supervisor `COPY` lines) | `# @esoul-slot supervisor-programs` | `laravel/base` |
 | `vite-imports` | `vite.config.ts` (after the last import) | `// @esoul-slot vite-imports` | `laravel/inertia-vue`, `lsr/base` |
@@ -279,10 +315,20 @@ Slots are never placed in `laravel/skeleton` files, which `skeleton:sync` replac
 | `app-imports` | `resources/js/app.ts` (after the last import) | `// @esoul-slot app-imports` | `laravel/inertia-vue` |
 | `app-bootstrap` | `resources/js/app.ts` (top level, before `createInertiaApp(...)`; top-level `await` works, the Vite 8 build target allows it) | `// @esoul-slot app-bootstrap` | `laravel/inertia-vue` |
 | `vue-plugins` | `resources/js/app.ts` (inside `setup`, after `createApp(...).use(plugin)`, before the mount; statements that use `app`) | `// @esoul-slot vue-plugins` | `laravel/inertia-vue` |
+| `eslint-imports` | `eslint.config.js` (after the last import) | `// @esoul-slot eslint-imports` | `laravel/inertia-vue`, `lsr/base`, `astro/static`, `astro/cms-client` |
+| `eslint-configs` | `eslint.config.js` (last entries of the config call; in the Vue variants before `prettier`, which stays last) | `// @esoul-slot eslint-configs` | `laravel/inertia-vue`, `lsr/base`, `astro/static`, `astro/cms-client` |
+| `astro-imports` | `astro.config.mjs` (after the last import) | `// @esoul-slot astro-imports` | `astro/static`, `astro/cms-client` |
+| `astro-integrations` | `astro.config.mjs` (inside the `integrations` array; an inserted line is an integration call such as `vue(),`) | `// @esoul-slot astro-integrations` | `astro/static`, `astro/cms-client` |
 | `inertia-shared-props` | `app/Infrastructure/Http/Middleware/HandleInertiaRequests.php` (last line inside the array `share()` returns) | `// @esoul-slot inertia-shared-props` | `laravel/inertia-vue`, `laravel/auth-inertia` |
 | `web-middleware` | `bootstrap/app.php` (first entry of the `$middleware->web(append: [...])` list, before `HandleInertiaRequests::class`; in `laravel/base` the list holds only the slot) | `// @esoul-slot web-middleware` | `laravel/base`, `laravel/inertia-vue`, `laravel/auth-inertia` |
 | `php-build` | `docker/production/Dockerfile` (`php_builder` stage, after the `RUN` that generates the Wayfinder/Filament files and the Laravel caches; an addon inserts `RUN ...` lines) | `# @esoul-slot php-build` | `laravel/base` |
 | `php-locations` | `docker/nginx.example` (in the active server, the one of the backend, after the PHP `location`; **not** in the commented path layout) | `# @esoul-slot php-locations` | `astro-cms/root` |
+| `eslint-ignores` | `eslint.config.js` (inside the `ignores` array of the generated-code entry) | `// @esoul-slot eslint-ignores` | `laravel/inertia-vue`, `lsr/base` |
+| `astro-vite-plugins` | `astro.config.mjs` (inside `vite.plugins`) | `// @esoul-slot astro-vite-plugins` | `astro/static`, `astro/cms-client` |
+| `pnpm-allow-builds` | `pnpm-workspace.yaml` (inside `allowBuilds`) | `# @esoul-slot pnpm-allow-builds` | `lsr/base` |
+| `pnpm-audit-ignores` | `pnpm-workspace.yaml` (inside `auditConfig.ignoreGhsas`) | `# @esoul-slot pnpm-audit-ignores` | `lsr/base` |
+| `layout-styles` | `templates/@layout.latte` (in `<head>`; an inserted line is `{asset '...css'}`) | `{* @esoul-slot layout-styles *}` | `lsr/base` |
+| `vite-entries` | `vite.config.ts` (inside the `entry` list of the Nette plugin) | `// @esoul-slot vite-entries` | `lsr/base` |
 | `addons` | `README.md` (the `## Addons` section) | `<!-- @esoul-slot addons -->` | `laravel/base`, `lsr/base`, `astro/static`, `astro/ssr`, `astro/cms-client`, `astro-cms/root` (every layer that ships `files/README.md`) |
 
 Notes on the shapes: the `user-interfaces` list is multi-line because PHP allows no trailing comma in an `implements` list and an empty list is invalid, so addons
@@ -326,12 +372,12 @@ HEAD and `CHANGELOG.md` changed since it (or the commit is unknown here): the te
 deciding which entries concern the project is the update skill's job.
 
 Then it writes the record and formats the PHP files that received an insert (see below; `--no-install` does not skip that, it is part of the file result), and
-unless `--no-install` is given runs:
+unless `--no-install` is given runs (with `--no-install` it prints the commands it leaves out, as `Not run (--no-install): <command>`):
 
 | Condition | Command, run in the project |
 | --- | --- |
 | `composer.lock` exists and the merge added keys to `require` / `require-dev` of `composer.json`, or the addon asks for a package the lock does not hold yet | `composer update <packages> -W` (the added keys plus the addon's packages missing from `composer.lock`, so a repeated run finishes an install that failed; never a package the project already has locked; platform requirements such as `php` are left out) |
-| `pnpm-lock.yaml` exists and `package.json` changed, or the addon asks for a dependency the lock's root importer does not hold | `pnpm install` |
+| `pnpm-lock.yaml` exists and `package.json` changed, or the addon asks for a dependency the lock's root importer does not hold | `pnpm install --no-frozen-lockfile` (the command changed `package.json` on purpose, so a shell with `CI=true` must not install frozen) |
 | `esoul-guidelines.json` exists | `esoul-guidelines sync --no-interaction` (the project's `vendor/bin/esoul-guidelines`, else this repository's) |
 
 It prints a report grouped as created, merged, appended, inserted, formatted, kept (differs) and skipped, then the manifest's `steps`. An addon never runs scripts
@@ -408,7 +454,7 @@ There are no template version tags: **the `main` HEAD of a variant repository is
 3. On `main` the `Jenkinsfile` has a second part after the builder checks (stages `Publish: checkout`, `Publish: prepare`, `Check <variant>`,
    `E2E astro-cms publish`, `Addons: list`, `Check <variant> + <addon>`, `Publish variants`): for each variant that declares `ci` in its manifest (`bin/templates variants --json`,
    read in `Publish: prepare`, in the order of the variant names: every variant today) it
-   builds the variant and runs the checks the variant's own CI runs. Then, for each addon of `addons/*.json` (`bin/templates addons --json`) and each variant
+   builds the variant and runs the checks the variant's own CI runs (the check commands of the kind, and `pnpm run --if-present stylelint` and `pnpm run --if-present storybook:build` since `jenkins-libraries` c31a2c5, so every variant with the `design-system` addon has its Stylelint and its Storybook built there; `laravelPipeline`, `lsrPipeline` and `astroPipeline` run both in a project when its `package.json` has the scripts, and `test:a11y` stays local). Then, for each addon of `addons/*.json` (`bin/templates addons --json`) and each variant
    it declares that is in that list and does not carry it already (`carriedBy`), it builds the variant with the addon (`bin/templates build <variant> --addon=<addon>`) and runs the same checks of the
    variant's `kind` (stage `Check <variant> + <addon>`, with the `extraPrepareCommands` of the carried addons first); each addon alone, never combinations. Only when **every** check passed it runs
    `bin/templates publish <variant>` for each variant; a failure of an addon stage blocks it like a failure of a variant. Besides the variant
@@ -535,8 +581,9 @@ project's; the skill resolves conflicts with them, it does not overwrite them.
   `useLocale()`, the `textCatalog` Vite plugin (`vite-imports`, `vite-plugins`; runtime mode for `--mode development`, compiled otherwise, because the `vite.config.ts` callback only destructures `mode`) and the
   catalog bootstrap in `resources/js/app.ts` (`app-imports`, `app-bootstrap`, `vue-plugins`): the first page's locale is read from the `<script data-page="app">` Inertia embeds, and a wrapped HTTP client
   switches the catalog on a page visit whose answer says another locale, before Inertia renders it. The root view has no slot, so the hreflang links are set by the client (docs/i18n.md has the Blade snippet).
+- Styling addons (ADR-0009, amended): the base layers carry no styling system. `design-system` (the default) is the design system as code the project owns, with the parts `core` (the dependencies the components are built on, the guideline layer, `docs/design-system/`), `css`, `polyfills`, `lint` and `ui-vue` (shared: the foundation CSS, the polyfill loader, the ESLint plugin and stylelint preset with their tests, and the Vue components with their CSS, stories and keyboard and axe specs, each placed in its variant's root through `into`, see "Files per variant"), `vue`, `vue-welcome`, `vue-auth`, `lsr`, `astro`, `astro-vue`, `astro-static` and `astro-cms` (the CSS entry, the one token file `tokens.css`, entry points, Storybook, stylelint, the ESLint slots, the Playwright config of `test:a11y`, the Astro components, and the sample, sign-in and layout files written with the components and the layout classes). The layout primitives (`app-stack`, `app-cluster`, `app-grid`, `app-sidebar`, `app-center`) are classes of the foundation CSS used directly in markup (`app-grid` has `data-columns` for fixed responsive columns), not components; the utilities of `utilities.css` are an open list the project owns, and a `<style>` block outside the design system is a lint warning. There is no package, no registry line, no token: later fixes and new components reach a project as changelog entries that `esoul-project-update` merges. `tailwind-shadcn` is exactly the earlier baseline moved into parts (`core`, `vue`, `vue-vite`, `vue-welcome`, `vue-auth`, `lsr`, `astro`, `astro-static`, `astro-cms`): its files are the old files, its Vite, ESLint, Prettier and pnpm lines go in through slots, so a project made from the earlier template already has everything and `addon:apply tailwind-shadcn` only records it (the changelog entry "Styling is an addon" has the migration). A Filament panel theme is a Tailwind build of its own in either case: `inertia-vue`'s Vite config loads the plugin only when `resources/css/filament/*/theme.css` exists and `laravel/filament` installs the packages. `laravel-filament` and `laravel-cms` keep the skeleton's Tailwind (no styling choice, their Vite config is `laravel/base`'s); `astro-ssr` has plain CSS and no default. The neutral base (`--no-default-addons`) has no pages, layouts or CSS entry: it builds and its checks pass (ESLint, type check, unit tests with `passWithNoTests`, `build`; the page tests, the sign-in feature tests and the CMS frontend's 404 pages and mobile menu test belong to the styling addons), but it is not a runnable project, and `verify-dist` of the Astro variants finds no pages to verify. The `Check <variant> + <addon>` stage of a default addon is skipped because `Check <variant>` builds it.
 - A layer directory is valid even when empty or without `layer.json`; only a missing directory is an "unknown layer". No schema
-  validation of `layer.json`.
+  validation of `layer.json`: the builder reads only `whenAddon` and `into` of the layers an addon lists.
 - Glob matching is a small own implementation (no braces, no negation). `delete.txt` globs apply to the target relative to `into`.
 - Appended blank lines are collapsed, and `# comments` are deduplicated like any other line.
 - JSON written by the builder is always re-encoded with 4-space indentation (also `package.json`); Prettier/Pint-style formatting in
@@ -555,7 +602,7 @@ project's; the skill resolves conflicts with them, it does not overwrite them.
 - `skeleton:sync` formats the synced skeleton with Pint using `layers/laravel/base/files/pint.json` (Pint is installed into a temp dir),
   so untouched upstream files pass the base layer's `composer cs`; it skips the step when that file does not exist.
 - Laravel layers (`laravel/base`, `inertia-vue`, `filament`, `lunar`):
-  - `esoul-cz/guidelines` (`require-dev ^0.9`) comes from Packagist. It is not a Composer plugin: `post-update-cmd` runs `esoul-guidelines sync`. `laravel/base` selects the engine layer `package/mariadb` (the layer list of `esoul-guidelines.json`); a project on PostgreSQL replaces it with `package/postgres`.
+  - `esoul-cz/guidelines` (`require-dev ^0.10`) comes from Packagist. It is not a Composer plugin: `post-update-cmd` runs `esoul-guidelines sync`. `laravel/base` selects the engine layer `package/mariadb` (the layer list of `esoul-guidelines.json`); a project on PostgreSQL replaces it with `package/postgres`.
   - `bootstrap/providers.php` is an explicit list owned by the LAST layer of a variant that touches it (base: `AppServiceProvider`;
     filament and `laravel/cms` overwrite it). No provider auto-discovery.
   - Layout follows the `framework/laravel` guideline: Eloquent models (including `User`) in `App\Infrastructure\Models`, controllers in
@@ -592,8 +639,7 @@ project's; the skill resolves conflicts with them, it does not overwrite them.
     remember token; `users.must_change_password` (a user who may only change the password and sign out, until they do; `user:create --must-change-password`);
     `Cache-Control: no-store` for signed-in pages; `users.last_login_at`; `/` redirects to the login or to the `dashboard` page. `users.is_admin` is the same migration file
     as `laravel/filament`'s (`0001_01_01_000003_add_is_admin_to_users_table.php`, byte for byte), so a variant that takes both layers gets one migration, and it is read by the
-    `pulse` and `ai-connector` addons; `must_change_password` and `last_login_at` are `0001_01_01_000004`. The Vue pages use plain Tailwind components in
-    `resources/js/components/sign-in` (the design system of `laravel/inertia-vue` stays empty), Wayfinder routes and actions, and the texts of `lang/<locale>/sign-in.php`
+    `pulse` and `ai-connector` addons; `must_change_password` and `last_login_at` are `0001_01_01_000004`. The Vue pages, layouts and account menu come with the styling addon (`design-system` or `tailwind-shadcn`; the layer keeps their tests), Wayfinder routes and actions, and the texts of `lang/<locale>/sign-in.php`
     (server messages and the `ui` group, which reaches the pages as the shared prop `translations`; `en` and `cs` are shipped, the default locale stays `en`). The layer
     replaces the Welcome page and `WelcomePageTest` (`/` is a redirect), overwrites `User.php`, `bootstrap/providers.php` (adds `SignInServiceProvider`), `bootstrap/app.php`,
     `routes/web.php` and `HandleInertiaRequests` (each keeps its slots and the content of the layer below) and `tests/Feature/ExampleTest.php`. It is **not** in
@@ -614,8 +660,7 @@ project's; the skill resolves conflicts with them, it does not overwrite them.
   - pnpm is pinned to `12.21.0` (`packageManager`); pnpm 12 reads only auth, registry, TLS, proxy and `local-address` settings from
     `.npmrc`, so `ignoreScripts: true` and the Inertia `publicHoistPattern` live in `pnpm-workspace.yaml`. Node 26 ships without corepack:
     the Dockerfiles install pnpm with `npm install --global pnpm@${PNPM_VERSION}`.
-  - Frontend packages follow the reference versions (Vite 8, Vitest 5, ESLint 10, TypeScript 6, Tailwind 4.3); `components.json` uses the
-    `new-york` shadcn-vue style and the `@/design-system/ui` alias, but no shadcn component is added yet.
+  - Frontend packages follow the reference versions (Vite 8, Vitest 5, ESLint 10, TypeScript 6); Tailwind 4.3, `components.json` (`new-york` style) and shadcn-vue are the addon `tailwind-shadcn`.
 - `lsr/base`: assumptions, verification and open questions are in [`layers/lsr/base/README.md`](layers/lsr/base/README.md).
 - Astro layers (`astro/static`, `astro/cms-client`, `astro/ssr`, `astro-cms/root`) and `laravel/cms`: a site with a CMS is three repositories, each created
   from its own template: `laravel-cms` (backend), `astro-cms-frontend` and the thin root `astro-cms` (documentation, the contract, the

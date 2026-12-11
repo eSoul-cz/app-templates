@@ -1,0 +1,11 @@
+{
+    "description": "The project's lint of the design system: the local ESLint plugin (rule prefix design-system/) and config, the stylelint preset with its plugin (the rule design-system/component-scope: every selector of ui/<Name>/<Name>.css contains the component's class, no :global(), keyframes named after the component) and their tests.",
+    "into": {
+        "laravel-inertia": "resources/js/design-system/lint",
+        "laravel-inertia-filament": "resources/js/design-system/lint",
+        "laravel-lunar": "resources/js/design-system/lint",
+        "lsr-inertia": "assets/js/design-system/lint",
+        "astro-static": "src/components/ui/lint",
+        "astro-cms-frontend": "src/components/ui/lint"
+    }
+}

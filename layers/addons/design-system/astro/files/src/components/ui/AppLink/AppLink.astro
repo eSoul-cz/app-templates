@@ -1,0 +1,29 @@
+---
+// The Astro counterpart of AppLink (Vue): an <a>, or the component passed in `as`; `variant="button"` gives it the look of an AppButton.
+import './AppLink.css';
+import '../AppButton/AppButton.css';
+
+interface Props {
+    as?: string | ((...args: never[]) => unknown);
+    href?: string;
+    variant?: 'plain' | 'button';
+    buttonVariant?: 'primary' | 'secondary' | 'ghost' | 'danger';
+    size?: 's' | 'm' | 'l';
+    class?: string;
+    [attribute: string]: unknown;
+}
+
+const { as: tag = 'a', href, variant = 'plain', buttonVariant = 'primary', size = 'm', class: className, ...attributes } = Astro.props;
+const Tag = tag as 'a'; // typed as the element it usually is, so `href` and the other attributes are checked
+const button = variant === 'button';
+---
+
+<Tag
+    class:list={[button ? 'app-button' : 'app-link', className]}
+    href={href}
+    data-variant={button ? buttonVariant : undefined}
+    data-size={button ? size : undefined}
+    {...attributes}
+>
+    <slot />
+</Tag>

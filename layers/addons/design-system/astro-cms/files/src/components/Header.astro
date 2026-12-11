@@ -1,0 +1,62 @@
+---
+// Site header of one language: its menu (the pages with `inMenu`) and, on a site with several languages, the language
+// switcher. The desktop navigation is plain HTML; the mobile menu is the one Vue island of the template (MobileMenu.vue):
+// its links are in the server HTML too, the island only folds them behind a button.
+import type { Dictionary } from '../i18n/locales';
+import type { LanguageLink, MenuLink } from '../lib/cms/routes';
+import { AppLink, AppResponsiveNav } from './ui';
+import MobileMenu from './MobileMenu.vue';
+
+interface Props {
+    siteName: string;
+    homeHref: string;
+    links: MenuLink[];
+    /** Empty on a site with one language. */
+    languages: (LanguageLink & { label: string })[];
+    texts: Dictionary;
+}
+
+const { siteName, homeHref, links, languages, texts } = Astro.props;
+---
+
+<header>
+    <div class="app-center">
+        <div class="app-cluster" data-justify="between">
+            <AppLink href={homeHref}>{siteName}</AppLink>
+            <AppResponsiveNav>
+                <nav slot="desktop" aria-label={texts.mainNavigation}>
+                    <ul class="app-cluster" data-gap="m">
+                        {
+                            links.map((link) => (
+                                <li>
+                                    <AppLink href={link.href}>{link.label}</AppLink>
+                                </li>
+                            ))
+                        }
+                    </ul>
+                </nav>
+                <MobileMenu slot="mobile" client:visible links={links} label={texts.menu} />
+            </AppResponsiveNav>
+            {
+                languages.length > 0 && (
+                    <nav aria-label={texts.languages}>
+                        <ul class="app-cluster">
+                            {languages.map((link) => (
+                                <li>
+                                    <AppLink
+                                        href={link.path}
+                                        hreflang={link.locale}
+                                        lang={link.locale}
+                                        aria-current={link.current ? 'page' : undefined}
+                                    >
+                                        {link.label}
+                                    </AppLink>
+                                </li>
+                            ))}
+                        </ul>
+                    </nav>
+                )
+            }
+        </div>
+    </div>
+</header>

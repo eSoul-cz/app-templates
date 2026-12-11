@@ -22,7 +22,8 @@ export const sitePages: SitePage[] = [
     {
         path: '/',
         title: 'Home',
-        description: 'Static site starter: layout, Tailwind, local fonts, sitemap, robots switch and llms.txt are already wired. Replace this page.',
+        description:
+            'Static site starter: layout, the design system, local fonts, sitemap, robots switch and llms.txt are already wired. Replace this page.',
         updatedAt: '2026-11-23',
     },
 ];

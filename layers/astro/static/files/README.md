@@ -1,6 +1,6 @@
 # Site
 
-Static website built with Astro 7 and Tailwind 4, delivered as an atomic release by Jenkins (`deployStaticSite`, see `Jenkinsfile`).
+Static website built with Astro 7, delivered as an atomic release by Jenkins (`deployStaticSite`, see `Jenkinsfile`).
 There is no CMS and no server code: forms post to a backend that is its own repository (a small Laravel backend, for example
 the `laravel-cms` template, or a shared form service). This file is about running and operating the site; the engineering
 rules are in `docs/project_guidelines/`.

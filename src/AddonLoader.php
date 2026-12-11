@@ -17,7 +17,10 @@ final class AddonLoader
 {
     public const string EXTERNAL_MANIFEST = 'addon.json';
 
-    private const array MANIFEST_KEYS = ['name', 'description', 'variants', 'steps', 'ci'];
+    private const array MANIFEST_KEYS = ['name', 'description', 'variants', 'steps', 'ci', 'conflicts'];
+
+    /** Files of `merge/` that are JSON although their name does not end in `.json`. */
+    private const array EXTENSIONLESS_JSON = ['.prettierrc'];
 
     /** @var list<string> */
     private array $temporary = [];
@@ -164,7 +167,30 @@ final class AddonLoader
             $steps[] = $step;
         }
 
-        $addon = new Addon($name, $description, $this->variants($data, $file, $layerRoot), $steps, $layerRoot, $source, $commit, self::prepareCommands($data, $file));
+        $conflicts = self::list($data->conflicts ?? [], $file, 'conflicts');
+        foreach ($conflicts as $conflict) {
+            if ( ! self::isName($conflict)) {
+                throw new TemplateException(sprintf('%s: "conflicts" holds addon names (lowercase letters, digits and "-"), got "%s".', $file, $conflict));
+            }
+            if ($conflict === $name) {
+                throw new TemplateException(sprintf('%s: an addon cannot conflict with itself.', $file));
+            }
+        }
+
+        $variants = $this->variants($data, $file, $layerRoot);
+        $addon = new Addon(
+            $name,
+            $description,
+            $variants,
+            $steps,
+            $layerRoot,
+            $source,
+            $commit,
+            self::prepareCommands($data, $file),
+            array_values(array_unique($conflicts)),
+            $this->layerConditions($layerRoot, $variants),
+            $this->layerRoots($layerRoot, $variants, $file),
+        );
         $this->validateLayers($addon);
 
         return $addon;
@@ -200,9 +226,106 @@ final class AddonLoader
         return $variants;
     }
 
+    /**
+     * `whenAddon` of the `layer.json` of each layer a variant lists: the layer applies only to a project that has that addon. The other keys of
+     * `layer.json` are read elsewhere ({@see layerRoots()}) or are descriptions for people.
+     *
+     * @param array<string, list<string>> $variants
+     *
+     * @return array<string, string> layer => addon name
+     */
+    private function layerConditions(string $layerRoot, array $variants): array {
+        $conditions = [];
+        foreach (self::layers($variants) as $layer) {
+            $data = self::layerManifest($layerRoot, $layer);
+            if ($data === null || ! property_exists($data, 'whenAddon')) {
+                continue;
+            }
+            if ( ! is_string($data->whenAddon) || ! self::isName($data->whenAddon)) {
+                throw new TemplateException(sprintf('%s: "whenAddon" must be an addon name (lowercase letters, digits and "-").', self::layerManifestPath($layerRoot, $layer)));
+            }
+            $conditions[$layer] = $data->whenAddon;
+        }
+
+        return $conditions;
+    }
+
+    /**
+     * `into` of the `layer.json` of each layer a variant lists: variant => directory the layer's `files/` land in, so one layer can place the same
+     * sources under a different root in each variant. A variant that lists the layer must have an entry, a variant that does not list it must not.
+     *
+     * @param array<string, list<string>> $variants
+     *
+     * @return array<string, array<string, string>> layer => variant => directory
+     */
+    private function layerRoots(string $layerRoot, array $variants, string $file): array {
+        $roots = [];
+        foreach (self::layers($variants) as $layer) {
+            $data = self::layerManifest($layerRoot, $layer);
+            if ($data === null || ! property_exists($data, 'into')) {
+                continue;
+            }
+
+            $manifest = self::layerManifestPath($layerRoot, $layer);
+            if ( ! $data->into instanceof stdClass || get_object_vars($data->into) === []) {
+                throw new TemplateException(sprintf('%s: "into" must be a non-empty object (variant => directory).', $manifest));
+            }
+
+            $listing = array_keys(array_filter($variants, static fn (array $layers): bool => in_array($layer, $layers, true)));
+            $map = [];
+            foreach (get_object_vars($data->into) as $variant => $directory) {
+                $variant = (string) $variant;
+                if ( ! in_array($variant, $listing, true)) {
+                    throw new TemplateException(sprintf('%s: "into" names variant "%s", which does not list layer "%s" in %s.', $manifest, $variant, $layer, $file));
+                }
+                if ( ! is_string($directory) || ! Catalog::isSafeRelativePath($directory)) {
+                    throw new TemplateException(sprintf('%s: "into.%s" must be a relative directory inside the project (no "..", no leading "/").', $manifest, $variant));
+                }
+                $map[$variant] = rtrim($directory, '/');
+            }
+            foreach ($listing as $variant) {
+                if ( ! isset($map[$variant])) {
+                    throw new TemplateException(sprintf('%s: "into" has no directory for variant "%s", which lists layer "%s".', $manifest, $variant, $layer));
+                }
+            }
+            $roots[$layer] = $map;
+        }
+
+        return $roots;
+    }
+
+    /**
+     * @param array<string, list<string>> $variants
+     *
+     * @return list<string>
+     */
+    private static function layers(array $variants): array {
+        return array_values(array_unique(array_merge(...array_values($variants))));
+    }
+
+    private static function layerManifestPath(string $layerRoot, string $layer): string {
+        return $layerRoot . '/' . $layer . '/layer.json';
+    }
+
+    private static function layerManifest(string $layerRoot, string $layer): ?stdClass {
+        $manifest = self::layerManifestPath($layerRoot, $layer);
+        if ( ! is_file($manifest)) {
+            return null;
+        }
+
+        $data = JsonMerger::decode((string) file_get_contents($manifest), $manifest);
+        if ( ! $data instanceof stdClass) {
+            throw new TemplateException(sprintf('%s must contain a JSON object.', $manifest));
+        }
+
+        return $data;
+    }
+
     /** Checks that need no project: the restrictions of an addon layer. */
     private function validateLayers(Addon $addon): void {
-        $this->validateInsertsAreUnique($addon);
+        foreach ($addon->variants as $variant => $layers) {
+            $addon->ensureOneInsertPerSlot($variant, $layers, true);
+        }
 
         $layers = array_unique(array_merge(...array_values($addon->variants)));
 
@@ -215,8 +338,8 @@ final class AddonLoader
             }
 
             foreach (LayerFiles::list($path . '/merge') as $relative => $source) {
-                if ( ! str_ends_with($relative, '.json')) {
-                    throw new TemplateException(sprintf('%s: only .json files can be merged, found %s.', $where, $source));
+                if ( ! str_ends_with($relative, '.json') && ! in_array(basename($relative), self::EXTENSIONLESS_JSON, true)) {
+                    throw new TemplateException(sprintf('%s: only .json files can be merged (and %s, which is JSON too), found %s.', $where, implode(', ', self::EXTENSIONLESS_JSON), $source));
                 }
                 $overlay = JsonMerger::decode((string) file_get_contents($source), $source);
                 FillMerger::assertNoNull($overlay, $source);
@@ -234,31 +357,6 @@ final class AddonLoader
                 $parts = explode('/', $relative, 2);
                 if (count($parts) !== 2 || ! SlotInserter::isValidSlotName($parts[0])) {
                     throw new TemplateException(sprintf('%s: insert/%s must be insert/<slot>/<path>, with a slot made of letters, digits, "_" and "-".', $where, $relative));
-                }
-            }
-        }
-    }
-
-    /**
-     * Two layers of one variant that insert into the same slot of the same file would produce two blocks of the same addon, and the second
-     * would only be skipped as "block exists". One slot gets one insert file per addon: the layers are to be merged into one.
-     */
-    private function validateInsertsAreUnique(Addon $addon): void {
-        foreach ($addon->variants as $variant => $layers) {
-            $seen = [];
-            foreach ($layers as $layer) {
-                foreach (array_keys(LayerFiles::list($addon->layerPath($layer) . '/insert')) as $key) {
-                    if (isset($seen[$key])) {
-                        throw new TemplateException(sprintf(
-                            'Addon "%s", variant "%s": layers "%s" and "%s" both have insert/%s. An addon inserts one block per slot and file; put the text in one layer.',
-                            $addon->name,
-                            $variant,
-                            $seen[$key],
-                            $layer,
-                            $key,
-                        ));
-                    }
-                    $seen[$key] = $layer;
                 }
             }
         }

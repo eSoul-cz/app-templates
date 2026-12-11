@@ -421,10 +421,27 @@ final class AddonApplyTest extends AddonTestCase
 
         self::assertSame(Command::SUCCESS, $tester->getStatusCode(), $tester->getDisplay());
         self::assertSame(['composer', 'update', 'laravel/pulse', 'vendor/dev', '-W'], $this->runner->commands[0]);
-        self::assertSame(['pnpm', 'install'], $this->runner->commands[1]);
+        self::assertSame(['pnpm', 'install', '--no-frozen-lockfile'], $this->runner->commands[1]);
         self::assertSame('sync', $this->runner->commands[2][2]);
         self::assertSame('--no-interaction', $this->runner->commands[2][3]);
         self::assertCount(3, $this->runner->commands);
+    }
+
+    public function test_no_install_lists_the_commands_it_leaves_out(): void {
+        $this->pulse();
+        $this->put(self::LAYER . '/merge/package.json', '{"dependencies": {"x": "^1"}}');
+        $project = $this->project([
+            'package.json' => '{}',
+            'pnpm-lock.yaml' => '',
+            'esoul-guidelines.json' => '{"layers": ["general"]}',
+        ]);
+
+        $tester = $this->applyTo('pulse', $project);
+
+        self::assertSame([], $this->runner->commands);
+        $display = $this->display($tester);
+        self::assertStringContainsString('Not run (--no-install): pnpm install', $display);
+        self::assertStringContainsString('fake-guidelines sync --no-interaction', $display);
     }
 
     public function test_install_steps_need_lock_files_and_changes(): void {
@@ -454,7 +471,7 @@ final class AddonApplyTest extends AddonTestCase
         $tester = $this->applyTo('pulse', $project, install: true);
 
         self::assertStringContainsString('Nothing to change', $this->display($tester));
-        self::assertSame([['composer', 'update', 'laravel/pulse', '-W'], ['pnpm', 'install']], $this->runner->commands);
+        self::assertSame([['composer', 'update', 'laravel/pulse', '-W'], ['pnpm', 'install', '--no-frozen-lockfile']], $this->runner->commands);
     }
 
     public function test_a_repeated_run_installs_nothing_when_everything_is_locked(): void {
@@ -508,7 +525,7 @@ final class AddonApplyTest extends AddonTestCase
         $this->applyTo('pulse', $project);
         $this->applyTo('pulse', $project, install: true);
 
-        self::assertSame([['composer', 'update', 'laravel/pulse', '-W'], ['pnpm', 'install']], $this->runner->commands);
+        self::assertSame([['composer', 'update', 'laravel/pulse', '-W'], ['pnpm', 'install', '--no-frozen-lockfile']], $this->runner->commands);
     }
 
     public function test_a_relative_project_path_gets_an_absolute_project_installer(): void {

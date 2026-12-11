@@ -10,7 +10,8 @@ use stdClass;
  * Applies the layers an addon declares for a variant to a project directory, in the variant's list order. Used by `addon:apply` (an
  * existing project) and by `build --addon` (a fresh build, strict), so both do the same thing.
  *
- * Per layer, relative to the project root: `files/` (new files only), `merge/` (fill only), `append/`, `insert/<slot>/<path>`.
+ * Per layer, relative to the project root: `files/` (new files only), `merge/` (fill only), `append/`, `insert/<slot>/<path>`. A layer whose `layer.json`
+ * has `whenAddon` is applied only to a project that has that addon (see {@see Addon::appliedLayers()}); the others are listed in the report as skipped.
  * Everything is planned against an {@see AddonWorkspace} first; the caller flushes it, so an error never leaves a half-applied addon.
  */
 final readonly class AddonApplier
@@ -19,16 +20,23 @@ final readonly class AddonApplier
     }
 
     /**
-     * @param bool $strict build mode: a file the addon would create that already exists on disk (it comes from the variant) is an error
+     * @param bool         $strict  build mode: a file the addon would create that already exists on disk (it comes from the variant) is an error
+     * @param list<string> $present names of the addons the project has, the addon itself included (the build's selection; the project's record and the addon for `addon:apply`)
      */
-    public function apply(Addon $addon, string $variant, AddonWorkspace $workspace, bool $strict): AddonReport {
+    public function apply(Addon $addon, string $variant, AddonWorkspace $workspace, bool $strict, array $present): AddonReport {
         $report = new AddonReport();
 
-        foreach ($addon->layersFor($variant) as $layer) {
+        $layers = $addon->appliedLayers($variant, $present);
+        $addon->ensureOneInsertPerSlot($variant, $layers, false);
+        foreach ($addon->skippedLayers($variant, $present) as $layer => $needs) {
+            $report->add(ChangeKind::Skipped, 'layer ' . $layer, sprintf('needs the addon "%s", which the project does not have', $needs));
+        }
+
+        foreach ($layers as $layer) {
             $path = $addon->layerPath($layer);
             $where = sprintf('Addon "%s", layer "%s"', $addon->name, $layer);
 
-            $this->files($path . '/files', $workspace, $report, $strict, $where);
+            $this->files($path . '/files', $addon->filesInto($layer, $variant), $workspace, $report, $strict, $where);
             $this->merges($addon, $path . '/merge', $workspace, $report);
             $this->appends($path . '/append', $workspace, $report);
             $this->inserts($addon, $path . '/insert', $workspace, $report, $where);
@@ -37,13 +45,19 @@ final readonly class AddonApplier
         return $report;
     }
 
-    private function files(string $dir, AddonWorkspace $workspace, AddonReport $report, bool $strict, string $where): void {
-        foreach (LayerFiles::list($dir) as $relative => $source) {
+    /** @param string $into directory the files land in (`into` of the layer, '' for the project root) */
+    private function files(string $dir, string $into, AddonWorkspace $workspace, AddonReport $report, bool $strict, string $where): void {
+        foreach (LayerFiles::list($dir) as $inLayer => $source) {
+            $relative = $into === '' ? $inLayer : $into . '/' . $inLayer;
             $content = (string) file_get_contents($source);
 
             if ($workspace->exists($relative)) {
                 if ($strict && $workspace->onDisk($relative)) {
-                    throw new TemplateException(sprintf('%s: files/%s already exists in the build. An addon may only add new files.', $where, $relative));
+                    throw new TemplateException(
+                        $into === ''
+                            ? sprintf('%s: files/%s already exists in the build. An addon may only add new files.', $where, $inLayer)
+                            : sprintf('%s: files/%s lands in %s, which already exists in the build. An addon may only add new files.', $where, $inLayer, $relative),
+                    );
                 }
                 if ($workspace->read($relative) !== $content) {
                     $report->add(ChangeKind::Kept, $relative, 'differs from the addon\'s file');

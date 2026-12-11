@@ -13,9 +13,13 @@ use stdClass;
  */
 final class FillMerger
 {
+    /** The two `package.json` sections a project moves one package between: a package in either one is already there. */
+    private const array MOVABLE_DEPENDENCY_SECTIONS = ['dependencies', 'devDependencies'];
+
     public static function merge(mixed $base, mixed $overlay): FillMergeResult {
         $added = [];
         $kept = [];
+        $overlay = self::withoutMovedDependencies($base, $overlay, $kept);
         $value = self::fill($base, $overlay, [], $added, $kept);
 
         return new FillMergeResult($value, $added, $kept);
@@ -101,6 +105,51 @@ final class FillMerger
         }
 
         return $base;
+    }
+
+    /**
+     * A package the overlay lists under `dependencies` that the base has under `devDependencies` (or the reverse) is in the project already,
+     * where the project chose to have it: adding it to the other section would list it twice. It is dropped from the overlay, and reported
+     * as kept when the ranges differ.
+     *
+     * @param list<string> $kept
+     */
+    private static function withoutMovedDependencies(mixed $base, mixed $overlay, array &$kept): mixed {
+        if ( ! $base instanceof stdClass || ! $overlay instanceof stdClass) {
+            return $overlay;
+        }
+
+        $overlay = clone $overlay;
+        foreach (self::MOVABLE_DEPENDENCY_SECTIONS as $section) {
+            $other = $section === 'dependencies' ? 'devDependencies' : 'dependencies';
+            $listed = $overlay->{$section} ?? null;
+            $elsewhere = $base->{$other} ?? null;
+            if ( ! $listed instanceof stdClass || ! $elsewhere instanceof stdClass) {
+                continue;
+            }
+
+            $here = $base->{$section} ?? null;
+            $listed = clone $listed;
+            foreach (get_object_vars($listed) as $name => $range) {
+                $name = (string) $name;
+                if (($here instanceof stdClass && property_exists($here, $name)) || ! property_exists($elsewhere, $name)) {
+                    continue;
+                }
+
+                if ($elsewhere->{$name} !== $range) {
+                    $kept[] = $other . '.' . $name;
+                }
+                unset($listed->{$name});
+            }
+
+            if (get_object_vars($listed) === []) {
+                unset($overlay->{$section});
+            } else {
+                $overlay->{$section} = $listed;
+            }
+        }
+
+        return $overlay;
     }
 
     /**

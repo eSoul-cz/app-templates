@@ -1,0 +1,10 @@
+---
+// One navigation in two renderings: the `desktop` slot from 48rem up, the `mobile` slot (an island that folds the links) below it.
+// Both are in the HTML, so the links are there without JavaScript.
+import './AppResponsiveNav.css';
+---
+
+<div class="app-responsive-nav">
+    <div class="app-responsive-nav__desktop"><slot name="desktop" /></div>
+    <div class="app-responsive-nav__mobile"><slot name="mobile" /></div>
+</div>

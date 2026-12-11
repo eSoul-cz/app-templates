@@ -1,6 +1,6 @@
 # Site (frontend)
 
-Static website built with Astro 7 and Tailwind 4 from the content of a headless CMS (the Laravel + Filament `backend`, its own repository).
+Static website built with Astro 7 from the content of a headless CMS (the Laravel + Filament `backend`, its own repository).
 The site is built by its publisher (`publisher/`, "Publisher"), a container of the Komodo stack that builds the content export
 into a new release (`releases/<id>/`, `current`) whenever the CMS publishes. This file is about running and operating the frontend; the engineering rules are in
 `docs/project_guidelines/`, the contract with the backend is `docs/contract.md` of the monorepo (`astro-cms` template) and the golden

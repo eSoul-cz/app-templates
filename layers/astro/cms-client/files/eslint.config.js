@@ -5,6 +5,7 @@ import astro from 'eslint-plugin-astro';
 import vue from 'eslint-plugin-vue';
 import globals from 'globals';
 import tseslint from 'typescript-eslint';
+// @esoul-slot eslint-imports
 
 // Flat config: ESLint recommended + typescript-eslint + eslint-plugin-astro + eslint-plugin-vue (the Vue islands).
 // Formatting is Prettier's job (`pnpm format`).
@@ -30,4 +31,5 @@ export default defineConfig(
         files: ['**/*.mjs', 'e2e/**', 'scripts/**', 'eslint.config.js', 'playwright.config.ts'],
         languageOptions: { globals: globals.node },
     },
+    // @esoul-slot eslint-configs
 );

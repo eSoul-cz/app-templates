@@ -1,0 +1,5 @@
+# zod, glob and minimatch inside the shadcn-vue CLI (dev only, run by hand when a component is added; no fix without a
+# shadcn-vue release that updates them). Review 2026-12-23.
+- GHSA-mrhx-c7xc-m3w5
+- GHSA-3g3m-2fjr-6pw4
+- GHSA-g3hv-75wg-m249

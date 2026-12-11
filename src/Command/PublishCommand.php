@@ -6,7 +6,10 @@ namespace ESoul\AppTemplates\Command;
 
 use ESoul\AppTemplates\Builder;
 use ESoul\AppTemplates\Catalog;
+use ESoul\AppTemplates\CommandRunner;
 use ESoul\AppTemplates\GuidelinesRenderer;
+use ESoul\AppTemplates\PhpFormatter;
+use ESoul\AppTemplates\ProcessCommandRunner;
 use ESoul\AppTemplates\Publisher;
 use ESoul\AppTemplates\PublishResult;
 use ESoul\AppTemplates\SourceRepository;
@@ -23,8 +26,11 @@ use Symfony\Component\Filesystem\Filesystem;
 #[AsCommand(name: 'publish', description: 'Build a variant and sync it as one commit into the main branch of its template repository')]
 final class PublishCommand extends Command
 {
-    public function __construct(private readonly string $root) {
+    private readonly PhpFormatter $formatter;
+
+    public function __construct(private readonly string $root, ?CommandRunner $runner = null) {
         parent::__construct();
+        $this->formatter = new PhpFormatter($runner ?? new ProcessCommandRunner());
     }
 
     protected function configure(): void {
@@ -87,13 +93,15 @@ final class PublishCommand extends Command
             $message = is_string($message) ? $message : ($source->subject($commit) ?? sprintf('Sync %s from app-templates %s', $name, substr($commit, 0, 7)));
 
             // Always a fresh build: what is published is never a directory the variant's own checks have installed into.
-            $built = new Builder($catalog, new GuidelinesRenderer($guidelinesBin))->build($name, $out, $commit);
+            // The variant's default addons are part of every build, so the published template is the default build.
+            $built = new Builder($catalog, new GuidelinesRenderer($guidelinesBin), $this->formatter)->build($name, $out, $commit);
             $result = new Publisher()->publish($built, $repo, StringOption::get($input, 'branch'), $message, $dryRun);
         } catch (TemplateException $e) {
             $io->error($e->getMessage());
 
             return self::FAILURE;
         } finally {
+            $this->formatter->release();
             $fs->remove($out);
         }
 

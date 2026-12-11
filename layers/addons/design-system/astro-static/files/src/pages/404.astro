@@ -1,0 +1,14 @@
+---
+import { AppLink } from '../components/ui';
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { siteLocale } from '../lib/site-pages';
+---
+
+<BaseLayout title="Page not found" lang={siteLocale} noindex>
+    <div class="app-center">
+        <div class="app-stack" data-gap="l">
+            <h1>Page not found</h1>
+            <p><AppLink href="/">Back to the home page</AppLink></p>
+        </div>
+    </div>
+</BaseLayout>

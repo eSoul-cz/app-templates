@@ -1,10 +1,11 @@
 // @ts-check
 import { defineConfig, fontProviders } from 'astro/config';
 import sitemap from '@astrojs/sitemap';
-import tailwindcss from '@tailwindcss/vite';
 import { existsSync, readFileSync } from 'node:fs';
 
 import { pageByPath } from './src/lib/site-pages';
+import { fonts } from './src/config/fonts.mjs';
+// @esoul-slot astro-imports
 
 // Process env wins over `.env`, so Jenkins / Docker build args need no file.
 /** @returns {Record<string, string>} */
@@ -51,35 +52,27 @@ export default defineConfig({
 
     // A staging site (PUBLIC_NOINDEX=true) must not advertise its pages: no sitemap. `lastmod` is the date the content of
     // the page last changed (src/lib/site-pages.ts); a page without an entry there has none, and `pnpm verify` fails.
-    integrations: noindex
-        ? []
-        : [
-              sitemap({
-                  serialize(item) {
-                      return { ...item, lastmod: pageByPath(new URL(item.url).pathname)?.updatedAt };
-                  },
-              }),
-          ],
+    integrations: [
+        // @esoul-slot astro-integrations
+        ...(noindex
+            ? []
+            : [
+                  sitemap({
+                      serialize(item) {
+                          return { ...item, lastmod: pageByPath(new URL(item.url).pathname)?.updatedAt };
+                      },
+                  }),
+              ]),
+    ],
 
     // Local fonts keep the build hermetic (no Google Fonts). Files live in src/assets/fonts/, not in public/,
     // otherwise they would be copied to the output twice. Source Sans 3 is SIL OFL (see OFL.txt): replace it
-    // with the project's own typeface.
-    fonts: [
-        {
-            provider: fontProviders.local(),
-            name: 'Source Sans 3',
-            cssVariable: '--font-source-sans',
-            fallbacks: ['system-ui', 'sans-serif'],
-            options: {
-                variants: [
-                    { src: ['./src/assets/fonts/SourceSans3-Variable.woff2'], weight: '200 900', style: 'normal' },
-                    { src: ['./src/assets/fonts/SourceSans3-Italic-Variable.woff2'], weight: '200 900', style: 'italic' },
-                ],
-            },
-        },
-    ],
+    // with the project's own typeface. The list is src/config/fonts.mjs: plain data that the Storybook preview reads too.
+    fonts: fonts.map((font) => ({ ...font, provider: fontProviders.local() })),
 
     vite: {
-        plugins: [tailwindcss()],
+        plugins: [
+            // @esoul-slot astro-vite-plugins
+        ],
     },
 });

@@ -6,5 +6,6 @@
         {"layer": "common"},
         {"layer": "lsr/base"}
     ],
+    "defaultAddons": ["design-system"],
     "ci": {"kind": "lsr"}
 }

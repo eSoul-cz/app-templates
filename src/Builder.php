@@ -13,8 +13,10 @@ use Symfony\Component\Finder\Finder;
  *
  * Per layer (inside the entry's `into` directory): `delete.txt`, then `files/`, then `merge/`, then `append/`.
  * `merge/esoul-guidelines.json` always merges into the variant root, so a monorepo has one guideline config.
- * Afterwards the root `composer.json` is stamped with the variant's package name, then the variant's own addons (its `addons` key) and the requested ones are applied (see
- * {@see AddonApplier}, strict: they may only add), the guidelines are rendered and the record is written.
+ * Afterwards the root `composer.json` is stamped with the variant's package name, then the variant's own addons (its `addons` key), its default addons
+ * (`defaultAddons`) and the requested addons are applied (see {@see AddonSelection} and {@see AddonApplier}, strict: they may only add; a layer of an addon
+ * that waits for another addon, `whenAddon`, is applied when the build has that addon, whichever is applied first), the guidelines are rendered and the
+ * record is written.
  */
 final readonly class Builder
 {
@@ -36,6 +38,8 @@ final readonly class Builder
 
     private AddonApplier $addons;
 
+    private AddonSelection $selection;
+
     /**
      * @param GuidelinesRenderer|null $guidelines renders the project guidelines after layering; null skips it (builder tests only)
      * @param PhpFormatter|null       $formatter  formats the PHP files that addons inserted into, with the build's own pint.json; null skips it
@@ -43,51 +47,55 @@ final readonly class Builder
     public function __construct(private Catalog $catalog, private ?GuidelinesRenderer $guidelines = null, private ?PhpFormatter $formatter = null) {
         $this->fs = new Filesystem();
         $this->addons = new AddonApplier($catalog);
+        $this->selection = new AddonSelection($catalog);
     }
 
     /**
-     * The addons a build of the variant applies, in order: the variant's own (`addons` of `variants/<name>.json`, addons of this repository it always
-     * carries), then the requested ones. Each must declare the variant, and a requested addon must not be one the variant already carries.
+     * The addons a build of the variant applies, in order: the variant's own (`addons` of `variants/<name>.json`), its default addons (unless
+     * `$defaultAddons` is false), minus the ones an asked-for addon conflicts with, then the asked-for ones (see {@see AddonSelection}).
      *
-     * @param list<Addon> $requested
+     * @param list<Addon> $addons addons asked for
      *
      * @return list<Addon>
      */
-    public function addonsFor(string $variantName, array $requested = []): array {
-        $variant = $this->catalog->variant($variantName);
-        $loader = new AddonLoader($this->catalog);
-        $addons = [];
-        foreach ($variant->addons as $name) {
-            $addons[] = $loader->inRepository($name);
-        }
-        foreach ($requested as $addon) {
-            if (in_array($addon->name, $variant->addons, true)) {
-                throw new TemplateException(sprintf('Variant "%s" always carries the addon "%s" (the "addons" key of variants/%s.json), so it is not applied again.', $variant->name, $addon->name, $variant->name));
+    public function addonsFor(string $variantName, array $addons = [], bool $defaultAddons = true): array {
+        return $this->selection->resolve($this->catalog->variant($variantName), $addons, $defaultAddons);
+    }
+
+    /**
+     * The layers of the selected addons that a build leaves out because the addon they wait for (`whenAddon`) is not in the selection.
+     *
+     * @param list<Addon> $selected the result of {@see addonsFor()}
+     *
+     * @return list<array{addon: string, layer: string, needs: string}>
+     */
+    public static function skippedLayers(string $variantName, array $selected): array {
+        $present = array_map(static fn (Addon $addon): string => $addon->name, $selected);
+        $skipped = [];
+        foreach ($selected as $addon) {
+            foreach ($addon->skippedLayers($variantName, $present) as $layer => $needs) {
+                $skipped[] = ['addon' => $addon->name, 'layer' => $layer, 'needs' => $needs];
             }
-            $addons[] = $addon;
-        }
-        foreach ($addons as $addon) {
-            $addon->layersFor($variant->name);
         }
 
-        return $addons;
+        return $skipped;
     }
 
     /**
      * Build one variant into `<outDir>/<variant name>` (cleaned first) and return that path.
      *
-     * @param string|null $commit app-templates source commit the variant is built from; when set,
-     *                            `.esoul/template.json` {variant, commit, declined: []} is written into the result
-     * @param list<Addon> $addons addons applied on top of the variant and its own addons (each must declare it); they are recorded in
-     *                            `.esoul/template.json`, so a source commit is required
+     * @param string|null $commit        app-templates source commit the variant is built from; when set,
+     *                                   `.esoul/template.json` {variant, commit, declined: [], addons: [...]} is written into the result
+     * @param list<Addon> $addons        addons applied on top of the variant and its own addons (each must declare it); they are recorded in
+     *                                   `.esoul/template.json`, so a source commit is required
+     * @param bool        $defaultAddons whether the variant's default addons are applied as well (an asked-for addon that conflicts with one replaces it)
      */
-    public function build(string $variantName, string $outDir, ?string $commit = null, array $addons = []): string {
+    public function build(string $variantName, string $outDir, ?string $commit = null, array $addons = [], bool $defaultAddons = true): string {
         $variant = $this->catalog->variant($variantName);
         if ($addons !== [] && $commit === null) {
             throw new TemplateException('A build with addons records them in .esoul/template.json, which needs a source commit: pass --commit or build from a git checkout.');
         }
-        $addons = $this->addonsFor($variantName, $addons);
-
+        $addons = $this->addonsFor($variantName, $addons, $defaultAddons);
 
         // Resolve every layer first so an unknown layer fails before anything is deleted.
         $paths = [];
@@ -108,10 +116,11 @@ final readonly class Builder
         $this->stampComposer($variant, $target, $this->nestedComposerDirs($variant, $target));
 
         $record = $commit === null ? null : ProjectRecord::create($variant->name, $commit);
+        $present = array_map(static fn (Addon $addon): string => $addon->name, $addons);
         $inserted = [];
         foreach ($addons as $addon) {
             $workspace = new AddonWorkspace($target);
-            $report = $this->addons->apply($addon, $variant->name, $workspace, true);
+            $report = $this->addons->apply($addon, $variant->name, $workspace, true, $present);
             $workspace->flush();
             $inserted = [...$inserted, ...$report->insertedFiles()];
             $record = $record?->withAddon($addon);

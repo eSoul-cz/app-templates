@@ -1,0 +1,36 @@
+---
+// The Astro counterpart of AppCard (Vue): slots `heading` (put the heading element in it), the default body and `footer`; the same CSS and data-* variant.
+import './AppCard.css';
+
+interface Props {
+    /** The element to render, for example `article`, `section` or `li`. */
+    as?: string;
+    variant?: 'outlined' | 'raised';
+    class?: string;
+    [attribute: string]: unknown;
+}
+
+const { as: Tag = 'div', variant = 'outlined', class: className, ...attributes } = Astro.props;
+const hasHeading = Astro.slots.has('heading');
+const hasFooter = Astro.slots.has('footer');
+---
+
+<Tag class:list={['app-card', className]} data-variant={variant} {...attributes}>
+    {
+        hasHeading && (
+            <div class="app-card__header">
+                <slot name="heading" />
+            </div>
+        )
+    }
+    <div class="app-card__body">
+        <slot />
+    </div>
+    {
+        hasFooter && (
+            <div class="app-card__footer">
+                <slot name="footer" />
+            </div>
+        )
+    }
+</Tag>

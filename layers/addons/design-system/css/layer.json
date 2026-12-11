@@ -1,0 +1,11 @@
+{
+    "description": "The foundation CSS of the design system: layers.css (the layer order, reset, base, layout primitives, utilities), in <css-root>/design-system/.",
+    "into": {
+        "laravel-inertia": "resources/css/design-system",
+        "laravel-inertia-filament": "resources/css/design-system",
+        "laravel-lunar": "resources/css/design-system",
+        "lsr-inertia": "assets/css/design-system",
+        "astro-static": "src/styles/design-system",
+        "astro-cms-frontend": "src/styles/design-system"
+    }
+}

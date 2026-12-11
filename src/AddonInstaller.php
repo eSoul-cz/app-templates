@@ -23,6 +23,29 @@ final readonly class AddonInstaller
     public function install(string $project, AddonReport $report): array {
         // The process runs inside the project, so a path built from a relative `$project` would be wrong there.
         $project = Path::makeAbsolute($project, (string) getcwd());
+
+        $ran = [];
+        foreach ($this->plan($project, $report) as $command) {
+            $this->runner->run($command, $project);
+            $ran[] = implode(' ', $command);
+        }
+
+        return $ran;
+    }
+
+    /**
+     * The commands `install()` would run, for a run with `--no-install` to list.
+     *
+     * @return list<string>
+     */
+    public function pending(string $project, AddonReport $report): array {
+        $project = Path::makeAbsolute($project, (string) getcwd());
+
+        return array_map(static fn (array $command): string => implode(' ', $command), $this->plan($project, $report));
+    }
+
+    /** @return list<list<string>> */
+    private function plan(string $project, AddonReport $report): array {
         $commands = [];
 
         $packages = $this->composerPackages($project, $report);
@@ -30,20 +53,14 @@ final readonly class AddonInstaller
             $commands[] = ['composer', 'update', ...$packages, '-W'];
         }
         if ($this->needsPnpm($project, $report)) {
-            $commands[] = ['pnpm', 'install'];
+            $commands[] = ['pnpm', 'install', '--no-frozen-lockfile'];
         }
         if (is_file($project . '/' . Builder::GUIDELINES_CONFIG)) {
             $own = $project . '/vendor/bin/esoul-guidelines';
             $commands[] = GuidelinesRenderer::syncCommand(is_file($own) ? $own : $this->builderGuidelinesBin);
         }
 
-        $ran = [];
-        foreach ($commands as $command) {
-            $this->runner->run($command, $project);
-            $ran[] = implode(' ', $command);
-        }
-
-        return $ran;
+        return $commands;
     }
 
     /** @return list<string> */

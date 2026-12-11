@@ -1,0 +1,44 @@
+{
+    "name": "tailwind-shadcn",
+    "description": "Tailwind 4 and shadcn-vue for the frontend: the styling setup the templates had before the design system became the default. The Vite and Prettier plugins, the CSS entry with the shadcn tokens (or the Astro design tokens), components.json, cn(), the styled sample, sign-in and layout files and the guideline layer package/tailwind-shadcn. A project has this addon or design-system, not both.",
+    "conflicts": [
+        "design-system"
+    ],
+    "variants": {
+        "laravel-inertia": [
+            "addons/tailwind-shadcn/core",
+            "addons/tailwind-shadcn/vue",
+            "addons/tailwind-shadcn/vue-vite",
+            "addons/tailwind-shadcn/vue-auth"
+        ],
+        "laravel-inertia-filament": [
+            "addons/tailwind-shadcn/core",
+            "addons/tailwind-shadcn/vue",
+            "addons/tailwind-shadcn/vue-welcome"
+        ],
+        "laravel-lunar": [
+            "addons/tailwind-shadcn/core",
+            "addons/tailwind-shadcn/vue",
+            "addons/tailwind-shadcn/vue-vite",
+            "addons/tailwind-shadcn/vue-welcome"
+        ],
+        "lsr-inertia": [
+            "addons/tailwind-shadcn/core",
+            "addons/tailwind-shadcn/lsr"
+        ],
+        "astro-static": [
+            "addons/tailwind-shadcn/core",
+            "addons/tailwind-shadcn/astro",
+            "addons/tailwind-shadcn/astro-static"
+        ],
+        "astro-cms-frontend": [
+            "addons/tailwind-shadcn/core",
+            "addons/tailwind-shadcn/astro",
+            "addons/tailwind-shadcn/astro-cms"
+        ]
+    },
+    "steps": [
+        "Run pnpm install (it adds Tailwind, the Vite and Prettier plugins and the shadcn-vue helpers)",
+        "A project made from an earlier template already has these files: `addon:apply tailwind-shadcn` only records the addon there (see the changelog entry of the styling split)"
+    ]
+}

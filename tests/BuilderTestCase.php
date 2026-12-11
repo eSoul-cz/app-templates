@@ -26,13 +26,17 @@ abstract class BuilderTestCase extends TestCase
         new Filesystem()->dumpFile($this->root . '/' . $relative, $content);
     }
 
-    /** @param list<array<string, mixed>> $layers */
-    protected function variant(array $layers, string $name = 'demo'): void {
+    /**
+     * @param list<array<string, mixed>> $layers
+     * @param array<string, mixed>       $extra  further keys of the variant file (`defaultAddons`, `ci`)
+     */
+    protected function variant(array $layers, string $name = 'demo', array $extra = []): void {
         $this->put('variants/' . $name . '.json', (string) json_encode([
             'name' => $name,
             'package' => 'esoul/template-' . $name,
             'description' => 'Demo variant.',
             'layers' => $layers,
+            ...$extra,
         ]));
     }
 

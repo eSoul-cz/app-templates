@@ -50,6 +50,12 @@ final class BuildCommand extends Command
                 'Addon applied on top of the variant: a name from addons/, a directory or a git URL (repeatable)',
             )
             ->addOption(
+                'no-default-addons',
+                null,
+                InputOption::VALUE_NONE,
+                'Do not apply the default addons of the variants (`defaultAddons` in variants/<name>.json): build the styling-neutral base. --addon still applies the addons asked for',
+            )
+            ->addOption(
                 'guidelines-bin',
                 null,
                 InputOption::VALUE_REQUIRED,
@@ -84,6 +90,7 @@ final class BuildCommand extends Command
         $commit ??= new SourceRepository($this->root)->headCommit();
 
         $names = $variant === null ? $catalog->variantNames() : [$variant];
+        $defaults = $input->getOption('no-default-addons') !== true;
         $guidelinesBin = StringOption::get($input, 'guidelines-bin');
         if ( ! str_starts_with($guidelinesBin, '/')) {
             $guidelinesBin = $this->root . '/' . $guidelinesBin;
@@ -101,14 +108,19 @@ final class BuildCommand extends Command
                     $addons[] = $loader->load($reference);
                 }
             }
-            $applied = [];
+            // A conflict, an addon the variant does not support and an unknown default addon fail before anything is built.
+            $plans = [];
             foreach ($names as $name) {
-                $applied[$name] = $builder->addonsFor($name, $addons);
+                $plans[$name] = $builder->addonsFor($name, $addons, $defaults);
             }
 
             foreach ($names as $name) {
-                $path = $builder->build($name, $out, $commit, $addons);
-                $io->writeln(sprintf('Built <info>%s</info> → %s%s', $name, $path, $applied[$name] === [] ? '' : ' with ' . implode(', ', array_map(static fn (Addon $addon): string => $addon->name, $applied[$name]))));
+                $path = $builder->build($name, $out, $commit, $addons, $defaults);
+                $applied = array_map(static fn (Addon $addon): string => $addon->name, $plans[$name]);
+                $io->writeln(sprintf('Built <info>%s</info> → %s%s', $name, $path, $applied === [] ? '' : ' with ' . implode(', ', $applied)));
+                foreach (Builder::skippedLayers($name, $plans[$name]) as $skipped) {
+                    $io->writeln(sprintf('  skipped layer %s of %s: needs the addon "%s", which the build does not have', $skipped['layer'], $skipped['addon'], $skipped['needs']));
+                }
             }
         } catch (TemplateException $e) {
             $io->error($e->getMessage());

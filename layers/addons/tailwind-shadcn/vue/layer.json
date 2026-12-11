@@ -1,0 +1,1 @@
+{"description": "Tailwind 4 and shadcn-vue conventions for the Inertia + Vue frontend: the CSS entry resources/css/app.css with the shadcn tokens, components.json, cn(), the empty design-system folder, the Tailwind Vite and Prettier plugins, the ESLint rules for the design-system folder and AppLayout."}

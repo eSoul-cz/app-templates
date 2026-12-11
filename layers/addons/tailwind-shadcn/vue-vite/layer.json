@@ -1,0 +1,1 @@
+{"description": "The Tailwind Vite plugin of the application CSS (variants without a Filament panel; with one the base loads the plugin for the panel theme and the same plugin serves the application)."}

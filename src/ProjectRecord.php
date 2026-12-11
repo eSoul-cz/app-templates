@@ -58,6 +58,23 @@ final class ProjectRecord
         return is_string($commit) && $commit !== '' ? $commit : null;
     }
 
+    /** @return list<string> names of the addons the project has recorded */
+    public function addonNames(): array {
+        $addons = $this->data->addons ?? [];
+        if ( ! is_array($addons)) {
+            throw new TemplateException(sprintf('%s: "addons" must be a list.', self::PATH));
+        }
+
+        $names = [];
+        foreach ($addons as $existing) {
+            if ($existing instanceof stdClass && is_string($existing->name ?? null)) {
+                $names[] = $existing->name;
+            }
+        }
+
+        return $names;
+    }
+
     /** Add the addon, or replace the entry of the same name in place. Existing keys keep their order; `addons` is added last. */
     public function withAddon(Addon $addon): self {
         $entry = new stdClass();

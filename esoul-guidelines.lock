@@ -1,6 +1,6 @@
 {
     "schema_version": 2,
-    "package_version": "v0.9.0",
+    "package_version": "v0.10.0",
     "layers": [
         "general",
         "profile/internal"
@@ -13,9 +13,9 @@
         },
         "docs/project_guidelines/code-review.md": {
             "block": "code-review",
-            "sha256": "2cd67ecafe520bbfad84ec463cab8a12ba07b1b7dfae7534ffc20fc6bffa8751",
+            "sha256": "a24843d2658433fe8a988f3d5e2d769ae85ffda54785dd8a3188feb13cd43d2f",
             "sources": {
-                "general/code-review.md": "45ef58cb71107ea80c6e9781c3f42b74044c997aa9a839f299de0aca3d5ac1df",
+                "general/code-review.md": "cac09491a3bae71300f09b79d3ddc3ceed7e0cf13d108f3ffa732b4b1ea9b01d",
                 "profile/internal/code-review.md": "285390a1e5416b4bdfb5563fc228abbd3a2bd572ae0aa87e05db93574d97362c"
             }
         },
@@ -28,9 +28,9 @@
         },
         "docs/project_guidelines/deployment.md": {
             "block": "deployment",
-            "sha256": "05e0a615f1069d54be26cb6171139175f093d961af04e254e8026ea34cbcfded",
+            "sha256": "4f29c850da9fdc0d2ff462347e06127a40bcf687bc66cc021642318c030951ad",
             "sources": {
-                "general/deployment.md": "a3854c3907b94602ea4891198084f21903f2bd7ff7b62152bde36d5527db108a"
+                "general/deployment.md": "50a56bb9cdc3446ae96cbe9a18ba28c5ecfc0ce5e6b352c0ec96f6cf42eb4a40"
             }
         },
         "docs/project_guidelines/documentation.md": {
@@ -60,23 +60,23 @@
         },
         "docs/project_guidelines/security-and-data.md": {
             "block": "security-and-data",
-            "sha256": "1fe6d50217e9de743a4132f9c1b8810265d1c998eb244c7b59e383227603d9d8",
+            "sha256": "8035556accb24940ce5401618b904330af54671557dc508fe834eaf3d1c0eb0a",
             "sources": {
-                "general/security-and-data.md": "47e7dfb6021cdebf97ecc04990c5a65680046493734fe83e51e836518764e083"
+                "general/security-and-data.md": "46a78e56d903c79b0e79f1a72bde553a1fea75b00002b106b6555a86c53eeb1a"
             }
         },
         "docs/project_guidelines/testing.md": {
             "block": "testing",
-            "sha256": "87d67b998372f7e3ec36caf08b5ff257222dea9738a3b30fe93dece642124eb9",
+            "sha256": "bfb3fd9f5bfcf107b89be53b72df00a642bfb164c1a612195b193d57262f3d96",
             "sources": {
-                "general/testing.md": "816fff945efef9a04a9caf1373e532bcb015c1b7496632dba2d6fc7216e411d6"
+                "general/testing.md": "b61a85fa8d46f50f84f845272a58ae1b24d913d134821b4a9eca9133acafc078"
             }
         },
         "docs/project_guidelines/workflow.md": {
             "block": "workflow",
             "sha256": "f1cdfab51d6f971ffc9770985a5482ce8ac4ef9cc7f8ed0cdb7d33e17727411d",
             "sources": {
-                "general/workflow.md": "c15581d8178f94efec3749f12f97f13cc966c29ed2c4177d1de6b57999f73188",
+                "general/workflow.md": "912aeb682c11e14232ad2d82fd5a51c85dabbce6fdcd65825a636f54ac3a2415",
                 "profile/internal/workflow.md": "f04e75eeeaa458ea66563c941e27bc587df06d9993ae258fbec1cc9aa8a7aae2"
             }
         }

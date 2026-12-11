@@ -25,7 +25,7 @@ Design points:
 
 ## pnpm hardening
 
-`pnpm-workspace.yaml` has `minimumReleaseAge: 1440`, an empty `allowBuilds` (a clean install of every variant reports no ignored build script) and an empty `auditConfig.ignoreGhsas` (`pnpm audit` is clean; an entry needs a reason and a review date). `.npmrc` stays because the production Dockerfile copies it, but carries no settings: pnpm 12 reads only auth, registry, TLS, proxy and `local-address` from it.
+`pnpm-workspace.yaml` has `minimumReleaseAge: 1440`, `allowBuilds` listing `esbuild` only (Storybook of the design-system addon needs its install script; a clean install of every variant reports no ignored build script) and an empty `auditConfig.ignoreGhsas` (`pnpm audit` is clean; an entry needs a reason and a review date). `.npmrc` stays because the production Dockerfile copies it, but carries no settings: pnpm 12 reads only auth, registry, TLS, proxy and `local-address` from it.
 
 ## OpenTelemetry instance slots
 

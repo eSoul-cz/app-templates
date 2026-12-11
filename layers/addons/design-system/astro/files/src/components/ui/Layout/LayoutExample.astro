@@ -1,0 +1,10 @@
+---
+// For the layout stories only: renders markup written with the layout classes, as a page writes its own HTML. Not exported from the entry point.
+interface Props {
+    html: string;
+}
+
+const { html } = Astro.props;
+---
+
+<Fragment set:html={html} />

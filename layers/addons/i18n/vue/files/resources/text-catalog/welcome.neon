@@ -2,7 +2,7 @@ welcome:
     title: 'Vítejte'
     greeting: 'Vítejte v aplikaci %{name}'
     intro:
-        html: 'Inertia 3, Vue 3 a Tailwind 4 běží. Tuto stránku nahraďte v <code>%{path}</code>.'
+        html: 'Inertia 3 a Vue 3 běží. Tuto stránku nahraďte v <code>%{path}</code>.'
     steps:
         one: 'Zbývá %{count} krok nastavení'
         few: 'Zbývají %{count} kroky nastavení'

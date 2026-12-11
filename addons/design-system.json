@@ -1,0 +1,71 @@
+{
+    "name": "design-system",
+    "description": "The default styling system: the design system as code the project owns. Plain CSS layers with the layout classes and utilities, Vue and Astro components (on reka-ui) with their CSS, stories and keyboard and axe tests, a polyfill loader, the project's lint (ESLint plugin, stylelint preset), the CSS entry, the token file with a neutral value for every token the components read, the sample, sign-in and layout files written with the components and the layout classes, Storybook, docs/design-system/ and the guideline layer package/design-system. A project has this addon or tailwind-shadcn, not both; a project that has Tailwind migrates with docs/design-system/README.md.",
+    "conflicts": [
+        "tailwind-shadcn"
+    ],
+    "variants": {
+        "laravel-inertia": [
+            "addons/design-system/core",
+            "addons/design-system/css",
+            "addons/design-system/polyfills",
+            "addons/design-system/lint",
+            "addons/design-system/ui-vue",
+            "addons/design-system/vue",
+            "addons/design-system/vue-auth"
+        ],
+        "laravel-inertia-filament": [
+            "addons/design-system/core",
+            "addons/design-system/css",
+            "addons/design-system/polyfills",
+            "addons/design-system/lint",
+            "addons/design-system/ui-vue",
+            "addons/design-system/vue",
+            "addons/design-system/vue-welcome"
+        ],
+        "laravel-lunar": [
+            "addons/design-system/core",
+            "addons/design-system/css",
+            "addons/design-system/polyfills",
+            "addons/design-system/lint",
+            "addons/design-system/ui-vue",
+            "addons/design-system/vue",
+            "addons/design-system/vue-welcome"
+        ],
+        "lsr-inertia": [
+            "addons/design-system/core",
+            "addons/design-system/css",
+            "addons/design-system/polyfills",
+            "addons/design-system/lint",
+            "addons/design-system/ui-vue",
+            "addons/design-system/lsr"
+        ],
+        "astro-static": [
+            "addons/design-system/core",
+            "addons/design-system/css",
+            "addons/design-system/polyfills",
+            "addons/design-system/lint",
+            "addons/design-system/ui-vue",
+            "addons/design-system/astro",
+            "addons/design-system/astro-vue",
+            "addons/design-system/astro-static"
+        ],
+        "astro-cms-frontend": [
+            "addons/design-system/core",
+            "addons/design-system/css",
+            "addons/design-system/polyfills",
+            "addons/design-system/lint",
+            "addons/design-system/ui-vue",
+            "addons/design-system/astro",
+            "addons/design-system/astro-cms"
+        ]
+    },
+    "steps": [
+        "Run pnpm install",
+        "Astro variants: the project's astro must be 7.4.9 or later (7.3.9 or later on the 7.3 line); @astrojs/vue declares astro ^7.0.0, but its renderer needs the app entrypoint of those releases, and an older locked astro fails pnpm run build with `Rolldown failed to resolve import \"virtual:astro:app-entrypoint/@astrojs/vue\"`: raise it with pnpm update astro",
+        "Rewrite the token file (resources/css/tokens.css, assets/css/tokens.css or src/styles/tokens.css) from the design: it holds neutral values for every token the components read until then (edit them in place, remove none); record the tokens in docs/design-system/tokens.md and the components in components.md",
+        "Run pnpm run storybook to see the components with the project's tokens, and pnpm run stylelint",
+        "pnpm run test:a11y (keyboard and axe tests of the components, local only) needs the browsers once: pnpm exec playwright install chromium firefox webkit, and a pnpm run storybook:build before each run",
+        "The components are now the project's: edit them freely and record a deliberate change in docs/design-system/components.md. Later fixes and new components arrive as changelog entries of the app templates, which the esoul-project-update skill applies"
+    ]
+}

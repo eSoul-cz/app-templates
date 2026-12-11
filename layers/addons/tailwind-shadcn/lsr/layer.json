@@ -1,0 +1,1 @@
+{"description": "Tailwind 4 and shadcn-vue conventions for the LSR frontend: the CSS entry assets/css/tailwind.css with the shadcn tokens, components.json, cn(), the design-system folder with the Button primitive, the Home page, and the Tailwind Vite and Prettier plugins."}

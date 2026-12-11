@@ -1,0 +1,22 @@
+---
+// The Astro counterpart of AppAlert (Vue): `danger` and `warning` are role="alert", `info` and `success` role="status"; the same CSS and data-* tone.
+// Other attributes go to the element (a `role` among them overrides).
+import './AppAlert.css';
+
+interface Props {
+    tone?: 'info' | 'success' | 'warning' | 'danger';
+    title?: string;
+    class?: string;
+    [attribute: string]: unknown;
+}
+
+const { tone = 'info', title, class: className, ...attributes } = Astro.props;
+const role = tone === 'danger' || tone === 'warning' ? 'alert' : 'status';
+---
+
+<div class:list={['app-alert', className]} role={role} data-tone={tone} {...attributes}>
+    {title && <p class="app-alert__title">{title}</p>}
+    <div class="app-alert__body">
+        <slot />
+    </div>
+</div>

@@ -27,7 +27,7 @@ final class AddonsCommand extends Command
             'json',
             null,
             InputOption::VALUE_NONE,
-            'Print a JSON list of {"name", "description", "variants": [variant, ...], "carriedBy"?: [variant, ...], "ci"?: {"extraPrepareCommands": [...]}} instead of a table (the CI reads it; `carriedBy` are the declared variants that always carry the addon, the "addons" key of variants/<name>.json)',
+            'Print a JSON list of {"name", "description", "variants": [variant, ...], "defaultFor": [variant, ...], "conflicts": [addon, ...], "carriedBy"?: [variant, ...], "ci"?: {"extraPrepareCommands": [...]}} instead of a table (the CI reads it; `defaultFor` are the variants whose build applies the addon unless asked otherwise, `defaultAddons` of variants/<name>.json; `carriedBy` are the declared variants that always carry it, the "addons" key)',
         );
     }
 
@@ -45,11 +45,23 @@ final class AddonsCommand extends Command
                 }
             }
 
-            /** @var list<array{name: string, description: string, variants: list<string>, carriedBy?: list<string>, ci?: array{extraPrepareCommands: list<string>}}> $addons */
+            /** @var list<array{name: string, description: string, variants: list<string>, defaultFor: list<string>, conflicts: list<string>, carriedBy?: list<string>, ci?: array{extraPrepareCommands: list<string>}}> $addons */
             $addons = [];
             foreach ($loader->names() as $name) {
                 $addon = $loader->inRepository($name);
-                $entry = ['name' => $addon->name, 'description' => $addon->description, 'variants' => array_keys($addon->variants)];
+                $defaultFor = [];
+                foreach (array_keys($addon->variants) as $variant) {
+                    if (in_array($addon->name, $catalog->variant($variant)->defaultAddons, true)) {
+                        $defaultFor[] = $variant;
+                    }
+                }
+                $entry = [
+                    'name' => $addon->name,
+                    'description' => $addon->description,
+                    'variants' => array_keys($addon->variants),
+                    'defaultFor' => $defaultFor,
+                    'conflicts' => $addon->conflicts,
+                ];
                 if (isset($carriedBy[$name])) {
                     $entry['carriedBy'] = $carriedBy[$name];
                 }
@@ -71,10 +83,12 @@ final class AddonsCommand extends Command
         }
 
         $io->table(
-            ['Addon', 'Variants', 'Description'],
+            ['Addon', 'Variants', 'Default for', 'Conflicts with', 'Description'],
             array_map(static fn ($addon): array => [
                 $addon['name'],
                 implode(', ', array_map(static fn (string $variant): string => in_array($variant, $addon['carriedBy'] ?? [], true) ? $variant . ' (always)' : $variant, $addon['variants'])),
+                implode(', ', $addon['defaultFor']),
+                implode(', ', $addon['conflicts']),
                 $addon['description'],
             ], $addons),
         );

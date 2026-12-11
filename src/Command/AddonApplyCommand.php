@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace ESoul\AppTemplates\Command;
 
+use ESoul\AppTemplates\Addon;
 use ESoul\AppTemplates\AddonApplier;
 use ESoul\AppTemplates\AddonInstaller;
 use ESoul\AppTemplates\AddonLoader;
@@ -69,6 +70,7 @@ final class AddonApplyCommand extends Command
             $record = ProjectRecord::read($project);
             $variant = $record->variant();
             $addon->layersFor($variant);
+            $this->refuseConflicts($addon, $record, $loader);
 
             $warning = $this->freshnessWarning($record->commit());
             if ($warning !== null) {
@@ -77,7 +79,7 @@ final class AddonApplyCommand extends Command
 
             // Everything is planned (and so validated) before the first write; the record goes in with the files.
             $workspace = new AddonWorkspace($project);
-            $report = new AddonApplier($catalog)->apply($addon, $variant, $workspace, false);
+            $report = new AddonApplier($catalog)->apply($addon, $variant, $workspace, false, [...$record->addonNames(), $addon->name]);
             $workspace->write(ProjectRecord::PATH, $record->withAddon($addon)->encode());
             $workspace->flush();
 
@@ -93,13 +95,18 @@ final class AddonApplyCommand extends Command
             $io->writeln(sprintf('Applied addon <info>%s</info> to %s (variant %s).', $addon->name, $project, $variant));
             $this->printReport($io, $report);
 
-            if ($input->getOption('no-install') !== true) {
-                $guidelines = StringOption::get($input, 'guidelines-bin');
-                if ( ! str_starts_with($guidelines, '/')) {
-                    $guidelines = $this->root . '/' . $guidelines;
+            $guidelines = StringOption::get($input, 'guidelines-bin');
+            if ( ! str_starts_with($guidelines, '/')) {
+                $guidelines = $this->root . '/' . $guidelines;
+            }
+            $installer = new AddonInstaller($this->runner, $guidelines);
+            if ($input->getOption('no-install') === true) {
+                foreach ($installer->pending($project, $report) as $command) {
+                    $io->writeln(sprintf('Not run (--no-install): <comment>%s</comment>', $command));
                 }
+            } else {
                 try {
-                    foreach (new AddonInstaller($this->runner, $guidelines)->install($project, $report) as $command) {
+                    foreach ($installer->install($project, $report) as $command) {
                         $io->writeln(sprintf('Ran <comment>%s</comment>', $command));
                     }
                 } catch (TemplateException $e) {
@@ -121,6 +128,34 @@ final class AddonApplyCommand extends Command
         }
 
         return self::SUCCESS;
+    }
+
+    /**
+     * A project has one of two conflicting addons (`conflicts` in the manifest, either side): the one it has recorded stays, the new one is refused before
+     * anything is written. An addon of this repository that the record names is read for its own `conflicts`; an external one is judged by the new addon's list.
+     */
+    private function refuseConflicts(Addon $addon, ProjectRecord $record, AddonLoader $loader): void {
+        $known = $loader->names();
+        foreach ($record->addonNames() as $name) {
+            if ($name === $addon->name) {
+                continue;
+            }
+            $conflicts = in_array($name, $known, true)
+                ? $addon->conflictsWith($loader->inRepository($name))
+                : in_array($name, $addon->conflicts, true);
+            if ($conflicts) {
+                throw new TemplateException(sprintf(
+                    'The addon "%s" conflicts with "%s", which this project has recorded in %s: a project has one of them. Nothing was written. '
+                    . 'Migrate the project from "%s" to "%s" first (the how-to of the addon "%s"), then record the change by hand in the file.',
+                    $addon->name,
+                    $name,
+                    ProjectRecord::PATH,
+                    $name,
+                    $addon->name,
+                    $addon->name,
+                ));
+            }
+        }
     }
 
     /** Warns (never refuses) when the template changed after the commit the project is on; what that means is for the update skill to judge. */

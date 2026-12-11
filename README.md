@@ -454,7 +454,7 @@ There are no template version tags: **the `main` HEAD of a variant repository is
 3. On `main` the `Jenkinsfile` has a second part after the builder checks (stages `Publish: checkout`, `Publish: prepare`, `Check <variant>`,
    `E2E astro-cms publish`, `Addons: list`, `Check <variant> + <addon>`, `Publish variants`): for each variant that declares `ci` in its manifest (`bin/templates variants --json`,
    read in `Publish: prepare`, in the order of the variant names: every variant today) it
-   builds the variant and runs the checks the variant's own CI runs. Then, for each addon of `addons/*.json` (`bin/templates addons --json`) and each variant
+   builds the variant and runs the checks the variant's own CI runs (the check commands of the kind, and `pnpm run --if-present stylelint` and `pnpm run --if-present storybook:build` since `jenkins-libraries` c31a2c5, so every variant with the `design-system` addon has its Stylelint and its Storybook built there; `laravelPipeline`, `lsrPipeline` and `astroPipeline` run both in a project when its `package.json` has the scripts, and `test:a11y` stays local). Then, for each addon of `addons/*.json` (`bin/templates addons --json`) and each variant
    it declares that is in that list and does not carry it already (`carriedBy`), it builds the variant with the addon (`bin/templates build <variant> --addon=<addon>`) and runs the same checks of the
    variant's `kind` (stage `Check <variant> + <addon>`, with the `extraPrepareCommands` of the carried addons first); each addon alone, never combinations. Only when **every** check passed it runs
    `bin/templates publish <variant>` for each variant; a failure of an addon stage blocks it like a failure of a variant. Besides the variant

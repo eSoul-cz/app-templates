@@ -9,8 +9,12 @@ use ESoul\AppTemplates\AddonLoader;
 use ESoul\AppTemplates\Builder;
 use ESoul\AppTemplates\Catalog;
 use ESoul\AppTemplates\TemplateException;
+use FilesystemIterator;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use RecursiveDirectoryIterator;
+use RecursiveIteratorIterator;
+use SplFileInfo;
 use Symfony\Component\Filesystem\Filesystem;
 
 /** The two styling addons of the real catalogue: a project has exactly one of them, and the variants that had a styling system default to the kit. */
@@ -121,6 +125,48 @@ final class StylingAddonsTest extends TestCase
             if (is_file($built . '/.npmrc')) {
                 self::assertStringNotContainsString('@esoul-cz', (string) file_get_contents($built . '/.npmrc'));
             }
+        } finally {
+            new Filesystem()->remove($out);
+        }
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function astroVariants(): iterable {
+        yield 'astro-static' => ['astro-static'];
+        yield 'astro-cms-frontend' => ['astro-cms-frontend'];
+    }
+
+    /**
+     * `scripts/verify-dist.mjs` expects no page of a build that has no HTML and whose project has no page source below src/pages (the
+     * styling-neutral base); a build with a styling addon has page sources and is verified in full. The neutral build checks of the
+     * Jenkinsfile run `pnpm verify` on the first, this pins what the second relies on.
+     */
+    #[DataProvider('astroVariants')]
+    public function test_only_the_styling_addons_bring_the_pages_that_the_build_verification_requires(string $variant): void {
+        $builder = new Builder($this->catalog);
+        $pageSources = static function (string $project): array {
+            $found = [];
+            $pages = $project . '/src/pages';
+            if (is_dir($pages)) {
+                foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator($pages, FilesystemIterator::SKIP_DOTS)) as $file) {
+                    if ($file instanceof SplFileInfo && preg_match('/\.(astro|md|mdx|html)$/', $file->getFilename()) === 1) {
+                        $found[] = substr($file->getPathname(), strlen($pages) + 1);
+                    }
+                }
+            }
+            sort($found);
+
+            return $found;
+        };
+        $out = sys_get_temp_dir() . '/esoul-pages-' . bin2hex(random_bytes(4));
+
+        try {
+            self::assertSame([], $pageSources($builder->build($variant, $out . '/neutral', null, [], false)));
+
+            $designSystem = $pageSources($builder->build($variant, $out . '/design-system'));
+            self::assertNotSame([], $designSystem);
+            self::assertContains('404.astro', $designSystem);
+            self::assertSame($designSystem, $pageSources($builder->build($variant, $out . '/tailwind', 'abc1234', [$this->loader->inRepository('tailwind-shadcn')])));
         } finally {
             new Filesystem()->remove($out);
         }

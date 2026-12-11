@@ -26,6 +26,14 @@ Migration: what an existing project must do (or "none").
 
 ## Unreleased
 
+### 2026-12-11: `pnpm verify` accepts the styling-neutral base of the Astro variants, and the CI checks it
+
+Affects: `astro-static`, `astro-cms-frontend` / layers `astro/static` (`scripts/verify-dist.mjs`), `astro/cms-client` (`scripts/verify-extra.mjs`); the `Jenkinsfile` of this repository
+
+`bin/templates build <variant> --no-default-addons` (no styling addon, so no layout and no page: they come from `design-system` or `tailwind-shadcn`) built but failed `pnpm verify` with "Missing the home page". `verify-dist.mjs` now treats a project as pageless when its build has no HTML page and `src/pages` has no page source (`.astro`, `.md`, `.mdx`, `.html`; endpoints do not count): it then expects no home page, 404 page and sitemap, and still checks `robots.txt`, `llms.txt` and the CMS export and media. `verify-extra.mjs` receives the flag `pageless` and skips the comparison of the pages with the export. A project that has page sources, which is every build with a styling addon, is verified exactly as before (a missing home page, 404 page, sitemap or page of the export still fails). The base cannot ship a page of its own for the neutral build, because an addon only adds files (ADR-0005). The `Jenkinsfile` builds every variant that has default addons also with `--no-default-addons` and runs its checks (`Check <variant> without default addons`), `pnpm verify` of the Astro variants included.
+
+Migration: none for a project that carries a styling addon. A project that removed its pages and wants the neutral behavior takes `scripts/verify-dist.mjs` (and `scripts/verify-extra.mjs` of `astro-cms-frontend`) from the template.
+
 ### 2026-12-11: `lsr-inertia` takes the LSR releases of 11 Dec (routing 0.6, ORM 0.4.3, RoadRunner 0.1.20, PHP 8.6)
 
 Affects: `lsr-inertia` / layer `lsr/base` (`composer.json`, `README.md`)

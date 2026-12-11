@@ -6,7 +6,7 @@ import { join, resolve } from 'node:path';
 // Node runs the routes module of the pages as it is (type stripping), so the checks use the same paths as the build.
 import { createRoutes } from '../src/lib/cms/routes.ts';
 
-export default async function verifyCms({ dist, pages, fail, noindex, nonCanonical, sitemap, stagingGate }) {
+export default async function verifyCms({ dist, pages, fail, noindex, nonCanonical, sitemap, stagingGate, pageless }) {
     const cacheDir = resolve(process.cwd(), process.env.CMS_CACHE_DIR ?? 'node_modules/.astro/cms');
     const sourcePath = join(cacheDir, 'source.json');
     if (!existsSync(sourcePath)) return fail(`Missing ${sourcePath}: the build did not load the CMS export.`);
@@ -17,10 +17,11 @@ export default async function verifyCms({ dist, pages, fail, noindex, nonCanonic
     const attr = (html, pattern) => html.match(pattern)?.[1] ?? null;
 
     // Every page of the export exists as HTML in its language, every language has its 404 page, and no page exists that the
-    // export does not know.
+    // export does not know. The styling-neutral base (`pageless`: no page route in the project, see verify-dist.mjs) renders no
+    // page, so nothing of the export is expected there; the export, the media and the other checks below still run.
     const errorPages = new Map(routes.locales.map((code) => [trim(`${code === routes.defaultLocale ? '' : `/${code}`}/404`), code]));
     const expected = new Map(data.pages.map((page) => [trim(routes.pathOf(page)), page]));
-    for (const path of [...expected.keys(), ...errorPages.keys()]) if (!pages.has(path)) fail(`Missing page ${path} from the export.`);
+    if (!pageless) for (const path of [...expected.keys(), ...errorPages.keys()]) if (!pages.has(path)) fail(`Missing page ${path} from the export.`);
     for (const path of pages.keys()) if (!expected.has(path) && !errorPages.has(path)) fail(`Page ${path} is not in the export.`);
     for (const [path, code] of errorPages) {
         const lang = pages.has(path) ? attr(pages.get(path), /<html[^>]*\slang="([^"]+)"/i) : code;

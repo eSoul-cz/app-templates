@@ -10,10 +10,12 @@
 //   - robots.txt exists; with PUBLIC_NOINDEX=true it disallows everything, every page is noindex and there is no
 //     sitemap; otherwise the sitemap lists exactly the indexable pages (no noindex page) and every entry has `lastmod`,
 //   - llms.txt exists and, outside the staging gate, lists every indexable page and no noindex page.
+//   - a build without any page is the styling-neutral base (see `pageless` below): then only robots.txt and llms.txt are checked.
 //
 // Layers may add checks: an optional `scripts/verify-extra.mjs` default-exports
-// `async ({ dist, pages, fail, noindex, nonCanonical, sitemap, stagingGate })`
-// (`sitemap` maps the path of every sitemap entry to its `lastmod`; `stagingGate` is PUBLIC_NOINDEX=true).
+// `async ({ dist, pages, fail, noindex, nonCanonical, sitemap, stagingGate, pageless })`
+// (`sitemap` maps the path of every sitemap entry to its `lastmod`; `stagingGate` is PUBLIC_NOINDEX=true; `pageless` is true for the
+// styling-neutral base: no page expected, nothing to compare with).
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -57,8 +59,23 @@ const pathOf = (file) =>
 const pages = new Map(htmlFiles.map((file) => [pathOf(file), readFileSync(file, 'utf8')]));
 const attr = (html, pattern) => html.match(pattern)?.[1] ?? null;
 
-if (!pages.has('/')) fail('Missing the home page (index.html).');
-if (!pages.has('/404')) fail('Missing 404.html.');
+// The styling-neutral base (`bin/templates build --no-default-addons`) has no layout and no page of its own: the styling addons
+// bring them (ADR-0005: an addon only adds files, so the base cannot ship a page that an addon replaces). Such a build has no HTML,
+// and the sitemap integration writes no sitemap for it. It is "pageless" when the build has no HTML page AND the project has no page
+// source (`.astro`, `.md`, `.mdx`, `.html` below src/pages; endpoints such as robots.txt.ts are no pages): nothing is expected but
+// robots.txt and llms.txt. A project that has page sources (every build with a styling addon) is verified in full, so a page whose
+// build is missing, the home page and the 404 page above all, still fails there.
+const pagesDir = join(root, 'src/pages');
+const pageSources = existsSync(pagesDir)
+    ? readdirSync(pagesDir, { recursive: true }).filter((file) => /\.(astro|md|mdx|html)$/.test(String(file)))
+    : [];
+const pageless = pages.size === 0 && pageSources.length === 0;
+if (pageless) {
+    console.warn('verify-dist: no page in src/pages and none built: the styling-neutral base, home page, 404 page and sitemap are not expected.');
+} else {
+    if (!pages.has('/')) fail('Missing the home page (index.html).');
+    if (!pages.has('/404')) fail('Missing 404.html.');
+}
 
 /** 404.html, and <prefix>/404.html of a site in several languages. */
 const isErrorPage = (path) => path === '/404' || path.endsWith('/404');
@@ -118,6 +135,8 @@ const sitemap = new Map();
 if (stagingGate) {
     for (const path of pages.keys()) if (!noindex.has(path)) fail(`${path}: PUBLIC_NOINDEX=true but the page is indexable.`);
     if (existsSync(join(dist, 'sitemap-index.xml'))) fail('PUBLIC_NOINDEX=true but sitemap-index.xml exists.');
+} else if (pageless) {
+    // No page, no sitemap (the integration writes none).
 } else if (!existsSync(join(dist, 'sitemap-index.xml'))) {
     fail('Missing sitemap-index.xml (the sitemap integration only logs its errors).');
 } else {
@@ -162,7 +181,7 @@ if (!existsSync(llmsPath)) {
 const extra = join(root, 'scripts/verify-extra.mjs');
 if (existsSync(extra)) {
     const { default: run } = await import(pathToFileURL(extra).href);
-    await run({ dist, pages, fail, noindex, nonCanonical, sitemap, stagingGate });
+    await run({ dist, pages, fail, noindex, nonCanonical, sitemap, stagingGate, pageless });
 }
 
 if (problems.length > 0) {

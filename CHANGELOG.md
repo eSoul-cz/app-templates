@@ -26,6 +26,14 @@ Migration: what an existing project must do (or "none").
 
 ## Unreleased
 
+### 2026-12-11: Render guidelines 0.10.0
+
+Affects: `laravel-inertia`, `laravel-inertia-filament`, `laravel-filament`, `laravel-cms`, `laravel-lunar`, `lsr-inertia`, `astro-cms`, addon `design-system` / layers `laravel/base`, `lsr/base`, `astro-cms/root`, `addons/design-system/core`
+
+`esoul-cz/guidelines` is required at `^0.10` (it was `^0.9`) by the three layers that ship a framework `composer.json` and by the builder, and the repository's own `esoul-guidelines.lock` is rendered with it. 0.10.0 adds the guideline layer `package/design-system`, which the `design-system` addon selects (the variants themselves keep the same layers), so the version is required before taking that addon.
+
+Migration: raise `esoul-cz/guidelines` to `^0.10` and run `composer update esoul-cz/guidelines -W` (it re-renders `docs/project_guidelines/` through `esoul-guidelines sync`). Required before `addon:apply design-system`; Astro frontends without a Composer dependency use the 0.10 PHAR or Docker image.
+
 ### 2026-12-09: Storybook of the Astro variants keeps story markup and loads the fonts; one a11y test per story; an override of another component has one class more
 
 Affects: addon `design-system` (variants `astro-static`, `astro-cms-frontend`; the a11y parts also `laravel-inertia`, `laravel-inertia-filament`, `laravel-lunar`, `lsr-inertia`) / layers `astro/static` (`src/config/fonts.mjs`, `src/config/fonts.d.mts`, `astro.config.mjs`), `astro/cms-client` (`astro.config.mjs`), `addons/design-system/astro` (`.storybook/main.ts`, `.storybook/preview.ts`, `ui/storyLayouts.ts`, `ui/AppCard/AppCard.astro.stories.ts`, `playwright.a11y.config.ts`), `addons/design-system/ui-vue` (`a11y-harness.ts`, `stories.a11y.spec.ts`, `AppCard/AppCard.vue.stories.ts`), `addons/design-system/vue` and `addons/design-system/lsr` (`playwright.a11y.config.ts`), `addons/design-system/core` (`docs/design-system/README.md`)

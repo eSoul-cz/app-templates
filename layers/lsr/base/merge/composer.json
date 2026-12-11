@@ -1,6 +1,6 @@
 {
     "require-dev": {
-        "esoul-cz/guidelines": "^0.9"
+        "esoul-cz/guidelines": "^0.10"
     },
     "scripts": {
         "post-update-cmd": [

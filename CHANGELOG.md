@@ -26,6 +26,14 @@ Migration: what an existing project must do (or "none").
 
 ## Unreleased
 
+### 2026-12-14: The Laravel and LSR Jenkinsfiles carry the job's own Komodo key
+
+Affects: `laravel-cms`, `laravel-filament`, `laravel-inertia`, `laravel-inertia-filament`, `laravel-lunar`, `lsr-inertia` / layers `laravel/base`, `laravel/inertia-vue`, `lsr/base` (`Jenkinsfile`)
+
+`laravelPipeline` and `lsrPipeline` deploy a rule's `stack` with `komodoCredentialsId`, the id of the job's own Komodo key (a Username with password credential `komodo-deploy-<repository>` in the job's folder: API key and secret of a non-admin Komodo service user `jenkins-<repository>` that may only Execute the job's stacks), as the Astro layers do since 2026-12-13. The Jenkinsfiles carry the key with a placeholder next to the deploy rule; without `stack` it is not used. Until 2027-01-31 a deploy build without the key tests, pushes its images and skips `Deploy` as UNSTABLE; from then on it fails before its first node.
+
+Migration: when a deploy rule has `stack`, create the Komodo service user, its key and the folder credential, then add `komodoCredentialsId: 'komodo-deploy-<repository>'` to the pipeline call in the Jenkinsfile (or replace the placeholder).
+
 ### 2026-12-13: The Astro image and publisher Jenkinsfiles deploy with the job's own Komodo key
 
 Affects: `astro-ssr`, `astro-cms-frontend` / layers `astro/ssr`, `astro/cms-client` (`Jenkinsfile`)

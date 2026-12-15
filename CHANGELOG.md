@@ -26,6 +26,14 @@ Migration: what an existing project must do (or "none").
 
 ## Unreleased
 
+### 2026-12-15: The dev container starts on a clean checkout
+
+Affects: `laravel-cms`, `laravel-filament`, `laravel-inertia`, `laravel-inertia-filament`, `laravel-lunar` / layer `laravel/base` (`docker/dev/Dockerfile`, `docker/dev/start`, `docker/dev/supervisor-vite.conf`)
+
+A fresh checkout with `.env` copied from `.env.example` did not come up in Docker. The dev image now installs `libatomic`, which the Node binary needs (pnpm failed to find Node). `start` clears the config, route and view caches first and clears the application cache only after `migrate`, because the default database cache store has no table before the migrations. It also generates the application key when `.env` still has the empty `APP_KEY=` and no key comes from the environment, and unsets the empty variable so the new key is read from `.env`. Vite runs with `HOME=/home/sail`, so pnpm uses the sail user's home and not root's. Taken from plemenna_kniha #3638 (Jan Drlý).
+
+Migration: take `docker/dev/Dockerfile`, `docker/dev/start` and `docker/dev/supervisor-vite.conf` from the template (or apply the same four changes to adapted copies), then `docker compose up -d --build`.
+
 ### 2026-12-14: The Laravel and LSR Jenkinsfiles carry the job's own Komodo key
 
 Affects: `laravel-cms`, `laravel-filament`, `laravel-inertia`, `laravel-inertia-filament`, `laravel-lunar`, `lsr-inertia` / layers `laravel/base`, `laravel/inertia-vue`, `lsr/base` (`Jenkinsfile`)

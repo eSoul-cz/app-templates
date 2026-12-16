@@ -50,6 +50,14 @@ jenkins-libraries no longer deploys with the global admin Komodo key: `astroPipe
 
 Migration: create the Komodo service user, its key and the folder credential, then add `komodoCredentialsId: 'komodo-deploy-<repository>'` next to `stack` in the Jenkinsfile.
 
+### 2026-12-13: `MoneyFormatter::formatCompact()`
+
+Affects: `laravel-inertia`, `laravel-filament`, `laravel-inertia-filament`, `laravel-lunar` (and the backend of `laravel-cms`) / layer `laravel/base` (`app/Domain/ValueObjects/MoneyFormatter.php`).
+
+`MoneyFormatter::formatCompact()` formats like `format()`, but a whole amount has no fraction (`1 500 Kč` instead of `1 500,00 Kč`), for prices on a page; an amount with minor units keeps both digits (`1 500,50 Kč`). `format()` is unchanged.
+
+Migration: optional; copy the method (and its tests) from the template's `MoneyFormatter`.
+
 ### 2026-12-11: `pnpm verify` accepts the styling-neutral base of the Astro variants, and the CI checks it
 
 Affects: `astro-static`, `astro-cms-frontend` / layers `astro/static` (`scripts/verify-dist.mjs`), `astro/cms-client` (`scripts/verify-extra.mjs`); the `Jenkinsfile` of this repository

@@ -17,9 +17,10 @@ http:
     # above stays for the container health check and the smoke test.
     fcgi:
         address: tcp://0.0.0.0:9000
+    # RoadRunner v3 runs middleware left to right: static answers asset requests before http_metrics counts them.
     middleware:
-        - http_metrics
         - static
+        - http_metrics
     # Only the compiled Vite assets are public (see docker/prepare-runtime.sh); never the source tree.
     static:
         dir: /var/www/public

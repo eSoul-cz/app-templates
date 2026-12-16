@@ -26,6 +26,14 @@ Migration: what an existing project must do (or "none").
 
 ## Unreleased
 
+### 2026-12-16: The RoadRunner middleware keeps its order under RoadRunner v3
+
+Affects: `lsr-inertia` / layer `lsr/base` (`.rr.yaml`)
+
+The `esoul-starters/php-cli-roadrunner:8.5` image moves to RoadRunner v3, which runs `http.middleware` left to right (v2025 ran the list right to left). The list is now `static`, `http_metrics`, so `static` still answers asset requests before `http_metrics` counts a request, as it did under v2025.
+
+Migration: reverse the `http.middleware` list in `.rr.yaml` (and in any `.rr.yaml` a server mounts over the image's) before the app is next built from the RoadRunner v3 image.
+
 ### 2026-12-15: The dev container starts on a clean checkout
 
 Affects: `laravel-cms`, `laravel-filament`, `laravel-inertia`, `laravel-inertia-filament`, `laravel-lunar` / layer `laravel/base` (`docker/dev/Dockerfile`, `docker/dev/start`, `docker/dev/supervisor-vite.conf`)

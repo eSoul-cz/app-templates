@@ -107,19 +107,22 @@ class DbInstall
                     $currTableVersion = $tableVersions[$tableName] ?? '0.0';
                     $maxVersion = $currTableVersion;
                     foreach ($info->modifications as $version => $queries) {
-                        // Check versions
-                        if ($version !== 'always') {
-                            if (version_compare($currTableVersion, $version) > 0) {
-                                // Skip if this version have already been processed
-                                continue;
-                            }
-                            if (version_compare($maxVersion, $version) < 0) {
-                                $maxVersion = $version;
-                            }
+                        // The version the table already has is applied: running it again only fails.
+                        if ( ! TableModification::isPending($currTableVersion, $version)) {
+                            continue;
+                        }
+                        $version = (string) $version;
+                        if ($version !== 'always' && version_compare($maxVersion, $version) < 0) {
+                            $maxVersion = $version;
                         }
 
                         // Run ALTER TABLE queries for current version
                         foreach ($queries as $query) {
+                            if (TableModification::isAlreadyApplied($connection, $tableName, $query)) {
+                                // E.g. a column that CREATE TABLE already made on a fresh database.
+                                self::printDebug('Already applied: ' . $tableName . ' - ' . $query, $output);
+                                continue;
+                            }
                             self::printDebug('Altering table: ' . $tableName . ' - ' . $query, $output);
                             try {
                                 $connection->query("ALTER TABLE %n {$query};", $tableName);

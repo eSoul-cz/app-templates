@@ -32,7 +32,7 @@ Affects: `lsr-inertia` / layer `lsr/base` (`src/Install/DbInstall.php`, `src/Ins
 
 `DbInstall` skipped a `modifications` version only when the table's recorded version was higher, so the version a table already had ran again on every `app:install` (each container start); its `ADD` failed with 1060, which was caught but logged as ERROR by the DB layer. A version now runs only while the table's version is lower (`always` every time), and an `ADD` of a column the table already has (a fresh database whose `CREATE TABLE` has it) is skipped. Other failures still log and fail the install.
 
-Migration: take `src/Install/TableModification.php` and its test, and replace the version check at the top of the `modifications` loop in `src/Install/DbInstall.php` with `TableModification::isPending()` plus the `isAlreadyApplied()` skip before each `ALTER TABLE` (as in the template). Projects with their own `DbInstall` copy (from before the template) make the same change; nothing in the database changes.
+Migration: take `src/Install/TableModification.php` and its test, and replace the version check at the top of the `modifications` loop in `src/Install/DbInstall.php` with `TableModification::isPending()` plus the `isAlreadyApplied()` skip before each `ALTER TABLE` (as in the template). Projects with their own `DbInstall` copy (from before the template) make the same change; nothing in the database changes. A step appended to a version a table has already recorded used to re-run on every start (and so got applied); it now never applies, so a new step needs a new version.
 
 ### 2026-12-16: The RoadRunner middleware keeps its order under RoadRunner v3
 

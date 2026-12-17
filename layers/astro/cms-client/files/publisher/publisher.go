@@ -349,9 +349,11 @@ func (p *publisher) buildBatch(ctx context.Context, batch []int, force bool) {
 	p.prune()
 	p.save()
 
+	// The reports outlive a stop (SIGTERM cancels ctx): main waits for them until its shutdown deadline.
+	reportCtx := context.WithoutCancel(ctx)
 	p.reports.Go(func() {
 		for _, id := range batch {
-			p.report(ctx, fmt.Sprintf("/cms-api/v1/publishes/%d/status", id), callbackBody(out, message, ""))
+			p.report(reportCtx, fmt.Sprintf("/cms-api/v1/publishes/%d/status", id), callbackBody(out, message, ""))
 		}
 	})
 }
@@ -363,8 +365,9 @@ func (p *publisher) buildAtStart(ctx context.Context, force bool) {
 	if out.interrupted || out.skipped {
 		return
 	}
+	reportCtx := context.WithoutCancel(ctx)
 	p.reports.Go(func() {
-		p.report(ctx, "/cms-api/v1/publishes", callbackBody(out, out.messageFor(nil), "start"))
+		p.report(reportCtx, "/cms-api/v1/publishes", callbackBody(out, out.messageFor(nil), "start"))
 	})
 }
 

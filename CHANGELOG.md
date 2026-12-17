@@ -26,6 +26,14 @@ Migration: what an existing project must do (or "none").
 
 ## Unreleased
 
+### 2026-12-17: app:install no longer re-runs applied migration steps on every start
+
+Affects: `lsr-inertia` / layer `lsr/base` (`src/Install/DbInstall.php`, `src/Install/TableModification.php`, `tests/Install/TableModificationTest.php`)
+
+`DbInstall` skipped a `modifications` version only when the table's recorded version was higher, so the version a table already had ran again on every `app:install` (each container start); its `ADD` failed with 1060, which was caught but logged as ERROR by the DB layer. A version now runs only while the table's version is lower (`always` every time), and an `ADD` of a column the table already has (a fresh database whose `CREATE TABLE` has it) is skipped. Other failures still log and fail the install.
+
+Migration: take `src/Install/TableModification.php` and its test, and replace the version check at the top of the `modifications` loop in `src/Install/DbInstall.php` with `TableModification::isPending()` plus the `isAlreadyApplied()` skip before each `ALTER TABLE` (as in the template). Projects with their own `DbInstall` copy (from before the template) make the same change; nothing in the database changes.
+
 ### 2026-12-16: The RoadRunner middleware keeps its order under RoadRunner v3
 
 Affects: `lsr-inertia` / layer `lsr/base` (`.rr.yaml`)

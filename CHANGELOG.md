@@ -26,6 +26,14 @@ Migration: what an existing project must do (or "none").
 
 ## Unreleased
 
+### 2026-12-17: The publisher sends the reports of a finished build despite a stop
+
+Affects: `astro-cms-frontend` / layer `astro/cms-client` (`publisher/publisher.go`, `publisher/main.go`, `publisher/publisher_test.go`, `publisher/api_test.go`)
+
+A SIGTERM cancelled the run context, so the result reports of a build that had just finished failed at once and the CMS kept the publish running until its stale limit. The reports now run on `context.WithoutCancel`, and `main` waits for them within its 5 s shutdown deadline, then logs a warning if any is still out. The token test also covers `POST /rollbacks` and `GET /release`. Found in cap-teamwear-fe#121.
+
+Migration: take the four changed files of `publisher/`; nothing else changes (the next publisher image carries the fix).
+
 ### 2026-12-17: app:install no longer re-runs applied migration steps on every start
 
 Affects: `lsr-inertia` / layer `lsr/base` (`src/Install/DbInstall.php`, `src/Install/TableModification.php`, `tests/Install/TableModificationTest.php`)

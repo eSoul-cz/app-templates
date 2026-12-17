@@ -87,7 +87,18 @@ func main() {
 	for _, server := range servers {
 		_ = server.Shutdown(shutdown)
 	}
-	p.reports.Wait()
+	// Reports of builds that just finished still go out, within the same deadline: the whole stop stays inside Docker's
+	// 10 s grace period.
+	reported := make(chan struct{})
+	go func() {
+		p.reports.Wait()
+		close(reported)
+	}()
+	select {
+	case <-reported:
+	case <-shutdown.Done():
+		log.Warn("stopping before every report reached the CMS; Refresh status in the CMS asks the publisher")
+	}
 	log.Info("stopped")
 }
 

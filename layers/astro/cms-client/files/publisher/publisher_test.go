@@ -316,3 +316,20 @@ func TestTheMessageOfALargeFailedBatchFitsTheCMS(t *testing.T) {
 		t.Errorf("message %q", got)
 	}
 }
+
+// A stop (SIGTERM cancels the run context) right after a build must not drop its report: the CMS would keep the publish
+// running until its stale limit although the release is live.
+func TestTheReportOfAFinishedBuildSurvivesAStop(t *testing.T) {
+	p, cms := newTestPublisher(t, `true`)
+	cms.statuses = []int{503, 201}
+	p.retryDelays = []time.Duration{100 * time.Millisecond}
+	ctx, cancel := context.WithCancel(context.Background())
+
+	p.buildAtStart(ctx, false)
+	cancel()
+	p.reports.Wait()
+
+	if got := len(cms.received()); got != 2 {
+		t.Errorf("%d attempts after the stop, want the retry that the CMS accepts (2)", got)
+	}
+}

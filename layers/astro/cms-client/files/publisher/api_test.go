@@ -30,6 +30,12 @@ func TestTheAPIAnswersOnlyTheCMSToken(t *testing.T) {
 		if status, _ := call(t, p, "GET", "/publishes/1", token, ""); status != http.StatusUnauthorized {
 			t.Errorf("token %q: %d", token, status)
 		}
+		if status, _ := call(t, p, "POST", "/rollbacks", token, `{}`); status != http.StatusUnauthorized {
+			t.Errorf("rollback, token %q: %d", token, status)
+		}
+		if status, _ := call(t, p, "GET", "/release", token, ""); status != http.StatusUnauthorized {
+			t.Errorf("release, token %q: %d", token, status)
+		}
 	}
 	if _, ok := p.lookup(1); ok {
 		t.Error("an unauthenticated publish was queued")

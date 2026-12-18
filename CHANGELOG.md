@@ -26,6 +26,22 @@ Migration: what an existing project must do (or "none").
 
 ## Unreleased
 
+### 2026-12-18: laravel-cms and laravel-filament pass Prepare without Wayfinder
+
+Affects: `laravel-cms`, `laravel-filament` / layer `laravel/base` (`Jenkinsfile`)
+
+The default `prepareCommand` of `laravelPipeline` ends with `php artisan wayfinder:generate`, but the variants with `"wayfinder": false` have no Wayfinder, so their Prepare stage failed (also on `main` of template-laravel-cms). The base Jenkinsfile now sets `prepareCommand` to the default without that step; the `laravel/inertia-vue` Jenkinsfile, which the Wayfinder variants use, keeps the default. Addons still append their steps through `extraPrepareCommands`. Found in app-templates#40 (prague-bio-backend#1).
+
+Migration: a project from `laravel-cms` or `laravel-filament` adds `prepareCommand: 'cp .env.example .env && php artisan key:generate --ansi && php artisan config:clear',` with its comment to the `laravelPipeline` call of its `Jenkinsfile`. Projects with Wayfinder do nothing.
+
+### 2026-12-18: The Astro browser tests install pnpm in the Playwright image
+
+Affects: `astro-static`, `astro-cms-frontend` / layers `astro/static`, `astro/cms-client` (`Jenkinsfile`)
+
+The Playwright image has Node 26 but no pnpm (Node 26 ships without corepack), so the Browser tests stage ended with `pnpm: not found`. The `smoke` check now installs the pnpm of `packageManager` into `/tmp/pnpm-cli` and runs `pnpm test:e2e` with it. Found in app-templates#40 (prague-bio-frontend#2).
+
+Migration: replace `smoke: [enabled: true, image: …]` in the `Jenkinsfile` with the map that adds `command: 'npm install --global --prefix /tmp/pnpm-cli pnpm@12.21.0 && /tmp/pnpm-cli/bin/pnpm test:e2e'` (the version of `packageManager` in `package.json`; change both together).
+
 ### 2026-12-18: The Astro templates pass pnpm audit again (css-what override)
 
 Affects: `astro-static`, `astro-cms-frontend`, `astro-ssr` / layers `astro/static`, `astro/ssr` (`pnpm-workspace.yaml`)

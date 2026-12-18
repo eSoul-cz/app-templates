@@ -1,5 +1,5 @@
 import { readFile, stat } from 'node:fs/promises';
-import { relative } from 'node:path';
+import { dirname, relative, resolve } from 'node:path';
 
 /**
  * `export {default as AppButton} from './AppButton/AppButton.astro';` -> `{AppButton: {from: './AppButton/AppButton.astro', imported: 'default'}}`.
@@ -70,7 +70,7 @@ function barrelPlugin({ barrel = 'src/components/ui/index.ts' } = {}) {
         enforce: 'post',
         configResolved(config) {
             root = config.root;
-            barrelId = new URL(barrel, `file://${root}/`).pathname;
+            barrelId = resolve(root, barrel);
         },
         async transform(code, id) {
             const path = id.split('?')[0];
@@ -83,10 +83,10 @@ function barrelPlugin({ barrel = 'src/components/ui/index.ts' } = {}) {
                 if (resolved?.id.split('?')[0] === barrelId) candidates.push(declaration);
             }
             if (candidates.length === 0) return null;
-            const barrelDir = barrelId.slice(0, barrelId.lastIndexOf('/') + 1);
+            const barrelDir = dirname(barrelId);
             const rewritten = rewriteBarrelImports(code, candidates, await barrelExports(), (from) => {
                 // A root-relative specifier resolves the same way in the build and in the dev server.
-                const file = new URL(from, `file://${barrelDir}`).pathname;
+                const file = resolve(barrelDir, from);
                 return `/${relative(root, file)}`;
             });
             return rewritten === code ? null : { code: rewritten, map: null };
@@ -124,7 +124,7 @@ function layerOrderPlugin({ layers = 'src/styles/design-system/layers.css' } = {
         name: 'design-system:layer-order',
         enforce: 'pre',
         configResolved(config) {
-            layersId = new URL(layers, `file://${config.root}/`).pathname;
+            layersId = resolve(config.root, layers);
         },
         async transform(code, id) {
             const path = id.split('?')[0];

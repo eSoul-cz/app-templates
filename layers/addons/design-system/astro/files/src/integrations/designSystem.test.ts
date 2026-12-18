@@ -1,7 +1,10 @@
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { parseAst } from 'vite';
-import { describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-import { parseBarrel, parseLayerOrder, rewriteBarrelImports, withLayerOrder, type ImportDeclarationNode } from './designSystem.mjs';
+import { designSystem, parseBarrel, parseLayerOrder, rewriteBarrelImports, withLayerOrder, type ImportDeclarationNode } from './designSystem.mjs';
 
 const exports = parseBarrel(`
 export {default as AppButton} from './AppButton/AppButton.astro';
@@ -62,5 +65,40 @@ describe('layer order', () => {
         const stated = `${order}\n@layer components { .a { color: red } }`;
         expect(withLayerOrder(stated, order)).toBe(stated);
         expect(withLayerOrder('.a { color: red }', order)).toBe('.a { color: red }');
+    });
+});
+
+/** The two hooks the plugins have, called the way Vite calls them. */
+interface PluginHooks {
+    configResolved(config: { root: string }): void;
+    transform(this: unknown, code: string, id: string): Promise<{ code: string } | null>;
+}
+
+describe('a project in a folder with diacritics and spaces', () => {
+    let root: string;
+
+    beforeAll(async () => {
+        root = await mkdtemp(join(tmpdir(), 'Práce s mezerou-'));
+        await mkdir(join(root, 'src/components/ui'), { recursive: true });
+        await mkdir(join(root, 'src/styles/design-system'), { recursive: true });
+        await writeFile(join(root, 'src/components/ui/index.ts'), "export {default as AppButton} from './AppButton/AppButton.astro';\n");
+        await writeFile(join(root, 'src/styles/design-system/layers.css'), '@layer reset, components;\n');
+    });
+
+    afterAll(() => rm(root, { recursive: true, force: true }));
+
+    it('finds the barrel and rewrites its imports', async () => {
+        const [barrel] = designSystem() as unknown as PluginHooks[];
+        barrel.configResolved({ root });
+        const context = { parse: (code: string) => parseAst(code), resolve: async () => ({ id: join(root, 'src/components/ui/index.ts') }) };
+        const result = await barrel.transform.call(context, `import {AppButton} from '@/components/ui';`, join(root, 'src/pages/index.astro'));
+        expect(result?.code).toBe(`import {default as AppButton} from "/src/components/ui/AppButton/AppButton.astro";`);
+    });
+
+    it('reads the layers file', async () => {
+        const [, layerOrder] = designSystem() as unknown as PluginHooks[];
+        layerOrder.configResolved({ root });
+        const result = await layerOrder.transform.call({}, '@layer components { .a { color: red } }', join(root, 'src/pages/page.css'));
+        expect(result?.code).toBe('@layer reset, components;\n@layer components { .a { color: red } }');
     });
 });

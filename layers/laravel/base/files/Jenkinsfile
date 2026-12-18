@@ -14,6 +14,9 @@
 laravelPipeline(
     image: 'replace-with-app-name',
     nodeImage: 'node:26',
+    // The step's default prepare command also runs `wayfinder:generate`, but this variant has no Wayfinder (the
+    // inertia-vue layer's Jenkinsfile keeps the default).
+    prepareCommand: 'cp .env.example .env && php artisan key:generate --ansi && php artisan config:clear',
 
     // The step's default audit fails only on critical advisories. This replaces the default list with the
     // unfiltered audit that general/dependencies.md asks for; an advisory that cannot be fixed yet goes into
@@ -22,8 +25,8 @@ laravelPipeline(
         [name: 'Dependency audit', command: 'pnpm audit'],
     ],
 
-    // This variant has no JavaScript linting or unit tests, only the asset build. The step runs
-    // it with the Wayfinder routes pre-generated; the production image runs the same build.
+    // This variant has no JavaScript linting or unit tests, only the asset build, which the step runs after the
+    // PHP stage (PHP_ARTIFACTS_PREGENERATED); the production image runs the same build.
     node: [
         eslint: false,
         prettier: false,

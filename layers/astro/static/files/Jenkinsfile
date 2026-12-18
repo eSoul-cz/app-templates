@@ -23,7 +23,13 @@ astroPipeline(
         test: true,
         // Playwright specs against the built dist/ (desktop 1440 px and mobile 390 px). The image has to be the one whose Playwright
         // version equals `@playwright/test` in package.json (the browser builds must match): change both together.
-        smoke: [enabled: true, image: 'mcr.microsoft.com/playwright:v1.65.1-noble'],
+        // The Playwright image has Node but no pnpm (Node 26 ships without corepack): the pnpm of `packageManager` in package.json is
+        // installed into a writable prefix first.
+        smoke: [
+            enabled: true,
+            image: 'mcr.microsoft.com/playwright:v1.65.1-noble',
+            command: 'npm install --global --prefix /tmp/pnpm-cli pnpm@12.21.0 && /tmp/pnpm-cli/bin/pnpm test:e2e',
+        ],
     ],
     deployBranches: ['main'],
     // Release root on the server (current/, releases/, shared/) and the SSH host.

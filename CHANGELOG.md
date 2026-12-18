@@ -26,6 +26,14 @@ Migration: what an existing project must do (or "none").
 
 ## Unreleased
 
+### 2026-12-18: The Astro SSR template sends traces and metrics to OpenTelemetry
+
+Affects: `astro-ssr` / layer `astro/ssr` (`src/server/telemetry.ts`, `src/server/start.ts`, `src/middleware.ts`, `package.json`, `pnpm-workspace.yaml`, `.env.example`, `README.md`)
+
+With `OTEL_EXPORTER_OTLP_ENDPOINT` set, `src/server/telemetry.ts` starts the OpenTelemetry Node SDK before `start.ts` loads the built server: traces of the requests (named by their route, which `src/middleware.ts` sets on the request's span), of the outgoing `fetch` calls, and HTTP and Node runtime metrics, sent over OTLP/HTTP. The container's health check is not traced, and the stop sends the last telemetry within 1.5 s. Without the endpoint (or with `OTEL_SDK_DISABLED=true`) the SDK is not loaded. Taken from chs-od-drvotovy-stezky#24, petr_moravec#44 and komfort-servis#57, without their Effect layer and without a built-in service name.
+
+Migration: add the six `@opentelemetry/*` dependencies of `package.json`, `protobufjs: false` under `allowBuilds` in `pnpm-workspace.yaml`, `src/server/telemetry.ts`, the `startTelemetry()` call and the flush in the stop of `src/server/start.ts`, and the three route lines at the top of `onRequest` in `src/middleware.ts`; take the `.env.example` block and the README lines. The stack's manifest sets `OTEL_EXPORTER_OTLP_ENDPOINT: http://host.docker.internal:4318` and `OTEL_SERVICE_NAME` (the `node-http` shape gets no OpenTelemetry defaults from the role).
+
 ### 2026-12-18: The Laravel templates carry the OpenTelemetry SDK
 
 Affects: `laravel-cms`, `laravel-filament`, `laravel-inertia`, `laravel-inertia-filament`, `laravel-lunar` / layer `laravel/base` (`composer.json`, `.env.example`, `README.md`)

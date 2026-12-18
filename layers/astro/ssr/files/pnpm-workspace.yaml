@@ -2,6 +2,8 @@
 # (`ERR_PNPM_IGNORED_BUILDS`) until it is listed here (`pnpm approve-builds`).
 allowBuilds:
     esbuild: true
+    # The OpenTelemetry exporters' protobufjs: its install script only prints a notice, nothing is built.
+    protobufjs: false
 # Supply chain: pnpm only takes package versions that are at least one day old (value in minutes).
 # An urgent security fix can bypass it with `minimumReleaseAgeExclude: ['<package>@<version>']` and a comment naming the reason.
 minimumReleaseAge: 1440

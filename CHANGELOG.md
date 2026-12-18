@@ -26,6 +26,30 @@ Migration: what an existing project must do (or "none").
 
 ## Unreleased
 
+### 2026-12-18: The Astro templates pass pnpm audit again (css-what override)
+
+Affects: `astro-static`, `astro-cms-frontend`, `astro-ssr` / layers `astro/static`, `astro/ssr` (`pnpm-workspace.yaml`)
+
+`pnpm audit` reported three moderate advisories in `css-what` < 8.1.0 (GHSA-2xp8-p559-r942, GHSA-4x64-245j-54h4, GHSA-9j36-46c5-8qff), which only astro > svgo > css-select pulls in, so a new project's build was UNSTABLE. `pnpm-workspace.yaml` now overrides `css-what: ^8.1.0`, with a note to remove the override once astro's svgo depends on 8.1.0 or later. Found in app-templates#40 (prague-bio-frontend#2).
+
+Migration: add the `overrides:` block (`css-what: ^8.1.0`) with its comment to `pnpm-workspace.yaml` and run `pnpm install`; `pnpm audit` is then clean.
+
+### 2026-12-18: The design system's Vite plugins work in a folder with diacritics or spaces
+
+Affects: `astro-static`, `astro-cms-frontend` / addon `design-system` (`astro`: `src/integrations/designSystem.mjs`, `src/integrations/designSystem.test.ts`)
+
+The barrel and layer-order plugins built their file paths with `new URL(…).pathname`, which is percent-encoded, so `astro build` and the tests failed with ENOENT in a checkout below a folder such as `Práce` or `My Projects`. They now use `resolve()` and `dirname()` from `node:path`; two tests run both plugins on a project in a temporary folder with diacritics and a space. Found in app-templates#40 (prague-bio-frontend@cafe77b).
+
+Migration: take `src/integrations/designSystem.mjs` and its test (or replace the three ``new URL(…, `file://…`).pathname`` calls with `resolve(root, …)`, `resolve(dirname(barrelId), from)` and `resolve(config.root, layers)`).
+
+### 2026-12-18: The pull request template names the root repository's issues in a submodule
+
+Affects: every variant / layer `common` (`.github/PULL_REQUEST_TEMPLATE.md`)
+
+In `backend/` and `frontend/` of an astro-cms root repository the issues live in the root repository, so `Closes #` linked nothing. The `Closes #` line now says to write `Closes <owner>/<root-repo>#<number>` there. Found in the Prague.bio review.
+
+Migration: take the comment on the `Closes #` line of `.github/PULL_REQUEST_TEMPLATE.md` (only the backend and frontend repositories of an astro-cms project need it).
+
 ### 2026-12-18: The Astro SSR template sends traces and metrics to OpenTelemetry
 
 Affects: `astro-ssr` / layer `astro/ssr` (`src/server/telemetry.ts`, `src/server/start.ts`, `src/middleware.ts`, `package.json`, `pnpm-workspace.yaml`, `.env.example`, `README.md`)

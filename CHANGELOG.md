@@ -26,6 +26,14 @@ Migration: what an existing project must do (or "none").
 
 ## Unreleased
 
+### 2026-12-19: Renovate refreshes the lock files weekly and opens security PRs at once
+
+Affects: all variants (`astro-cms`, `astro-cms-frontend`, `astro-ssr`, `astro-static`, `laravel-cms`, `laravel-filament`, `laravel-inertia`, `laravel-inertia-filament`, `laravel-lunar`, `lsr-inertia`) / layer `common` (`renovate.json5`)
+
+Security advisories in indirect dependencies piled up in projects (lovecky_vycvik#366): Renovate updated only the packages named in `composer.json` and `package.json`, so nothing touched the rest of the lock files. `renovate.json5` now turns on `lockFileMaintenance`, one PR per week in the Monday window, not automerged, as no other update is. It also states `vulnerabilityAlerts`: each security fix comes as its own `[SECURITY]` PR, at once, outside the schedule and the PR limits. `osvVulnerabilityAlerts` adds such PRs for direct dependencies from the OSV database. GitHub's alerts also need Dependabot alerts turned on in the repository and the "Dependabot alerts: read" permission of the `esoul-jenkins` App. The Jenkins job `renovate` (eSoul-cz/esoul-infrastructure, `ci/renovate/`) serves every eSoul-cz repository that has a Renovate config, about every 4 hours.
+
+Migration: take `renovate.json5` from the template, or add the `lockFileMaintenance`, `vulnerabilityAlerts` and `osvVulnerabilityAlerts` keys to an adapted copy. A project without a Renovate config is not served; to opt in, take the file.
+
 ### 2026-12-18: laravel-cms and laravel-filament pass Prepare without Wayfinder
 
 Affects: `laravel-cms`, `laravel-filament` / layer `laravel/base` (`Jenkinsfile`)

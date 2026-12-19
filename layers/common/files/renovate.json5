@@ -15,4 +15,17 @@
       groupName: 'dev tooling',
     },
   ],
+  // Weekly refresh of composer.lock and pnpm-lock.yaml, in the same Monday window: it is the only way indirect
+  // (transitive) dependencies, and the security fixes in them, are updated. One PR, reviewed like any other.
+  lockFileMaintenance: {
+    enabled: true,
+    schedule: ['* 0-5 * * 1'],
+  },
+  // A security fix comes as its own PR ("[SECURITY]"), one per package, opened at once: outside the Monday schedule
+  // and the PR limits, and never in a group. GitHub's Dependabot alerts feed it when the repository has them on.
+  vulnerabilityAlerts: {
+    enabled: true,
+  },
+  // The same for direct dependencies from the OSV database, which works without Dependabot alerts.
+  osvVulnerabilityAlerts: true,
 }

@@ -26,6 +26,14 @@ Migration: what an existing project must do (or "none").
 
 ## Unreleased
 
+### 2026-12-22: Renovate puts every non-major update into one PR
+
+Affects: all variants (`astro-cms`, `astro-cms-frontend`, `astro-ssr`, `astro-static`, `laravel-cms`, `laravel-filament`, `laravel-inertia`, `laravel-inertia-filament`, `laravel-lunar`, `lsr-inertia`) / layer `common` (`renovate.json5`)
+
+The owner decided on 2026-12-22 that a repository gets one weekly PR for all non-major updates (minor, patch, pin, digest and lock file maintenance, branch `renovate/all-non-major`), each major update a PR of its own, security PRs apart. The global config of the Jenkins job `Renovate` (eSoul-cz/esoul-infrastructure, `ci/renovate/config.json5`) has the same rule, but Renovate applies a repository's own rules and those of the presets it extends after it, so the template's `dev tooling` group and the monorepo groups of `config:recommended` split the batch into further PRs. The template's last `packageRules` entry is now the `all non-major dependencies` group; it replaces the `dev tooling` rule, whose updates it would take over anyway. Lock file maintenance joins the same PR.
+
+Migration: replace the `dev tooling` rule in `packageRules` of `renovate.json5` with the template's `all non-major dependencies` rule and its comment. A project with its own `packageRules` keeps them and adds the rule last; a rule of its own that sets `dependencyDashboardApproval` on non-major updates of a package needs that package excluded from the group (`matchPackageNames: ['!<package>']`), or the approval gates the whole group.
+
 ### 2026-12-19: Renovate refreshes the lock files weekly and opens security PRs at once
 
 Affects: all variants (`astro-cms`, `astro-cms-frontend`, `astro-ssr`, `astro-static`, `laravel-cms`, `laravel-filament`, `laravel-inertia`, `laravel-inertia-filament`, `laravel-lunar`, `lsr-inertia`) / layer `common` (`renovate.json5`)

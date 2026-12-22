@@ -26,6 +26,14 @@ Migration: what an existing project must do (or "none").
 
 ## Unreleased
 
+### 2026-12-22: The Filament admin manages its accounts
+
+Affects: `laravel-cms`, `laravel-filament`, `laravel-inertia-filament` / layer `laravel/filament` (`app/Domain/Admin/AdminAccountRule.php`, `AdminAccountRefusal.php`, `AdminAccountRefused.php`, `app/Domain/CQRS/Command/Admin/{Create,Update,Delete}AdminAccountCommand(+Handler).php`, `app/Infrastructure/Filament/Resources/AdminAccounts/` (resource and three pages), `lang/{cs,en}/admin-accounts.php`, `app/Infrastructure/Models/User.php` (docblock only), `layer.json`, `README.md`, and the tests `tests/Unit/Domain/Admin/AdminAccountRuleTest.php`, `tests/Feature/CQRS/Admin/AdminAccountCommandsTest.php`, `tests/Feature/Admin/AdminAccountResourceTest.php`)
+
+The panel gets the screen "Účty administrace": it lists every user (name, e-mail, administrator yes/no), and an administrator creates, edits and deletes accounts and sets the `is_admin` flag there, which is how an existing user becomes an administrator. The changes are CQRS commands; their handlers read the administrators and the target under one lock and ask a pure rule: at least one administrator always remains, and nobody deletes their own account. `admin:promote` stays for the first administrator of a new server. The rules come from indcom_eshop#2553/#2068 and lovecky_vycvik#403. `laravel-lunar` is not affected (Lunar owns its staff screen).
+
+Migration: copy the files listed above from the template (the domain rule, refusal and exception, the three commands with handlers, the resource with its pages, the two lang files and the three tests). A project whose User has roles instead of the bare `is_admin` flag adapts the `bool $administrator` of the commands and the form to its role. A project that already has its own user resource decides whether to replace it with this one. No database migration is needed: `users.is_admin` exists.
+
 ### 2026-12-19: Renovate refreshes the lock files weekly and opens security PRs at once
 
 Affects: all variants (`astro-cms`, `astro-cms-frontend`, `astro-ssr`, `astro-static`, `laravel-cms`, `laravel-filament`, `laravel-inertia`, `laravel-inertia-filament`, `laravel-lunar`, `lsr-inertia`) / layer `common` (`renovate.json5`)

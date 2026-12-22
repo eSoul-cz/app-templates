@@ -1,0 +1,29 @@
+<?php
+
+declare(strict_types=1);
+
+return [
+    'singular' => 'administration account',
+    'plural' => 'Administration accounts',
+    'fields' => [
+        'name' => 'Name',
+        'email' => 'E-mail',
+        'administrator' => 'Administrator',
+        'password' => 'Password',
+    ],
+    'help' => [
+        'administrator' => 'An administrator can sign in to the administration and manage these accounts.',
+        'password_create' => 'Give the password to the account owner; they can change it after signing in.',
+        'password_edit' => 'Fill in only to change the password.',
+    ],
+    'actions' => [
+        'delete' => 'Delete',
+    ],
+    'deleted' => 'The account was deleted',
+    'refused' => [
+        'delete' => 'The account cannot be deleted',
+        'save' => 'The account cannot be saved',
+        'last_administrator' => 'At least one administrator must remain.',
+        'own_account' => 'You cannot delete your own account.',
+    ],
+];

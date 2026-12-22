@@ -1,0 +1,86 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Feature\Admin;
+
+use App\Infrastructure\Filament\Resources\AdminAccounts\AdminAccountResource;
+use App\Infrastructure\Filament\Resources\AdminAccounts\Pages\CreateAdminAccount;
+use App\Infrastructure\Filament\Resources\AdminAccounts\Pages\EditAdminAccount;
+use App\Infrastructure\Filament\Resources\AdminAccounts\Pages\ListAdminAccounts;
+use App\Infrastructure\Models\User;
+use Filament\Actions\Testing\TestAction;
+use Illuminate\Support\Facades\Hash;
+use Livewire\Livewire;
+use Tests\TestCase;
+
+final class AdminAccountResourceTest extends TestCase
+{
+    public function test_a_user_without_the_admin_flag_gets_403(): void
+    {
+        $this->actingAs(User::factory()->create());
+
+        $this->get(AdminAccountResource::getUrl('index'))->assertForbidden();
+        $this->get(AdminAccountResource::getUrl('create'))->assertForbidden();
+    }
+
+    public function test_an_administrator_sees_every_user(): void
+    {
+        $admin = User::factory()->create(['is_admin' => true]);
+        $plain = User::factory()->create();
+        $this->actingAs($admin);
+
+        $this->get(AdminAccountResource::getUrl('index'))->assertOk();
+
+        Livewire::test(ListAdminAccounts::class)
+            ->assertCanSeeTableRecords([$admin, $plain])
+            ->assertSee([$admin->name, $admin->email, $plain->email]);
+    }
+
+    public function test_the_create_form_stores_the_account_through_the_command(): void
+    {
+        $this->actingAs(User::factory()->create(['is_admin' => true]));
+
+        Livewire::test(CreateAdminAccount::class)
+            ->fillForm(['name' => 'Nový', 'email' => 'novy@example.test', 'is_admin' => true, 'password' => 'Tajne-Heslo-123'])
+            ->call('create')
+            ->assertHasNoFormErrors();
+
+        $created = User::query()->where('email', 'novy@example.test')->firstOrFail();
+        self::assertTrue($created->is_admin);
+        self::assertTrue(Hash::check('Tajne-Heslo-123', $created->password));
+    }
+
+    public function test_the_edit_form_makes_a_user_an_administrator_and_keeps_a_blank_password(): void
+    {
+        $this->actingAs(User::factory()->create(['is_admin' => true]));
+        $user = User::factory()->create();
+        $hash = $user->password;
+
+        Livewire::test(EditAdminAccount::class, ['record' => $user->getRouteKey()])
+            ->fillForm(['is_admin' => true, 'password' => ''])
+            ->call('save')
+            ->assertHasNoFormErrors();
+
+        $user->refresh();
+        self::assertTrue($user->is_admin);
+        self::assertSame($hash, $user->password);
+    }
+
+    public function test_deleting_the_own_account_is_refused_and_another_one_is_deleted(): void
+    {
+        $admin = User::factory()->create(['is_admin' => true]);
+        $other = User::factory()->create();
+        $this->actingAs($admin);
+
+        Livewire::test(ListAdminAccounts::class)
+            ->callAction(TestAction::make('delete')->table($other))
+            ->assertNotified();
+        $this->assertModelMissing($other);
+
+        Livewire::test(ListAdminAccounts::class)
+            ->callAction(TestAction::make('delete')->table($admin))
+            ->assertNotified(__('admin-accounts.refused.delete'));
+        $this->assertModelExists($admin);
+    }
+}

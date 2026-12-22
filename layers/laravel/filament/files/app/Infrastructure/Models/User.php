@@ -17,7 +17,7 @@ use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 
 /**
- * @property bool $is_admin
+ * @property bool $is_admin may open the admin panel and manage its accounts; set by the admin-accounts commands and `admin:promote`
  * @property ?string $locale the language of the admin panel the user chose (App\Infrastructure\Filament\PanelLanguage)
  */
 #[Fillable(['name', 'email', 'password'])]
@@ -34,7 +34,8 @@ class User extends Authenticatable implements
 
     /**
      * Only administrators may open the admin panel. `is_admin` is deliberately not mass assignable;
-     * `php artisan admin:promote <email>` sets it.
+     * the admin-accounts commands (App\Domain\CQRS\Command\Admin) set it, and `php artisan admin:promote <email>`
+     * for the first administrator of a new server.
      */
     public function canAccessPanel(Panel $panel): bool
     {

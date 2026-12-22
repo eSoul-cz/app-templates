@@ -591,7 +591,7 @@ project's; the skill resolves conflicts with them, it does not overwrite them.
 - JSON written by the builder is always re-encoded with 4-space indentation (also `package.json`); Prettier/Pint-style formatting in
   generated projects is not applied. Empty JSON objects survive as `{}`.
 - Common layer texts (the PR template in English, as code-related text is, CodeRabbit filters excluding the agent tooling (`.agents/**`, `.ai/**`, `.claude/**`, `.codex/**`, `.cursor/**`, `.junie/**`, `skills-lock.json`) and the eSoul records (`.esoul/**`, `esoul-guidelines.lock`), Renovate weekly
-  schedule with dev-tooling grouping, `.gitattributes` diff drivers) are condensed from the reference projects; the PR template's
+  schedule with all non-major updates in one PR, `.gitattributes` diff drivers) are condensed from the reference projects; the PR template's
   Definition of Done assumes the guideline package ships the rules and the composer/pnpm script names of the Laravel base.
   `inheritance: true` in `.coderabbit.yaml` assumes the eSoul GitHub organisation has a central CodeRabbit policy.
 - No versions: variants are consumed as `dev-main`, changes are tracked in one `CHANGELOG.md` for the whole source repo (decision D-12).

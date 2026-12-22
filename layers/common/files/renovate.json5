@@ -9,14 +9,16 @@
   schedule: ['* 0-5 * * 1'],
   packageRules: [
     {
-      // Patch and minor bumps of dev tooling land together.
-      matchDepTypes: ['devDependencies', 'require-dev'],
-      matchUpdateTypes: ['minor', 'patch'],
-      groupName: 'dev tooling',
+      // Every non-major update (minor, patch, pin, digest, lock file maintenance) lands in one PR a week, each major
+      // update in a PR of its own; security PRs stay apart. Last among the rules, so that it also takes in the
+      // monorepo groups of config:recommended.
+      matchUpdateTypes: ['minor', 'patch', 'pin', 'pinDigest', 'digest', 'lockFileMaintenance'],
+      groupName: 'all non-major dependencies',
+      groupSlug: 'all-non-major',
     },
   ],
   // Weekly refresh of composer.lock and pnpm-lock.yaml, in the same Monday window: it is the only way indirect
-  // (transitive) dependencies, and the security fixes in them, are updated. One PR, reviewed like any other.
+  // (transitive) dependencies, and the security fixes in them, are updated. It goes into the weekly non-major PR.
   lockFileMaintenance: {
     enabled: true,
     schedule: ['* 0-5 * * 1'],

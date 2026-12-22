@@ -11,7 +11,7 @@ final class PromoteAdminCommand extends Command
 {
     protected $signature = 'admin:promote {email : Email address of an existing user}';
 
-    protected $description = 'Allow an existing user to open the admin panel';
+    protected $description = 'Allow an existing user to open the admin panel (the first administrator; later ones are managed in the panel)';
 
     public function handle(): int
     {

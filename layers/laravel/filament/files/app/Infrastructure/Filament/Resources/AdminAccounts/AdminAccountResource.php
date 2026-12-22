@@ -38,6 +38,9 @@ final class AdminAccountResource extends Resource
 {
     protected static ?string $model = User::class;
 
+    /** The accounts are global, not per site: laravel-cms in the `scoped` site mode has a tenant panel, and a tenant scope would break every User query. */
+    protected static bool $isScopedToTenant = false;
+
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedUserGroup;
 
     protected static ?string $recordTitleAttribute = 'name';

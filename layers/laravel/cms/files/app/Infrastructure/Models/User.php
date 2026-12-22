@@ -21,7 +21,7 @@ use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 
 /**
- * @property bool $is_admin
+ * @property bool $is_admin may manage the sites and the admin accounts; set by the admin-accounts commands and `admin:promote`
  * @property ?string $locale the language of the admin panel the user chose (App\Infrastructure\Filament\PanelLanguage)
  * @property-read Collection<int, Site> $sites
  */
@@ -39,8 +39,9 @@ class User extends Authenticatable implements
 
     /**
      * Administrators and the members of a site (`site_user`) may open the admin panel. `is_admin` is deliberately not
-     * mass assignable; `php artisan admin:promote <email>` sets it. Administrators manage the sites; in the `scoped` site
-     * mode a member edits only the sites they belong to.
+     * mass assignable; the admin-accounts commands (App\Domain\CQRS\Command\Admin) set it, and
+     * `php artisan admin:promote <email>` for the first administrator. Administrators manage the sites; in the `scoped`
+     * site mode a member edits only the sites they belong to.
      */
     public function canAccessPanel(Panel $panel): bool
     {

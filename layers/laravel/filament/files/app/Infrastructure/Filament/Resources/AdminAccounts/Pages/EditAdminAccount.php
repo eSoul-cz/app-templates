@@ -9,6 +9,7 @@ use App\Domain\CQRS\Command\Admin\UpdateAdminAccountCommand;
 use App\Infrastructure\Filament\Resources\AdminAccounts\AdminAccountResource;
 use App\Infrastructure\Models\User;
 use Esoul\LaravelCqrs\Facades\CommandBus;
+use Filament\Facades\Filament;
 use Filament\Resources\Pages\EditRecord;
 use Illuminate\Database\Eloquent\Model;
 use LogicException;
@@ -36,6 +37,14 @@ final class EditAdminAccount extends EditRecord
             AdminAccountResource::reject($refused, __('admin-accounts.refused.save'));
         }
 
-        return $record->refresh();
+        $record->refresh();
+
+        // Changing one's own password would sign the session out (AuthenticateSession compares the hash); Filament's
+        // EditProfile refreshes it the same way.
+        if (is_string($data['password'] ?? null) && $record->is(Filament::auth()->user())) {
+            session()->put(['password_hash_' . Filament::getAuthGuard() => $record->getAuthPassword()]);
+        }
+
+        return $record;
     }
 }

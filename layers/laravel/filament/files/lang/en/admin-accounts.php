@@ -13,7 +13,7 @@ return [
     ],
     'help' => [
         'administrator' => 'An administrator can sign in to the administration and manage these accounts.',
-        'password_create' => 'Give the password to the account owner; they can change it after signing in.',
+        'password_create' => 'Give the password to the account owner; only an administrator can change it, when editing the account.',
         'password_edit' => 'Fill in only to change the password.',
     ],
     'actions' => [

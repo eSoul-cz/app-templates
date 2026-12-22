@@ -85,4 +85,20 @@ final class AdminAccountResourceTest extends TestCase
             ->assertNotified(__('admin-accounts.refused.revoke'));
         self::assertTrue($admin->refresh()->is_admin);
     }
+
+    public function test_changing_the_own_password_keeps_the_session(): void
+    {
+        $admin = User::factory()->create(['is_admin' => true]);
+        $this->actingAs($admin);
+        // The first request stores the password hash in the session, as a real sign-in does.
+        $this->get('/admin')->assertOk();
+
+        Livewire::test(EditAdminAccount::class, ['record' => $admin->getRouteKey()])
+            ->fillForm(['password' => 'Nove-Heslo-4567'])
+            ->call('save')
+            ->assertHasNoFormErrors();
+
+        // A real request loads the user again; the test's guard would still hold the old hash.
+        $this->actingAs($admin->refresh())->get('/admin')->assertOk();
+    }
 }

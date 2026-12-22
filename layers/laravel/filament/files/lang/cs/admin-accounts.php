@@ -13,7 +13,7 @@ return [
     ],
     'help' => [
         'administrator' => 'Administrátor se může přihlásit do administrace a spravovat tyto účty.',
-        'password_create' => 'Heslo sdělte majiteli účtu; po přihlášení si ho může změnit.',
+        'password_create' => 'Heslo sdělte majiteli účtu; změnit ho může jen administrátor při úpravě účtu.',
         'password_edit' => 'Vyplňte jen při změně hesla.',
     ],
     'actions' => [

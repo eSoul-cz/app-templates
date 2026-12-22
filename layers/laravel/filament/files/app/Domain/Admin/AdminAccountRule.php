@@ -6,7 +6,7 @@ namespace App\Domain\Admin;
 
 /**
  * What may happen to an account of the administration: at least one administrator always remains, and nobody
- * deletes their own account. Pure: the handlers read the facts under a lock and ask here.
+ * revokes their own access. Pure: the handlers read the facts under a lock and ask here.
  */
 final class AdminAccountRule
 {
@@ -22,7 +22,7 @@ final class AdminAccountRule
             : null;
     }
 
-    public static function refuseDeletion(bool $isOwnAccount, bool $targetIsAdministrator, bool $otherAdministratorRemains): ?AdminAccountRefusal
+    public static function refuseRevocation(bool $isOwnAccount, bool $targetIsAdministrator, bool $otherAdministratorRemains): ?AdminAccountRefusal
     {
         if ($isOwnAccount) {
             return AdminAccountRefusal::OwnAccount;
@@ -33,7 +33,7 @@ final class AdminAccountRule
             : null;
     }
 
-    /** The one statement of the last administrator rule, for a role change and for a deletion. */
+    /** The one statement of the last administrator rule, for a role change and for a revocation. */
     private static function leavesNoAdministrator(bool $targetIsAdministrator, bool $targetStaysAdministrator, bool $otherAdministratorRemains): bool
     {
         return $targetIsAdministrator && ! $targetStaysAdministrator && ! $otherAdministratorRemains;

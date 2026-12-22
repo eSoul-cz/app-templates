@@ -17,13 +17,14 @@ return [
         'password_edit' => 'Vyplňte jen při změně hesla.',
     ],
     'actions' => [
-        'delete' => 'Smazat',
+        'revoke' => 'Odebrat přístup',
     ],
-    'deleted' => 'Účet byl smazán',
+    'revoke_description' => 'Účet zůstane v systému se svou historií, ale už se nebude moci přihlásit do administrace.',
+    'revoked' => 'Přístup byl odebrán',
     'refused' => [
-        'delete' => 'Účet nelze smazat',
+        'revoke' => 'Přístup nelze odebrat',
         'save' => 'Účet nelze uložit',
         'last_administrator' => 'V administraci musí zůstat aspoň jeden administrátor.',
-        'own_account' => 'Vlastní účet smazat nelze.',
+        'own_account' => 'Vlastní přístup odebrat nelze.',
     ],
 ];

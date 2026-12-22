@@ -24,7 +24,7 @@ final class AdminAccountRuleTest extends TestCase
     }
 
     /** @return iterable<string, array{0: bool, 1: bool, 2: bool, 3: AdminAccountRefusal|null}> */
-    public static function deletions(): iterable
+    public static function revocations(): iterable
     {
         yield 'own account, others remain' => [true, true, true, AdminAccountRefusal::OwnAccount];
         yield 'own account as the last administrator' => [true, true, false, AdminAccountRefusal::OwnAccount];
@@ -39,9 +39,9 @@ final class AdminAccountRuleTest extends TestCase
         self::assertSame($expected, AdminAccountRule::refuseRoleChange($isAdministrator, $stays, $otherRemains));
     }
 
-    #[DataProvider('deletions')]
-    public function test_a_deletion_never_takes_the_own_account_or_the_last_administrator(bool $own, bool $isAdministrator, bool $otherRemains, ?AdminAccountRefusal $expected): void
+    #[DataProvider('revocations')]
+    public function test_a_revocation_never_takes_the_own_access_or_the_last_administrator(bool $own, bool $isAdministrator, bool $otherRemains, ?AdminAccountRefusal $expected): void
     {
-        self::assertSame($expected, AdminAccountRule::refuseDeletion($own, $isAdministrator, $otherRemains));
+        self::assertSame($expected, AdminAccountRule::refuseRevocation($own, $isAdministrator, $otherRemains));
     }
 }

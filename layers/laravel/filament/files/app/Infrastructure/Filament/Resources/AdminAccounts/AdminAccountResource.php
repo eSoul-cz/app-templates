@@ -6,7 +6,7 @@ namespace App\Infrastructure\Filament\Resources\AdminAccounts;
 
 use App\Domain\Admin\AdminAccountRefusal;
 use App\Domain\Admin\AdminAccountRefused;
-use App\Domain\CQRS\Command\Admin\DeleteAdminAccountCommand;
+use App\Domain\CQRS\Command\Admin\RevokeAdminAccessCommand;
 use App\Infrastructure\Filament\Resources\AdminAccounts\Pages\CreateAdminAccount;
 use App\Infrastructure\Filament\Resources\AdminAccounts\Pages\EditAdminAccount;
 use App\Infrastructure\Filament\Resources\AdminAccounts\Pages\ListAdminAccounts;
@@ -31,7 +31,7 @@ use Illuminate\Validation\Rules\Password;
 
 /**
  * The accounts of the administration: every user, with the administrator flag. An administrator creates, edits and
- * deletes them through the commands, which also keep the last administrator (and one's own account) safe. Making an
+ * revokes their access (nothing is deleted) through the commands, which also keep the last administrator (and one's own account) safe. Making an
  * existing user an administrator is an edit of this flag.
  */
 final class AdminAccountResource extends Resource
@@ -97,19 +97,21 @@ final class AdminAccountResource extends Resource
             ->defaultSort(static fn (Builder $query): Builder => $query->orderBy('name')->orderBy('id'))
             ->recordActions([
                 EditAction::make(),
-                Action::make('delete')
-                    ->label(__('admin-accounts.actions.delete'))
-                    ->icon(Heroicon::OutlinedTrash)
+                Action::make('revokeAccess')
+                    ->label(__('admin-accounts.actions.revoke'))
+                    ->icon(Heroicon::OutlinedNoSymbol)
                     ->color('danger')
                     ->requiresConfirmation()
+                    ->modalDescription(__('admin-accounts.revoke_description'))
+                    ->visible(static fn (User $record): bool => $record->is_admin)
                     ->action(static function (User $record): void {
                         try {
-                            CommandBus::dispatch(new DeleteAdminAccountCommand($record->id, (int) auth()->id()));
+                            CommandBus::dispatch(new RevokeAdminAccessCommand($record->id, (int) auth()->id()));
                         } catch (AdminAccountRefused $refused) {
-                            self::reject($refused, __('admin-accounts.refused.delete'));
+                            self::reject($refused, __('admin-accounts.refused.revoke'));
                         }
 
-                        Notification::make()->success()->title(__('admin-accounts.deleted'))->send();
+                        Notification::make()->success()->title(__('admin-accounts.revoked'))->send();
                     }),
             ]);
     }

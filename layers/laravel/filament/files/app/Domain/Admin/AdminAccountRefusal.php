@@ -10,6 +10,6 @@ enum AdminAccountRefusal: string
     /** The change would leave the administration without an administrator. */
     case LastAdministrator = 'last_administrator';
 
-    /** An account may not delete itself. */
+    /** An account may not revoke its own access. */
     case OwnAccount = 'own_account';
 }

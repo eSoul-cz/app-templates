@@ -67,20 +67,22 @@ final class AdminAccountResourceTest extends TestCase
         self::assertSame($hash, $user->password);
     }
 
-    public function test_deleting_the_own_account_is_refused_and_another_one_is_deleted(): void
+    public function test_revoking_access_keeps_the_row_and_the_own_access_is_refused(): void
     {
         $admin = User::factory()->create(['is_admin' => true]);
-        $other = User::factory()->create();
+        $other = User::factory()->create(['is_admin' => true]);
+        $plain = User::factory()->create();
         $this->actingAs($admin);
 
-        Livewire::test(ListAdminAccounts::class)
-            ->callAction(TestAction::make('delete')->table($other))
-            ->assertNotified();
-        $this->assertModelMissing($other);
+        $list = Livewire::test(ListAdminAccounts::class);
+        $list->assertActionHidden(TestAction::make('revokeAccess')->table($plain));
+        $list->callAction(TestAction::make('revokeAccess')->table($other))->assertNotified(__('admin-accounts.revoked'));
+        self::assertFalse($other->refresh()->is_admin);
+        $list->assertCanSeeTableRecords([$other]);
 
         Livewire::test(ListAdminAccounts::class)
-            ->callAction(TestAction::make('delete')->table($admin))
-            ->assertNotified(__('admin-accounts.refused.delete'));
-        $this->assertModelExists($admin);
+            ->callAction(TestAction::make('revokeAccess')->table($admin))
+            ->assertNotified(__('admin-accounts.refused.revoke'));
+        self::assertTrue($admin->refresh()->is_admin);
     }
 }

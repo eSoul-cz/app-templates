@@ -17,13 +17,14 @@ return [
         'password_edit' => 'Fill in only to change the password.',
     ],
     'actions' => [
-        'delete' => 'Delete',
+        'revoke' => 'Revoke access',
     ],
-    'deleted' => 'The account was deleted',
+    'revoke_description' => 'The account stays with its history but can no longer sign in to the administration.',
+    'revoked' => 'Access was revoked',
     'refused' => [
-        'delete' => 'The account cannot be deleted',
+        'revoke' => 'Access cannot be revoked',
         'save' => 'The account cannot be saved',
         'last_administrator' => 'At least one administrator must remain.',
-        'own_account' => 'You cannot delete your own account.',
+        'own_account' => 'You cannot revoke your own access.',
     ],
 ];

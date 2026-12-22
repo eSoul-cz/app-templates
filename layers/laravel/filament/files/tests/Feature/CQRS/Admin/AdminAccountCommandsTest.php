@@ -7,7 +7,7 @@ namespace Tests\Feature\CQRS\Admin;
 use App\Domain\Admin\AdminAccountRefusal;
 use App\Domain\Admin\AdminAccountRefused;
 use App\Domain\CQRS\Command\Admin\CreateAdminAccountCommand;
-use App\Domain\CQRS\Command\Admin\DeleteAdminAccountCommand;
+use App\Domain\CQRS\Command\Admin\RevokeAdminAccessCommand;
 use App\Domain\CQRS\Command\Admin\UpdateAdminAccountCommand;
 use App\Infrastructure\Models\User;
 use Esoul\LaravelCqrs\Facades\CommandBus;
@@ -86,46 +86,55 @@ final class AdminAccountCommandsTest extends TestCase
         CommandBus::dispatch(new UpdateAdminAccountCommand(999999, 'X', 'x@example.test', false));
     }
 
-    public function test_delete_refuses_the_own_account_and_the_last_administrator(): void
+    public function test_revoke_refuses_the_own_access_and_the_last_administrator(): void
     {
         $last = User::factory()->create(['is_admin' => true]);
         $plain = User::factory()->create();
 
         try {
-            CommandBus::dispatch(new DeleteAdminAccountCommand($last->id, $last->id));
-            self::fail('The own account was deleted.');
+            CommandBus::dispatch(new RevokeAdminAccessCommand($last->id, $last->id));
+            self::fail('The own access was revoked.');
         } catch (AdminAccountRefused $refused) {
             self::assertSame(AdminAccountRefusal::OwnAccount, $refused->refusal);
         }
 
         try {
-            CommandBus::dispatch(new DeleteAdminAccountCommand($last->id, $plain->id));
-            self::fail('The last administrator was deleted.');
+            CommandBus::dispatch(new RevokeAdminAccessCommand($last->id, $plain->id));
+            self::fail('The last administrator lost the access.');
         } catch (AdminAccountRefused $refused) {
             self::assertSame(AdminAccountRefusal::LastAdministrator, $refused->refusal);
         }
 
-        $this->assertModelExists($last);
+        self::assertTrue($last->refresh()->is_admin);
     }
 
-    public function test_delete_removes_another_administrator_and_a_plain_user(): void
+    public function test_revoke_keeps_the_row_and_clears_the_admin_flag_of_another_administrator(): void
     {
         $actor = User::factory()->create(['is_admin' => true]);
         $other = User::factory()->create(['is_admin' => true]);
-        $plain = User::factory()->create();
 
-        CommandBus::dispatch(new DeleteAdminAccountCommand($other->id, $actor->id));
-        CommandBus::dispatch(new DeleteAdminAccountCommand($plain->id, $actor->id));
+        CommandBus::dispatch(new RevokeAdminAccessCommand($other->id, $actor->id));
 
-        $this->assertModelMissing($other);
-        $this->assertModelMissing($plain);
-        $this->assertModelExists($actor);
+        $this->assertModelExists($other);
+        self::assertFalse($other->refresh()->is_admin);
+        self::assertTrue($actor->refresh()->is_admin);
     }
 
-    public function test_delete_of_an_unknown_id_is_not_found(): void
+    public function test_revoke_of_an_account_without_access_changes_nothing(): void
+    {
+        $actor = User::factory()->create(['is_admin' => true]);
+        $plain = User::factory()->create();
+
+        CommandBus::dispatch(new RevokeAdminAccessCommand($plain->id, $actor->id));
+
+        $this->assertModelExists($plain);
+        self::assertFalse($plain->refresh()->is_admin);
+    }
+
+    public function test_revoke_of_an_unknown_id_is_not_found(): void
     {
         $this->expectException(ModelNotFoundException::class);
 
-        CommandBus::dispatch(new DeleteAdminAccountCommand(999999, 1));
+        CommandBus::dispatch(new RevokeAdminAccessCommand(999999, 1));
     }
 }

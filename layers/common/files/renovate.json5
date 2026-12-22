@@ -9,16 +9,35 @@
   schedule: ['* 0-5 * * 1'],
   packageRules: [
     {
-      // Every non-major update (minor, patch, pin, digest, lock file maintenance) lands in one PR a week, each major
-      // update in a PR of its own; security PRs stay apart. Last among the rules, so that it also takes in the
-      // monorepo groups of config:recommended.
-      matchUpdateTypes: ['minor', 'patch', 'pin', 'pinDigest', 'digest', 'lockFileMaintenance'],
+      // Every non-major update (minor, patch, pin, digest) lands in one PR a week, each major update in a PR of its
+      // own; security PRs stay apart. After the rules of config:recommended, so that it also takes in their monorepo
+      // groups.
+      matchUpdateTypes: ['minor', 'patch', 'pin', 'pinDigest', 'digest'],
       groupName: 'all non-major dependencies',
       groupSlug: 'all-non-major',
     },
+    {
+      // @playwright/test and the Playwright image of the browser tests in the Jenkinsfile (customManagers) move
+      // together, in a PR of their own, so a Playwright update that breaks the browser tests does not hold back the
+      // weekly batch. Last among the rules: it also takes @playwright/test out of the global config's non-major group.
+      matchPackageNames: ['@playwright/test'],
+      groupName: 'Playwright',
+    },
+  ],
+  customManagers: [
+    {
+      // The Playwright image in the Jenkinsfile ('mcr.microsoft.com/playwright:v1.65.1-noble') must carry the version
+      // of @playwright/test: Renovate updates it as that npm package, to the same version.
+      customType: 'regex',
+      managerFilePatterns: ['/(^|/)Jenkinsfile$/'],
+      matchStrings: ["'mcr\\.microsoft\\.com/playwright:v(?<currentValue>[0-9.]+)-[a-z]+'"],
+      depNameTemplate: '@playwright/test',
+      datasourceTemplate: 'npm',
+    },
   ],
   // Weekly refresh of composer.lock and pnpm-lock.yaml, in the same Monday window: it is the only way indirect
-  // (transitive) dependencies, and the security fixes in them, are updated. It goes into the weekly non-major PR.
+  // (transitive) dependencies, and the security fixes in them, are updated. One PR, reviewed like any other: Renovate
+  // gives lock file maintenance a branch of its own even in a group.
   lockFileMaintenance: {
     enabled: true,
     schedule: ['* 0-5 * * 1'],

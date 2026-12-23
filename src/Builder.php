@@ -204,7 +204,7 @@ final readonly class Builder
     private function appendLines(string $source, string $destination): void {
         $existing = is_file($destination) ? (string) file_get_contents($destination) : '';
 
-        $this->fs->dumpFile($destination, LineAppend::append($existing, (string) file_get_contents($source)));
+        $this->fs->dumpFile($destination, LineAppend::append($existing, (string) file_get_contents($source), path: $destination));
     }
 
     /**

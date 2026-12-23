@@ -114,7 +114,7 @@ final readonly class AddonApplier
         foreach (LayerFiles::list($dir) as $relative => $source) {
             $existing = $workspace->exists($relative) ? $workspace->read($relative) : '';
             $added = 0;
-            $content = LineAppend::append($existing, (string) file_get_contents($source), $added);
+            $content = LineAppend::append($existing, (string) file_get_contents($source), $added, $relative);
 
             if ($added > 0) {
                 $workspace->write($relative, $content);

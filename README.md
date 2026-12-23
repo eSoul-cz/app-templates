@@ -103,7 +103,9 @@ Per layer, in this order, relative to the entry's `into` directory:
    unioned keeping first-seen order, other lists are replaced. Output is pretty-printed with 4
    spaces, unescaped slashes and a trailing newline. Non-JSON files in `merge/` are an error.
 4. **`append/**`**: text lines appended to the same relative path (created when missing). A non-blank line already present in
-   the file is skipped; blank lines are kept for spacing but never stacked.
+   the file is skipped; blank lines are kept for spacing but never stacked. In a `.yaml`/`.yml` file, the indented lines under a
+   top-level key the file already has (`overrides:`), and the comments right before them, go to the end of that key's block
+   instead of the end of the file, so an entry never lands under another key.
 
 Variant entry: `{"layer": "laravel/base", "into": "backend", "exclude": ["Jenkinsfile", ".github/**"]}`. `into` is a relative
 subdirectory made of letters, digits, `.`, `_` and `-` (segments joined by `/`, no `..`), because the builder writes it unquoted into a
@@ -377,7 +379,7 @@ unless `--no-install` is given runs (with `--no-install` it prints the commands 
 | Condition | Command, run in the project |
 | --- | --- |
 | `composer.lock` exists and the merge added keys to `require` / `require-dev` of `composer.json`, or the addon asks for a package the lock does not hold yet | `composer update <packages> -W` (the added keys plus the addon's packages missing from `composer.lock`, so a repeated run finishes an install that failed; never a package the project already has locked; platform requirements such as `php` are left out) |
-| `pnpm-lock.yaml` exists and `package.json` changed, or the addon asks for a dependency the lock's root importer does not hold | `pnpm install --no-frozen-lockfile` (the command changed `package.json` on purpose, so a shell with `CI=true` must not install frozen) |
+| `pnpm-lock.yaml` exists and `package.json` or `pnpm-workspace.yaml` changed (an override, say), or the addon asks for a dependency the lock's root importer does not hold | `pnpm install --no-frozen-lockfile` (the command changed `package.json` or `pnpm-workspace.yaml` on purpose, so a shell with `CI=true` must not install frozen) |
 | `esoul-guidelines.json` exists | `esoul-guidelines sync --no-interaction` (the project's `vendor/bin/esoul-guidelines`, else this repository's) |
 
 It prints a report grouped as created, merged, appended, inserted, formatted, kept (differs) and skipped, then the manifest's `steps`. An addon never runs scripts

@@ -26,6 +26,14 @@ Migration: what an existing project must do (or "none").
 
 ## Unreleased
 
+### 2026-12-23: Appends to a YAML file stay inside an existing key, and a changed pnpm-workspace.yaml installs
+
+Affects: the builder (`src/LineAppend.php`, `src/AddonInstaller.php`): `build` and `addon:apply` / no layer
+
+An `append/pnpm-workspace.yaml` whose `overrides:` the target already had put its entries at the end of the file, under whatever key came last there; in a project that had adapted the file that could be the wrong key. In a `.yaml`/`.yml` file, the indented lines under a top-level key the target already has, and the comments right before them, now go to the end of that key's block. Other files append as before. `addon:apply --install` also runs `pnpm install --no-frozen-lockfile` when the addon changed `pnpm-workspace.yaml` (an override, say), not only `package.json`.
+
+Migration: none; a project that applied an addon with a `pnpm-workspace.yaml` change before runs `pnpm install` itself.
+
 ### 2026-12-23: Renovate updates the pnpm pins with packageManager and gives the guidelines a PR of their own
 
 Affects: all variants (`astro-cms`, `astro-cms-frontend`, `astro-ssr`, `astro-static`, `laravel-cms`, `laravel-filament`, `laravel-inertia`, `laravel-inertia-filament`, `laravel-lunar`, `lsr-inertia`) / layer `common` (`renovate.json5`)

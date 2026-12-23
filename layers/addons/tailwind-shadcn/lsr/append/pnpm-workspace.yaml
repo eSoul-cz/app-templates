@@ -1,0 +1,7 @@
+# The shadcn-vue CLI (dev only) parses components with vue-metamorph > node-html-parser > css-select 5, which still depends
+# on domutils 3 (high advisories GHSA-42h4-gpjh-8xhf, GHSA-67qx-9g9r-35qr and others, fixed in 4.1.0) and on css-what
+# < 8.1.0 (GHSA-2xp8-p559-r942, GHSA-4x64-245j-54h4, GHSA-9j36-46c5-8qff). Remove once shadcn-vue no longer pulls them
+# (`pnpm why domutils css-what`).
+overrides:
+    css-what: ^8.1.0
+    domutils@3: ^4.1.0

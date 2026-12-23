@@ -26,6 +26,30 @@ Migration: what an existing project must do (or "none").
 
 ## Unreleased
 
+### 2026-12-23: Appends to a YAML file stay inside an existing key, and a changed pnpm-workspace.yaml installs
+
+Affects: the builder (`src/LineAppend.php`, `src/AddonInstaller.php`): `build` and `addon:apply` / no layer
+
+An `append/pnpm-workspace.yaml` whose `overrides:` the target already had put its entries at the end of the file, under whatever key came last there; in a project that had adapted the file that could be the wrong key. In a `.yaml`/`.yml` file, the indented lines under a top-level key the target already has, and the comments right before them, now go to the end of that key's block. Other files append as before. `addon:apply --install` also runs `pnpm install --no-frozen-lockfile` when the addon changed `pnpm-workspace.yaml` (an override, say), not only `package.json`.
+
+Migration: none; a project that applied an addon with a `pnpm-workspace.yaml` change before runs `pnpm install` itself.
+
+### 2026-12-23: Renovate updates the pnpm pins with packageManager and gives the guidelines a PR of their own
+
+Affects: all variants (`astro-cms`, `astro-cms-frontend`, `astro-ssr`, `astro-static`, `laravel-cms`, `laravel-filament`, `laravel-inertia`, `laravel-inertia-filament`, `laravel-lunar`, `lsr-inertia`) / layer `common` (`renovate.json5`)
+
+The Dockerfiles and the Astro `Jenkinsfile` install pnpm at a fixed version (`ARG PNPM_VERSION=…`, `pnpm@…`) that must equal `packageManager`, but Renovate moved only `packageManager`, so the images downloaded a second pnpm and the pins drifted (Meyrin on six Renovate PRs, 22 Dec 2026). A regex custom manager now updates those pins as the npm package `pnpm`, in the same PR as `packageManager`; pins in READMEs are not covered. An `esoul-cz/guidelines` update is complete only with `esoul-guidelines sync`, which Renovate cannot run (it updates Composer without scripts), so in the weekly batch it failed the guidelines check and held back every other update (bumperballs-backend#48, cap-teamwear-be#55, doglead_eshop#1720, internal_app#66). It now gets a group of its own, `eSoul guidelines`, whose PR description says how to finish it: `composer install`, `vendor/bin/esoul-guidelines sync --no-interaction`, review, commit and push on the branch.
+
+Migration: take `renovate.json5` from the template, or add the `eSoul guidelines` rule after the `all non-major dependencies` rule and the pnpm entry to `customManagers`. Merging it makes Renovate change the `Dockerfile`s and the `Jenkinsfile` in its next batch PR.
+
+### 2026-12-23: The Astro and design-system variants override domutils for its advisories
+
+Affects: `astro-static`, `astro-cms-frontend`, `astro-ssr`, `laravel-inertia`, `laravel-inertia-filament`, `laravel-lunar`, `lsr-inertia` / layers `astro/static`, `astro/ssr` (`pnpm-workspace.yaml`), addon `design-system` (`vue`, `lsr`: `pnpm-workspace.yaml`)
+
+`pnpm audit` fails on high advisories in `domutils` <= 4.0.2 (GHSA-42h4-gpjh-8xhf, GHSA-67qx-9g9r-35qr and others), fixed in 4.1.0. Two packages still depend on domutils 3: css-select (astro > svgo) and htmlparser2 9 (postcss-html, the Stylelint syntax of the design system). `pnpm-workspace.yaml` now overrides `domutils@3: ^4.1.0`. svgo passes its own adapter to css-select, and Stylelint passes with domutils 4. A freshly built variant installs with a clean `pnpm audit`, and `astro-static` builds and passes `verify`. `laravel-cms` and `laravel-filament` have no domutils.
+
+Migration: add `domutils@3: ^4.1.0` with its comment to `overrides:` in `pnpm-workspace.yaml` (create the key if missing) and run `pnpm install`; `pnpm audit` is then clean.
+
 ### 2026-12-22: Renovate puts every non-major update into one PR
 
 Affects: all variants (`astro-cms`, `astro-cms-frontend`, `astro-ssr`, `astro-static`, `laravel-cms`, `laravel-filament`, `laravel-inertia`, `laravel-inertia-filament`, `laravel-lunar`, `lsr-inertia`) / layer `common` (`renovate.json5`)

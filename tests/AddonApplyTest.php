@@ -125,6 +125,44 @@ final class AddonApplyTest extends AddonTestCase
         self::assertStringContainsString('Appended .env.example', $this->display($tester));
     }
 
+    public function test_yaml_append_puts_entries_into_an_existing_key_that_is_not_last(): void {
+        $this->pulse();
+        $this->put(self::LAYER . '/append/pnpm-workspace.yaml', "# Pulse needs a newer y.\noverrides:\n    y: ^2\n");
+        $project = $this->project([
+            'pnpm-workspace.yaml' => "overrides:\n    x: ^1\n\nminimumReleaseAge: 1440\npublicHoistPattern:\n    - a\n",
+        ]);
+
+        $this->applyTo('pulse', $project);
+
+        self::assertSame(
+            "overrides:\n    x: ^1\n# Pulse needs a newer y.\n    y: ^2\n\nminimumReleaseAge: 1440\npublicHoistPattern:\n    - a\n",
+            $this->read($project, 'pnpm-workspace.yaml'),
+        );
+    }
+
+    public function test_yaml_append_adds_a_missing_key_at_the_end(): void {
+        $this->pulse();
+        $this->put(self::LAYER . '/append/pnpm-workspace.yaml', "# Pulse needs a newer y.\noverrides:\n    y: ^2\n");
+        $project = $this->project(['pnpm-workspace.yaml' => "publicHoistPattern:\n    - a\n"]);
+
+        $this->applyTo('pulse', $project);
+
+        self::assertSame(
+            "publicHoistPattern:\n    - a\n# Pulse needs a newer y.\noverrides:\n    y: ^2\n",
+            $this->read($project, 'pnpm-workspace.yaml'),
+        );
+    }
+
+    public function test_a_changed_pnpm_workspace_installs_even_with_package_json_untouched(): void {
+        $this->pulse();
+        $this->put(self::LAYER . '/append/pnpm-workspace.yaml', "overrides:\n    y: ^2\n");
+        $project = $this->project(['package.json' => '{}', 'pnpm-lock.yaml' => "lockfileVersion: '9.0'\n"]);
+
+        $this->applyTo('pulse', $project, install: true);
+
+        self::assertSame([['pnpm', 'install', '--no-frozen-lockfile']], $this->runner->commands);
+    }
+
     public function test_insert_into_php_slot_with_indentation(): void {
         $this->pulse();
         $this->put(self::LAYER . '/insert/providers/bootstrap/providers.php', "\\App\\Domain\\Providers\\PulseServiceProvider::class,\n");

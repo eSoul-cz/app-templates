@@ -81,7 +81,7 @@ final readonly class AddonInstaller
         if ( ! is_file($project . '/pnpm-lock.yaml')) {
             return false;
         }
-        if ($report->wrote('package.json')) {
+        if ($report->wrote('package.json') || $report->wrote('pnpm-workspace.yaml')) {
             return true;
         }
 

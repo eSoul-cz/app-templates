@@ -604,7 +604,7 @@ project's; the skill resolves conflicts with them, it does not overwrite them.
 - `skeleton:sync` formats the synced skeleton with Pint using `layers/laravel/base/files/pint.json` (Pint is installed into a temp dir),
   so untouched upstream files pass the base layer's `composer cs`; it skips the step when that file does not exist.
 - Laravel layers (`laravel/base`, `inertia-vue`, `filament`, `lunar`):
-  - `esoul-cz/guidelines` (`require-dev ^0.10`) comes from Packagist. It is not a Composer plugin: `post-update-cmd` runs `esoul-guidelines sync`. `laravel/base` selects the engine layer `package/mariadb` (the layer list of `esoul-guidelines.json`); a project on PostgreSQL replaces it with `package/postgres`.
+  - `esoul-cz/guidelines` (`require-dev ^0.10`) comes from Packagist. It is not a Composer plugin: `post-update-cmd` runs `esoul-guidelines sync`. Renovate updates Composer without scripts, so its `eSoul guidelines` PR (a group of its own in `renovate.json5`) carries the sync step in its description. `laravel/base` selects the engine layer `package/mariadb` (the layer list of `esoul-guidelines.json`); a project on PostgreSQL replaces it with `package/postgres`.
   - `bootstrap/providers.php` is an explicit list owned by the LAST layer of a variant that touches it (base: `AppServiceProvider`;
     filament and `laravel/cms` overwrite it). No provider auto-discovery.
   - Layout follows the `framework/laravel` guideline: Eloquent models (including `User`) in `App\Infrastructure\Models`, controllers in

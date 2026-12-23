@@ -15,5 +15,9 @@ auditConfig:
     ignoreGhsas: []
 # css-what < 8.1.0 has advisories (GHSA-2xp8-p559-r942, GHSA-4x64-245j-54h4, GHSA-9j36-46c5-8qff) and is only pulled in by
 # astro > svgo > css-select. Remove this override once astro's svgo depends on css-what >= 8.1.0 itself (`pnpm why css-what`).
+# domutils <= 4.0.2 has high advisories (GHSA-42h4-gpjh-8xhf, GHSA-67qx-9g9r-35qr and others), and css-select (astro > svgo)
+# still depends on domutils 3. svgo passes its own adapter to css-select, so domutils only has to load. Remove this override
+# once nothing depends on domutils 3 (`pnpm why domutils`).
 overrides:
     css-what: ^8.1.0
+    domutils@3: ^4.1.0

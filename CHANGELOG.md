@@ -26,6 +26,14 @@ Migration: what an existing project must do (or "none").
 
 ## Unreleased
 
+### 2026-12-23: lsr-inertia with tailwind-shadcn overrides domutils and css-what for the shadcn-vue CLI
+
+Affects: `lsr-inertia` / addon `tailwind-shadcn` (`lsr`: `pnpm-workspace.yaml`)
+
+With the `tailwind-shadcn` addon, `lsr-inertia` failed `pnpm audit`. The shadcn-vue CLI (dev only) pulls css-select 5 through vue-metamorph > node-html-parser, which brings domutils 3 (high advisories, fixed in 4.1.0) and css-what < 8.1.0, and minimatch <= 11.0.7 through vue-metamorph > glob. The addon's `pnpm-workspace.yaml` now overrides `css-what: ^8.1.0` and `domutils@3: ^4.1.0`, as the Astro layers and the design system already do, and lists GHSA-c859-jr93-m5j4 (minimatch) with the other CLI-only advisories. `pnpm audit` is then clean apart from the reviewed ignores, and `shadcn-vue add` still writes components. The other variants with the addon were clean already.
+
+Migration: in an `lsr-inertia` project with shadcn-vue, add the `overrides:` block with its comment to `pnpm-workspace.yaml`, add `GHSA-c859-jr93-m5j4` to `auditConfig.ignoreGhsas` next to the shadcn-vue entries, and run `pnpm install`.
+
 ### 2026-12-23: Appends to a YAML file stay inside an existing key, and a changed pnpm-workspace.yaml installs
 
 Affects: the builder (`src/LineAppend.php`, `src/AddonInstaller.php`): `build` and `addon:apply` / no layer
@@ -49,14 +57,6 @@ Affects: `astro-static`, `astro-cms-frontend`, `astro-ssr`, `laravel-inertia`, `
 `pnpm audit` fails on high advisories in `domutils` <= 4.0.2 (GHSA-42h4-gpjh-8xhf, GHSA-67qx-9g9r-35qr and others), fixed in 4.1.0. Two packages still depend on domutils 3: css-select (astro > svgo) and htmlparser2 9 (postcss-html, the Stylelint syntax of the design system). `pnpm-workspace.yaml` now overrides `domutils@3: ^4.1.0`. svgo passes its own adapter to css-select, and Stylelint passes with domutils 4. A freshly built variant installs with a clean `pnpm audit`, and `astro-static` builds and passes `verify`. `laravel-cms` and `laravel-filament` have no domutils.
 
 Migration: add `domutils@3: ^4.1.0` with its comment to `overrides:` in `pnpm-workspace.yaml` (create the key if missing) and run `pnpm install`; `pnpm audit` is then clean.
-### 2026-12-23: lsr-inertia with tailwind-shadcn overrides domutils and css-what for the shadcn-vue CLI
-
-Affects: `lsr-inertia` / addon `tailwind-shadcn` (`lsr`: `pnpm-workspace.yaml`)
-
-With the `tailwind-shadcn` addon, `lsr-inertia` failed `pnpm audit`. The shadcn-vue CLI (dev only) pulls css-select 5 through vue-metamorph > node-html-parser, which brings domutils 3 (high advisories, fixed in 4.1.0) and css-what < 8.1.0, and minimatch <= 11.0.7 through vue-metamorph > glob. The addon's `pnpm-workspace.yaml` now overrides `css-what: ^8.1.0` and `domutils@3: ^4.1.0`, as the Astro layers and the design system already do, and lists GHSA-c859-jr93-m5j4 (minimatch) with the other CLI-only advisories. `pnpm audit` is then clean apart from the reviewed ignores, and `shadcn-vue add` still writes components. The other variants with the addon were clean already.
-
-Migration: in an `lsr-inertia` project with shadcn-vue, add the `overrides:` block with its comment to `pnpm-workspace.yaml`, add `GHSA-c859-jr93-m5j4` to `auditConfig.ignoreGhsas` next to the shadcn-vue entries, and run `pnpm install`.
-
 ### 2026-12-22: Renovate puts every non-major update into one PR
 
 Affects: all variants (`astro-cms`, `astro-cms-frontend`, `astro-ssr`, `astro-static`, `laravel-cms`, `laravel-filament`, `laravel-inertia`, `laravel-inertia-filament`, `laravel-lunar`, `lsr-inertia`) / layer `common` (`renovate.json5`)

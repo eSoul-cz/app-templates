@@ -26,6 +26,29 @@ Migration: what an existing project must do (or "none").
 
 ## Unreleased
 
+### 2026-12-25: Design kit: the menu in a dialog, a loading link's focus, the caller's ARIA attributes, the number model and closedby="none"
+
+Affects: `laravel-inertia`, `laravel-inertia-filament`, `laravel-lunar`, `lsr-inertia`, `astro-static`, `astro-cms-frontend` / addon `design-system` (`ui-vue`: `AppMenu`, `AppButton`, `AppTextField`, `AppCheckbox`, `AppDialog` with their stories and keyboard specs, the new `AppButton/AppButton.a11y.spec.ts`; `polyfills`: `polyfills/closedby.ts`; `lint`: `stylelint-preset.mjs`, `lint.test.ts`; `core`: `docs/design-system/README.md`)
+
+app-templates#48, each fault reproduced in Chromium, Firefox and WebKit before the fix:
+
+- `AppMenu` inside an open modal `AppDialog` rendered its menu into `body`, below the dialog and in the inert page: it now renders into the dialog that holds its button, and Esc closes the menu only (before, it closed the dialog too). The kit has no other component that renders outside its place (no select, tooltip, popover or toast of its own).
+- `AppButton` with `href` and `loading` dropped its `href`, so the focused link left the tab order: a loading link keeps its `href` and the focus, says `aria-busy` and `aria-disabled`, and ignores activation. Only `disabled` removes the `href`, as before.
+- `AppTextField` and `AppCheckbox` (the kit's form controls) overwrote the caller's `aria-describedby` and `aria-invalid`: the caller's `aria-describedby` now comes first, joined with the ids of the hint and the error, and the caller's `aria-invalid` holds unless `error` is set.
+- `AppTextField type="number"` handed `v-model` a number, though its model is declared `string`: the model is the input's text for every type, as `<input>.value` is.
+- `AppDialog closedby="none"` still showed the × that closed it: with `none` there is no ×; the program and the dialog's own controls (a footer button with `command="close"`) close it.
+- The `closedby` polyfill closed a dialog on a click outside without a `cancel` event first, so a `cancel` listener could not keep it open: it fires `cancel` and closes only when nobody prevented it, as the browsers do.
+- The stylelint preset skipped every value with a `var(--` in it, so a colour literal next to a token passed: it reports a colour function without a token in its own arguments. The kit's dialog backdrop (a fixed black tinted by `--surface`) is the one described exception.
+- `docs/design-system/README.md` named `build/.vite/manifest.json`, which holds only for an LSR project that kept the template's `outDir`: it now points to `.vite/manifest.json` in the project's `build.outDir`.
+
+Migration: take the changed files of the layers with the `esoul-project-update` skill. Then check three behaviour changes in the project:
+
+1. An `AppTextField type="number"` now gives a string (`''` when empty, `'42'` after typing 42): code that used the value as a number converts it (`Number(value)`, or `valueAsNumber` on the input).
+2. An `AppDialog closedby="none"` has no × any more: give it a control that closes it (a footer button with `command="close"` and `commandfor`, or code that sets `v-model:open` to false).
+3. `pnpm run stylelint` may now report colour literals next to tokens in the project's own CSS: move the colour into `tokens.css`, or add a `stylelint-disable-next-line` with a description.
+
+A caller's `aria-describedby` and `aria-invalid`, and a loading link, need no change.
+
 ### 2026-12-23: lsr-inertia with tailwind-shadcn overrides domutils and css-what for the shadcn-vue CLI
 
 Affects: `lsr-inertia` / addon `tailwind-shadcn` (`lsr`: `pnpm-workspace.yaml`)

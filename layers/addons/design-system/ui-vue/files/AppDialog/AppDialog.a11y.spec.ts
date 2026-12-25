@@ -82,4 +82,36 @@ test.describe('AppDialog', () => {
         await page.mouse.click(2, 2);
         await expect(dialog).toBeVisible();
     });
+
+    test('closedby="none" offers no close button: only the program and its own commands close it', async ({ page }) => {
+        await openStory(page, 'components-appdialog--closed', { closedby: 'none' });
+        const dialog = page.getByRole('dialog', { name: 'Delete the draft?' });
+        await page.getByRole('button', { name: 'Delete the draft' }).click();
+        await expect(dialog).toBeVisible();
+        await expect(dialog.getByRole('button', { name: 'Close' })).toHaveCount(0);
+        await dialog.getByRole('button', { name: 'Keep it' }).click();
+        await expect(dialog).toBeHidden();
+    });
+
+    test('a click outside asks first: a cancel listener can keep the dialog open', async ({ page }) => {
+        await openStory(page, 'components-appdialog--cancel-keeps-open');
+        const dialog = page.getByRole('dialog', { name: 'Delete the draft?' });
+        await page.getByRole('button', { name: 'Delete the draft' }).click();
+        await expect(dialog).toBeVisible();
+        await page.mouse.click(2, 2);
+        await expect(dialog).toBeVisible();
+    });
+
+    test('a click outside asks first also where the polyfill provides closedby', async ({ page }) => {
+        // The browsers of this suite know `closedby`: without the property the loader takes the polyfill, as an older browser does.
+        await page.addInitScript(() => {
+            delete (HTMLDialogElement.prototype as { closedBy?: string }).closedBy;
+        });
+        await openStory(page, 'components-appdialog--cancel-keeps-open');
+        const dialog = page.getByRole('dialog', { name: 'Delete the draft?' });
+        await page.getByRole('button', { name: 'Delete the draft' }).click();
+        await expect(dialog).toBeVisible();
+        await page.mouse.click(2, 2);
+        await expect(dialog).toBeVisible();
+    });
 });

@@ -89,4 +89,40 @@ test.describe('AppMenu (Reka UI)', () => {
         await trigger.click({ force: true });
         await expect(page.getByRole('menu')).toHaveCount(0);
     });
+
+    test('in a modal dialog: the menu is above the dialog, takes the mouse and the keyboard, and Esc closes only the menu', async ({ page }) => {
+        await openStory(page, 'components-appmenu--in-dialog');
+        const dialog = page.getByRole('dialog', { name: 'Draft actions' });
+        await expect(dialog).toBeVisible();
+        const trigger = dialog.getByRole('button', { name: /Actions/ });
+
+        await trigger.click();
+        const rename = page.getByRole('menuitem', { name: 'Rename' });
+        await expect(rename).toBeVisible();
+        // Painted on top: the point in the middle of the item is the item, not the dialog over it.
+        const box = await rename.boundingBox();
+        expect(box).not.toBeNull();
+        const hit = await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.textContent?.trim() ?? '', {
+            x: (box?.x ?? 0) + (box?.width ?? 0) / 2,
+            y: (box?.y ?? 0) + (box?.height ?? 0) / 2,
+        });
+        expect(hit).toBe('Rename');
+        await rename.click();
+        await expect(page.getByRole('status')).toHaveText('Chosen: rename');
+
+        await trigger.focus();
+        await page.keyboard.press('Enter');
+        await expect(page.getByRole('menu')).toBeVisible();
+        await page.keyboard.press('ArrowDown');
+        await page.keyboard.press('Enter');
+        await expect(page.getByRole('status')).toHaveText('Chosen: duplicate');
+
+        await trigger.focus();
+        await page.keyboard.press('Enter');
+        await expect(page.getByRole('menu')).toBeVisible();
+        await page.keyboard.press('Escape');
+        await expect(page.getByRole('menu')).toBeHidden();
+        await expect(dialog).toBeVisible();
+        await expect(trigger).toBeFocused();
+    });
 });

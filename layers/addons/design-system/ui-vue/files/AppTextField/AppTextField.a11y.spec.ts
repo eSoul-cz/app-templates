@@ -86,4 +86,26 @@ test.describe('AppTextField', () => {
         await page.keyboard.type('secret');
         await expect(input).toHaveValue('secret');
     });
+
+    test("keeps the caller's aria-describedby and aria-invalid, joined with the hint and the error", async ({ page }) => {
+        await openStory(page, 'components-apptextfield--caller-described-by');
+        const input = page.getByLabel('Email address');
+        await expect(input).toHaveAttribute('aria-describedby', 'story-note');
+        await expect(input).toHaveAccessibleDescription('The address is shared with the courier.');
+
+        await openStory(page, 'components-apptextfield--caller-described-by-with-hint-and-error');
+        const described = (await input.getAttribute('aria-describedby'))?.split(' ') ?? [];
+        expect(described[0]).toBe('story-note');
+        expect(described).toHaveLength(3);
+        await expect(input).toHaveAccessibleDescription(
+            /The address is shared with the courier\. We only use it to send the receipt\. Enter an email address\./,
+        );
+        await expect(input).toHaveAttribute('aria-invalid', 'true');
+    });
+
+    test('type="number" gives the text of the input, as the model is declared', async ({ page }) => {
+        await openStory(page, 'components-apptextfield--number-type');
+        await page.getByLabel('Quantity').fill('42');
+        await expect(page.getByTestId('model-type')).toHaveText('string');
+    });
 });

@@ -26,6 +26,23 @@ Migration: what an existing project must do (or "none").
 
 ## Unreleased
 
+### 2026-12-25: Design kit: the dialog's first focus, hover on touch, the checkbox target, the menu in forced colours, the polyfill's light dismiss and the scroll lock's shift
+
+Affects: `laravel-inertia`, `laravel-inertia-filament`, `laravel-lunar`, `lsr-inertia`, `astro-static`, `astro-cms-frontend` / addon `design-system` (`ui-vue`: `AppButton.css`, `AppLink.css`, `AppTextField.css`, `AppCheckbox.css`, `AppMenu.css`, `AppDialog.vue`, `scrollLock.ts`, the `InitialFocus` story of `AppDialog`, specs in `AppDialog.a11y.spec.ts` and `AppMenu.a11y.spec.ts`, the new `AppDialog/AppDialog.scrollbar.a11y.spec.ts` and `touch.a11y.spec.ts`; `css`: `base.css`; `polyfills`: `polyfills/closedby.ts`; `core`: `docs/design-system/README.md`)
+
+app-templates#50, each point checked in Chromium, Firefox and WebKit first:
+
+- `AppDialog` starts the focus on its close button. The component now documents `autofocus` on a control of the dialog (the primary control or first field, the safe action of a destructive confirmation), which the browser already honours. The new `InitialFocus` story shows it.
+- A tap on a touch screen left the hover style of `AppButton`, `AppLink`, `AppTextField` and a plain link (`base.css`) behind. Their hover rules now apply only under `@media (hover: hover)`.
+- `AppCheckbox` had a 24px target on a touch screen as well. With `(pointer: coarse)` the label is 44px tall (WCAG 2.5.5), takes the tap, and the box stays on its first line. A mouse sees no change.
+- The highlighted `AppMenu` item was told by its background only, which forced colours replace. It now has a transparent outline, which forced colours draw in the system colour.
+- The `closedby` polyfill closed a dialog when a text selection started inside it and ended on the backdrop. It now closes only on a press and a release outside. All current browsers have native `closedby`, so this matters only for older ones.
+- The scroll lock (`overflow: hidden` on `html`) removed a classic scrollbar (Windows, Linux, macOS set to always show scrollbars), so the page got 15px wider and shifted sideways while a dialog was open. `syncScrollLock()` now sets `data-scroll-lock="gutter"` when the page shows such a scrollbar, and `base.css` keeps its gutter (`scrollbar-gutter: stable`). Overlay scrollbars and pages without a scrollbar are unchanged.
+
+Two points of the audit stay unchanged. The reduced-motion rule of `reset.css` does not stop a spinner: it sits in `@layer reset`, and an animation of a component or of unlayered CSS keeps its duration and iteration count. `AppAlert` as a live region shown together with its text needs a screen reader to check, and the remedy, one page-wide announcer, is a new component.
+
+Migration: take the changed files of the layers with the `esoul-project-update` skill. A project's own CSS that reads `html[data-scroll-lock]` keeps working, as the attribute is still present; only a selector that compares its value to an empty string misses the `gutter` value. A project with its own hover styles may limit them to `@media (hover: hover)` the same way.
+
 ### 2026-12-25: Design kit: the menu in a dialog, a loading link's focus, the caller's ARIA attributes, the number model and the dialog's closing
 
 Affects: `laravel-inertia`, `laravel-inertia-filament`, `laravel-lunar`, `lsr-inertia`, `astro-static`, `astro-cms-frontend` / addon `design-system` (`ui-vue`: `AppMenu`, `AppButton`, `AppTextField`, `AppCheckbox`, `AppDialog` with their stories and keyboard specs, the new `AppButton/AppButton.a11y.spec.ts`; `polyfills`: `polyfills/closedby.ts`; `lint`: `stylelint-preset.mjs`, `lint.test.ts`; `core`: `docs/design-system/README.md`)

@@ -108,4 +108,21 @@ test.describe('AppTextField', () => {
         await page.getByLabel('Quantity').fill('42');
         await expect(page.getByTestId('model-type')).toHaveText('string');
     });
+
+    test('an IME composition reaches the model when it ends, as with v-model', async ({ page }) => {
+        await openStory(page, 'components-apptextfield--model-echo');
+        const input = page.getByLabel('Name');
+        // The browser's IME is not scriptable: these are the events it sends while composing and at the end.
+        await input.evaluate((element: HTMLInputElement) => {
+            element.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
+            element.value = 'か';
+            element.dispatchEvent(new InputEvent('input', { bubbles: true, isComposing: true, data: 'か' }));
+        });
+        await expect(page.getByTestId('model')).toHaveText('');
+        await input.evaluate((element: HTMLInputElement) => {
+            element.value = '漢';
+            element.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, data: '漢' }));
+        });
+        await expect(page.getByTestId('model')).toHaveText('漢');
+    });
 });

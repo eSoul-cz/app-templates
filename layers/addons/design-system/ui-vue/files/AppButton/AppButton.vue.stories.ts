@@ -31,20 +31,25 @@ export const LinkStartsLoading: Story = {
     render: (args) => ({
         setup() {
             const loading = ref(false);
+            const activations = ref(0);
             return () =>
-                h(
-                    AppButton,
-                    {
-                        ...args,
-                        href: '#export',
-                        loading: loading.value,
-                        onClick: (event: MouseEvent) => {
-                            event.preventDefault();
-                            loading.value = true;
+                h('div', { class: 'app-cluster' }, [
+                    h(
+                        AppButton,
+                        {
+                            ...args,
+                            href: '#export',
+                            loading: loading.value,
+                            onClick: (event: MouseEvent) => {
+                                event.preventDefault();
+                                activations.value += 1;
+                                loading.value = true;
+                            },
                         },
-                    },
-                    () => 'Export the report',
-                );
+                        () => 'Export the report',
+                    ),
+                    h('output', { 'data-testid': 'activations' }, String(activations.value)),
+                ]);
         },
     }),
 };

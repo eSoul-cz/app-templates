@@ -6,7 +6,9 @@ test.describe('AppButton', () => {
         await openStory(page, 'components-appbutton--link-starts-loading');
         const link = page.getByRole('link', { name: 'Export the report' });
         await link.focus();
+        const activations = page.getByTestId('activations');
         await page.keyboard.press('Enter');
+        await expect(activations).toHaveText('1');
         await expect(link).toHaveAttribute('aria-busy', 'true');
         await expect(link).toHaveAttribute('aria-disabled', 'true');
         await expect(link).toBeFocused();
@@ -21,5 +23,13 @@ test.describe('AppButton', () => {
         // `aria-disabled` makes Playwright wait for an enabled element: the click is forced, as a user's would land anyway.
         await link.click({ force: true });
         expect(page.url()).toBe(before);
+        // The parent's listener ran for the first activation only: the guard stops it, not the listener itself.
+        await expect(activations).toHaveText('1');
+
+        // A middle click would open the link in a new tab: the event is cancelled while it loads.
+        const cancelled = await link.evaluate(
+            (element) => !element.dispatchEvent(new MouseEvent('auxclick', { button: 1, bubbles: true, cancelable: true })),
+        );
+        expect(cancelled).toBe(true);
     });
 });

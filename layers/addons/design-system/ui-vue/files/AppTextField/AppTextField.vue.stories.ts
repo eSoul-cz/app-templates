@@ -81,6 +81,20 @@ export const CallerDescribedByWithHintAndError: Story = {
     ...CallerDescribedBy,
     args: { hint: 'We only use it to send the receipt.', error: 'Enter an email address.' },
 };
+/** The model as the parent sees it, for the composition of an IME. */
+export const ModelEcho: Story = {
+    args: { label: 'Name', type: 'text', name: 'name', autocomplete: undefined },
+    render: (args) => ({
+        setup() {
+            const value = ref('');
+            return () =>
+                h('div', [
+                    h(AppTextField, { ...args, modelValue: value.value, 'onUpdate:modelValue': (next: string) => (value.value = next) }),
+                    h('output', { 'data-testid': 'model' }, value.value),
+                ]);
+        },
+    }),
+};
 /** `type="number"`: the model is the input's text, like every other type. */
 export const NumberType: Story = {
     args: { label: 'Quantity', type: 'number', name: 'quantity', autocomplete: undefined },

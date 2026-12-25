@@ -99,14 +99,15 @@ test.describe('AppMenu (Reka UI)', () => {
         await trigger.click();
         const rename = page.getByRole('menuitem', { name: 'Rename' });
         await expect(rename).toBeVisible();
-        // Painted on top: the point in the middle of the item is the item, not the dialog over it.
-        const box = await rename.boundingBox();
-        expect(box).not.toBeNull();
-        const hit = await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.textContent?.trim() ?? '', {
-            x: (box?.x ?? 0) + (box?.width ?? 0) / 2,
-            y: (box?.y ?? 0) + (box?.height ?? 0) / 2,
-        });
-        expect(hit).toBe('Rename');
+        // Painted on top: the point in the middle of the item is the item, not the dialog over it. Polled, as the menu is positioned after it appears.
+        await expect
+            .poll(() =>
+                rename.evaluate((item) => {
+                    const box = item.getBoundingClientRect();
+                    return document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)?.textContent?.trim() ?? '';
+                }),
+            )
+            .toBe('Rename');
         await rename.click();
         await expect(page.getByRole('status')).toHaveText('Chosen: rename');
 

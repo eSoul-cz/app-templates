@@ -67,6 +67,24 @@ test.describe('AppDialog', () => {
         await expect(opener).toBeFocused();
     });
 
+    test('reopened in the same moment as it closes, it stays open', async ({ page }) => {
+        await openStory(page, 'components-appdialog--closed');
+        const opener = page.getByRole('button', { name: 'Delete the draft' });
+        const dialog = page.getByRole('dialog', { name: 'Delete the draft?' });
+        await opener.click();
+        await expect(dialog).toBeVisible();
+
+        // Closed, and opened again before the browser delivers the `close` event (a task later).
+        await page.evaluate(async () => {
+            const buttons = [...document.querySelectorAll('button')];
+            buttons.find((button) => button.getAttribute('aria-label') === 'Close')?.click();
+            for (let i = 0; i < 3; i++) await Promise.resolve();
+            buttons.find((button) => button.textContent?.trim() === 'Delete the draft')?.click();
+        });
+        await page.waitForTimeout(200);
+        await expect(dialog).toBeVisible();
+    });
+
     test('closedby: a click outside closes it, and "none" refuses Esc and a click', async ({ page }) => {
         await openStory(page, 'components-appdialog--closed');
         const dialog = page.getByRole('dialog', { name: 'Delete the draft?' });

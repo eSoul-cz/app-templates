@@ -166,12 +166,15 @@ describe('stylelint preset of the design system', () => {
         expect(await lint('a { border: thin solid oklch(0.5 0.1 200); outline-color: var(--accent); }')).toContain(
             'declaration-property-value-disallowed-list',
         );
+        expect(await lint('a { border: thin solid rgb(0 0 0 / calc(1 / 2)); }')).toContain('declaration-property-value-disallowed-list');
+        expect(await lint('a { outline: thin solid oklch(0.5 0.1 calc(200 + 10)); }')).toContain('declaration-property-value-disallowed-list');
     });
 
     it('accepts tokens and colours computed from tokens', async () => {
         expect(await lint('a { color: var(--text); background: color-mix(in oklab, var(--accent) 80%, var(--surface)); padding: 0.5rem; }')).toEqual(
             [],
         );
+        expect(await lint('a { outline: thin solid rgb(from var(--accent) r g b / calc(alpha / 2)); }')).toEqual([]);
     });
 
     it('requires a description on a disable', async () => {

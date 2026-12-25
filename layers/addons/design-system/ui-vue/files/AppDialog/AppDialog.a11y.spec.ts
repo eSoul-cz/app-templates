@@ -74,14 +74,19 @@ test.describe('AppDialog', () => {
         await opener.click();
         await expect(dialog).toBeVisible();
 
-        // Closed, and opened again before the browser delivers the `close` event (a task later).
-        await page.evaluate(async () => {
+        // Closed, and opened again before the browser delivers the `close` event (a task later); then the event and Vue's update after it.
+        const openAfterLateClose = await page.evaluate(async () => {
+            const element = document.querySelector('dialog');
+            const late = new Promise((resolve) => element?.addEventListener('close', resolve, { once: true }));
             const buttons = [...document.querySelectorAll('button')];
             buttons.find((button) => button.getAttribute('aria-label') === 'Close')?.click();
             for (let i = 0; i < 3; i++) await Promise.resolve();
             buttons.find((button) => button.textContent?.trim() === 'Delete the draft')?.click();
+            await late;
+            await new Promise((resolve) => setTimeout(resolve));
+            return element?.open;
         });
-        await page.waitForTimeout(200);
+        expect(openAfterLateClose).toBe(true);
         await expect(dialog).toBeVisible();
     });
 

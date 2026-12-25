@@ -26,7 +26,7 @@ Migration: what an existing project must do (or "none").
 
 ## Unreleased
 
-### 2026-12-25: Design kit: the menu in a dialog, a loading link's focus, the caller's ARIA attributes, the number model and closedby="none"
+### 2026-12-25: Design kit: the menu in a dialog, a loading link's focus, the caller's ARIA attributes, the number model and the dialog's closing
 
 Affects: `laravel-inertia`, `laravel-inertia-filament`, `laravel-lunar`, `lsr-inertia`, `astro-static`, `astro-cms-frontend` / addon `design-system` (`ui-vue`: `AppMenu`, `AppButton`, `AppTextField`, `AppCheckbox`, `AppDialog` with their stories and keyboard specs, the new `AppButton/AppButton.a11y.spec.ts`; `polyfills`: `polyfills/closedby.ts`; `lint`: `stylelint-preset.mjs`, `lint.test.ts`; `core`: `docs/design-system/README.md`)
 
@@ -37,6 +37,7 @@ app-templates#48, each fault reproduced in Chromium, Firefox and WebKit before t
 - `AppTextField` and `AppCheckbox` (the kit's form controls) overwrote the caller's `aria-describedby` and `aria-invalid`: the caller's `aria-describedby` now comes first, joined with the ids of the hint and the error, and the caller's `aria-invalid` holds unless `error` is set.
 - `AppTextField type="number"` handed `v-model` a number, though its model is declared `string`: the model is the input's text for every type, as `<input>.value` is. As with `v-model`, the text of an IME composition reaches the model when the composition ends.
 - `AppDialog closedby="none"` still showed the × that closed it: with `none` there is no ×; the program and the dialog's own controls (a footer button with `command="close"`) close it.
+- `AppDialog` opened again in the same moment as it closed (before the browser delivered the late `close` event) closed once more, as that event set the model to false: a late `close` of a dialog that is open again is ignored. It also made the kit's spec "closes with its buttons" fail now and then.
 - The `closedby` polyfill closed a dialog on a click outside without a `cancel` event first, so a `cancel` listener could not keep it open: it fires `cancel` and closes only when nobody prevented it, as the browsers do.
 - The stylelint preset skipped every value with a `var(--` in it, so a colour literal next to a token passed: it reports a colour function without a token in its own arguments, a nested `calc()` included. The kit's dialog backdrop (a fixed black tinted by `--surface`) is the one described exception.
 - `docs/design-system/README.md` named `build/.vite/manifest.json`, which holds only for an LSR project that kept the template's `outDir`: it now points to `.vite/manifest.json` in the project's `build.outDir`.

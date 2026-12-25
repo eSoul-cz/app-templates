@@ -63,7 +63,9 @@ function onKeydown(event: KeyboardEvent) {
     }
 }
 
+// The browser delivers `close` a task after the dialog closed: when it was opened again in between, the event is late and the model stays open.
 function onClose() {
+    if (dialog.value?.open) return;
     open.value = false;
     emit('close');
 }

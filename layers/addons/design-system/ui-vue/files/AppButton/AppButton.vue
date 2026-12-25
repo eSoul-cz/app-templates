@@ -14,7 +14,7 @@ const props = withDefaults(
         href?: string;
         type?: 'button' | 'submit' | 'reset';
         disabled?: boolean;
-        /** A pending action: the control stays focusable, announces `aria-busy` and ignores clicks. */
+        /** A pending action: the control stays focusable (a link keeps its `href`), announces `aria-busy` and ignores clicks. */
         loading?: boolean;
     }>(),
     { variant: 'primary', size: 'm', href: undefined, type: 'button', disabled: false, loading: false },
@@ -35,8 +35,8 @@ function onClick(event: MouseEvent) {
     <a
         v-if="href !== undefined"
         class="app-button"
-        :href="inert ? undefined : href"
-        :role="inert ? 'link' : undefined"
+        :href="disabled ? undefined : href"
+        :role="disabled ? 'link' : undefined"
         :aria-disabled="inert ? 'true' : undefined"
         :aria-busy="loading ? 'true' : undefined"
         :data-variant="variant"

@@ -175,6 +175,7 @@ describe('stylelint preset of the design system', () => {
             [],
         );
         expect(await lint('a { outline: thin solid rgb(from var(--accent) r g b / calc(alpha / 2)); }')).toEqual([]);
+        expect(await lint('a { outline: thin solid rgb(from var( --accent) r g b / 0.5); }')).toEqual([]);
     });
 
     it('requires a description on a disable', async () => {

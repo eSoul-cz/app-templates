@@ -1,7 +1,22 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { expectNoAxeViolations, openStory } from '../a11y-harness';
 
 // The APG dialog (modal) pattern: https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/
+
+// The browsers of this suite know `closedby`: without the property the loader takes the polyfill, as an older browser does. The engine still
+// light-dismisses by the attribute, so its own (trusted) `cancel` is refused: only the polyfill, whose `cancel` is synthetic, can close the dialog.
+async function forceClosedbyPolyfill(page: Page) {
+    await page.addInitScript(() => {
+        delete (HTMLDialogElement.prototype as { closedBy?: string }).closedBy;
+        document.addEventListener(
+            'cancel',
+            (event) => {
+                if (event.isTrusted) event.preventDefault();
+            },
+            true,
+        );
+    });
+}
 
 test.describe('AppDialog', () => {
     test('has no axe violations: closed and open, in light and dark', async ({ page }) => {
@@ -126,10 +141,7 @@ test.describe('AppDialog', () => {
     });
 
     test('a click outside asks first also where the polyfill provides closedby', async ({ page }) => {
-        // The browsers of this suite know `closedby`: without the property the loader takes the polyfill, as an older browser does.
-        await page.addInitScript(() => {
-            delete (HTMLDialogElement.prototype as { closedBy?: string }).closedBy;
-        });
+        await forceClosedbyPolyfill(page);
         await openStory(page, 'components-appdialog--cancel-keeps-open');
         const dialog = page.getByRole('dialog', { name: 'Delete the draft?' });
         await page.getByRole('button', { name: 'Delete the draft' }).click();
@@ -151,10 +163,7 @@ test.describe('AppDialog', () => {
     });
 
     test('the closedby polyfill closes on a press and a release outside, not on a text selection that ends there', async ({ page }) => {
-        // Every engine has closedby natively by now: the polyfill is forced by removing the property it detects.
-        await page.addInitScript(() => {
-            delete (HTMLDialogElement.prototype as { closedBy?: string }).closedBy;
-        });
+        await forceClosedbyPolyfill(page);
         await openStory(page, 'components-appdialog--closed');
         const dialog = page.getByRole('dialog', { name: 'Delete the draft?' });
         await page.getByRole('button', { name: 'Delete the draft' }).click();

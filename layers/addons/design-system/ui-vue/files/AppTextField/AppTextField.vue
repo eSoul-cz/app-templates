@@ -59,7 +59,9 @@ function inputAttributes() {
 }
 
 // The model is the input's text for every type, `number` included, as `<input>.value` is: Vue's v-model would turn a number input's text into a number.
+// As v-model does, the text of an IME composition reaches the model when the composition ends, not with each keystroke in it.
 function onInput(event: Event) {
+    if ((event as InputEvent).isComposing) return;
     model.value = (event.target as HTMLInputElement).value;
 }
 </script>
@@ -85,6 +87,7 @@ function onInput(event: Event) {
             :aria-invalid="invalid"
             :aria-describedby="describedBy"
             @input="onInput"
+            @compositionend="onInput"
         />
         <p v-if="error" :id="errorId" class="app-text-field__error">{{ error }}</p>
     </div>

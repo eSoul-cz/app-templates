@@ -85,3 +85,8 @@ hr {
 html[data-scroll-lock] {
     overflow: hidden;
 }
+
+/* A classic scrollbar (scrollLock.ts measures it) keeps its place while the page is locked: no sideways shift. */
+html[data-scroll-lock='gutter'] {
+    scrollbar-gutter: stable;
+}

@@ -39,6 +39,7 @@ astroPipeline(
     credentials: [[id: 'example-project-cms-export-token', variable: 'CMS_API_TOKEN']],
     deployBranches: ['main'],
     checks: [test: true],
+    extraChecks: [
         // The golden export and the committed fixture agree (no backend needed).
         [name: 'Contract', command: 'pnpm run fixture:check'],
     ],

@@ -1,10 +1,10 @@
 // Frontend of a site WITH a CMS (archetype C-headless): one call of `astroPipeline` in publisher mode from the eSoul Jenkins
 // libraries (`pipelines/vars/astroPipeline.txt`, "Mode `publisher`", ADR-0010 of esoul-infrastructure). Jenkins builds and deploys
-// the CODE only: every build runs the checks of the Astro guideline on the committed fixture, with no credential, and the Playwright
-// specs on that build. On the deploy branches it then builds the publisher image (`publisher/Dockerfile`, with the commit as
-// GIT_COMMIT), pushes it and deploys the Komodo stack (shape `static-publisher`); the new publisher builds the content of the CMS
-// at start and the stack's hook waits until that release is live. A publish in the CMS never reaches Jenkins: the publisher builds
-// it in seconds (README, "Publisher").
+// the CODE only: every build runs the checks of the Astro guideline on the committed fixture, with no credential (the Playwright specs
+// are not part of the pipeline: run them locally before the review, `export CMS_SOURCE=fixture; pnpm build && pnpm test:e2e`).
+// On the deploy branches it then builds the publisher image (`publisher/Dockerfile`, with the commit as GIT_COMMIT), pushes it and
+// deploys the Komodo stack (shape `static-publisher`); the new publisher builds the content of the CMS at start and the stack's hook
+// waits until that release is live. A publish in the CMS never reaches Jenkins: the publisher builds it in seconds (README, "Publisher").
 // `esoul-guidelines check` runs by itself with the version recorded in `esoul-guidelines.lock` (stage `Guidelines check`; README, "Guidelines").
 //
 // Jenkins fallback: `mode: 'image'` with this same file is the old flow (the CMS with CMS_BUILD_TRIGGER=jenkins starts this job with
@@ -38,19 +38,7 @@ astroPipeline(
     ],
     credentials: [[id: 'example-project-cms-export-token', variable: 'CMS_API_TOKEN']],
     deployBranches: ['main'],
-    checks: [
-        test: true,
-        // Playwright specs against the verified dist/ (desktop 1440 px and mobile 390 px). The image has to be the one whose Playwright
-        // version equals `@playwright/test` in package.json (the browser builds must match): change both together.
-        // The Playwright image has Node but no pnpm (Node 26 ships without corepack): the pnpm of `packageManager` in package.json is
-        // installed into a writable prefix first.
-        smoke: [
-            enabled: true,
-            image: 'mcr.microsoft.com/playwright:v1.65.1-noble',
-            command: 'npm install --global --prefix /tmp/pnpm-cli pnpm@12.21.0 && /tmp/pnpm-cli/bin/pnpm test:e2e',
-        ],
-    ],
-    extraChecks: [
+    checks: [test: true],
         // The golden export and the committed fixture agree (no backend needed).
         [name: 'Contract', command: 'pnpm run fixture:check'],
     ],

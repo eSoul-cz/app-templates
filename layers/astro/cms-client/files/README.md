@@ -37,7 +37,8 @@ pnpm test:e2e                  # Playwright smoke, SEO and CMS specs on dist/ (d
 pnpm audit                     # known advisories (accepted ones are in pnpm-workspace.yaml with reason and date)
 ```
 
-Run the read-only commands before every push; Jenkins runs the same ones in its `Checks` stage, on the fixture. A deploy build
+Run the read-only commands before every push; Jenkins runs the same ones in its `Checks` stage, on the fixture, except `pnpm test:e2e`:
+the Playwright specs run only locally, before the review (`export CMS_SOURCE=fixture; pnpm build && pnpm test:e2e`). A deploy build
 uses `CMS_SOURCE=api` and fails when the export is unreachable or invalid: it never falls back to the fixture or to old data.
 
 ## Guidelines
@@ -118,8 +119,8 @@ is generated from them.
 
 ## Delivery
 
-`Jenkinsfile`: one call of `astroPipeline` in publisher mode. Every build runs the checks on the fixture (no credential) and the
-Playwright specs on that build, and `esoul-guidelines check` runs in its own stage (Docker image, see "Guidelines"). On the deploy
+`Jenkinsfile`: one call of `astroPipeline` in publisher mode. Every build runs the checks on the fixture (no credential; the Playwright
+specs are not among them, run them locally before the review), and `esoul-guidelines check` runs in its own stage (Docker image, see "Guidelines"). On the deploy
 branches Jenkins then builds the publisher image from `publisher/Dockerfile` with the commit as `GIT_COMMIT`, pushes it and deploys the
 Komodo stack (shape `static-publisher`); the new publisher builds the current content at start, and the stack's hook waits until that
 release is live. Publishing content never goes through Jenkins. Rollback: the publisher's `POST /rollbacks` for the files ("Publisher",

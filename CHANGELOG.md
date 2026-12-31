@@ -26,6 +26,18 @@ Migration: what an existing project must do (or "none").
 
 ## Unreleased
 
+### 2026-12-31: No Playwright run in the Jenkins pipelines
+
+Affects: `astro-static`, `astro-cms-frontend`, `astro-ssr` / layers `astro/static`, `astro/cms-client`, `astro/ssr` (`Jenkinsfile`, `README.md`); all variants (`astro-cms`, `astro-cms-frontend`, `astro-ssr`, `astro-static`, `laravel-cms`, `laravel-filament`, `laravel-inertia`, `laravel-inertia-filament`, `laravel-lunar`, `lsr-inertia`) / layer `common` (`renovate.json5`)
+
+The owner decided on 2026-12-31 that Playwright does not run in Jenkins. The Astro pipelines no longer switch the `smoke` check on: Jenkins keeps the format, lint, type, unit test, build and `pnpm verify` checks. The Playwright specs and `pnpm test:e2e` stay in the projects and run locally before the review. `renovate.json5` loses the custom manager of the Playwright image in the `Jenkinsfile`; `@playwright/test` still comes in a PR of its own, to be tested locally.
+
+Migration:
+
+- `Jenkinsfile` of `astro-static` and `astro-cms-frontend`: delete the `smoke: [...]` map of `checks` and its comment lines (keep `test: true`), and take the Playwright specs out of the header comment. `astro-ssr`: replace the comment about the Playwright specs with the template's; a project that switched `smoke` on deletes it too.
+- `renovate.json5`: delete the `customManagers` entry of the Playwright image and replace the comment of the `Playwright` rule with the template's (the rule stays). In the `pnpm` entry drop `'/(^|/)Jenkinsfile$/'` from `managerFilePatterns` and "and the Jenkinsfile" from its comment, unless your `Jenkinsfile` still installs pnpm.
+- `README.md`: where it lists the Playwright specs among the Jenkins checks, say that they run locally before the review.
+
 ### 2026-12-25: Design kit: the dialog's first focus, hover on touch, the checkbox target, the menu in forced colours, the polyfill's light dismiss and the scroll lock's shift
 
 Affects: `laravel-inertia`, `laravel-inertia-filament`, `laravel-lunar`, `lsr-inertia`, `astro-static`, `astro-cms-frontend` / addon `design-system` (`ui-vue`: `AppButton.css`, `AppLink.css`, `AppTextField.css`, `AppCheckbox.css`, `AppMenu.css`, `AppDialog.vue`, `scrollLock.ts`, the `InitialFocus` story of `AppDialog`, specs in `AppDialog.a11y.spec.ts` and `AppMenu.a11y.spec.ts`, the new `AppDialog/AppDialog.scrollbar.a11y.spec.ts` and `touch.a11y.spec.ts`; `css`: `base.css`; `polyfills`: `polyfills/closedby.ts`; `core`: `docs/design-system/README.md`)

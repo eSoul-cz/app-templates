@@ -33,7 +33,8 @@ pnpm test:e2e            # Playwright smoke and SEO specs on dist/ (desktop 1440
 pnpm audit               # known advisories (accepted ones are in pnpm-workspace.yaml with reason and date)
 ```
 
-Run the read-only commands before every push; Jenkins runs the same ones in its `Checks` stage.
+Run the read-only commands before every push; Jenkins runs the same ones in its `Checks` stage, except `pnpm test:e2e`: the Playwright
+specs run only locally (`pnpm build` first), before the review.
 
 ## Guidelines
 
@@ -93,10 +94,11 @@ Values are build arguments (`.env.example` lists them); the process environment 
 
 ## Delivery
 
-`Jenkinsfile`: one call of `astroPipeline` (static mode): install, audit, lint, format, type check, tests, build, verify, the Playwright specs
-and `esoul-guidelines check` (`Checks`), then `deployStaticSite` uploads `dist/` to `releases/<id>/` under `deployPath`, shares the hashed `_astro` files between releases and
+`Jenkinsfile`: one call of `astroPipeline` (static mode): install, audit, lint, format, type check, tests, build, verify and
+`esoul-guidelines check` (`Checks`), then `deployStaticSite` uploads `dist/` to `releases/<id>/` under `deployPath`, shares the hashed `_astro` files between releases and
 switches `current` atomically; the live site is checked for the release marker and cache headers and switched back on a mismatch. NGINX serves
 `current` and `shared/_astro/` (`root <deployPath>/current;` and `location ^~ /_astro/ { root <deployPath>/shared; }`).
+The Playwright specs are not part of the pipeline: run `pnpm build && pnpm test:e2e` locally before the review.
 
 ## Addons
 

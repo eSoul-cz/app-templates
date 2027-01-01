@@ -702,7 +702,7 @@ project's; the skill resolves conflicts with them, it does not overwrite them.
   - `pnpm-workspace.yaml` has `minimumReleaseAge: 1440` and `allowBuilds` (pnpm 12 ignores `onlyBuiltDependencies`).
   - ESLint (`eslint.config.js`, flat config: ESLint recommended + typescript-eslint + eslint-plugin-astro, `no-explicit-any` as error) ships in `astro/static`
     with `pnpm eslint` / `pnpm eslint:fix`; the Vue integration (`@astrojs/vue`, `vue-tsc`) arrives with `astro/cms-client`.
-    The default CI check set is `pnpm audit`, `eslint`, `format:check`, `check`, `build`, `verify`, `test:e2e`. The CSP is Astro's `security.csp` (a `<meta>` tag with hashes);
+    The default CI check set is `pnpm audit`, `eslint`, `format:check`, `check`, `test`, `build`, `verify`. The Playwright specs (`pnpm test:e2e`) are not part of it: they run locally before the review. The CSP is Astro's `security.csp` (a `<meta>` tag with hashes);
     `frame-ancestors` / `X-Frame-Options` and the other response headers stay in nginx. `smoke.spec.ts` asserts the CSP tag and a console free of errors and violations.
   - Prettier in the frontend follows the baseline (printWidth 150, tabWidth 4); `esoul-guidelines.json` is in `.prettierignore` (written by the builder / installer).
   - Guidelines: `framework/astro` for every Astro template, `framework/laravel` and its packages for `laravel-cms`; since each repository has its own
